@@ -18,7 +18,8 @@ test_that("default (posthoc = TRUE): performed with several hypotheses when one 
   fit <- goric(est_ph, VCOV = VCOV_ph, hypotheses = H_ph)
   expect_s3_class(fit$posthoc, "goric_posthoc")
   expect_true(fit$posthoc$applicable)
-  expect_true(any(grepl("Post-hoc analysis", capture.output(print(fit)))))
+  # print() refers to the results of the post-hoc analysis (fit$posthoc)
+  expect_true(any(grepl("fit$posthoc", capture.output(print(fit)), fixed = TRUE)))
 })
 
 test_that("default: skipped without a message for a single hypothesis", {
@@ -231,10 +232,19 @@ test_that("print() and summary() show the post-hoc analysis", {
   fit <- goric(est_ph, VCOV = VCOV_ph, hypotheses = H_ph, posthoc = TRUE)
   out_p <- capture.output(print(fit), type = "output")
   out_s <- capture.output(summary(fit))
-  expect_true(any(grepl("Post-hoc analysis", out_p)))
-  expect_true(any(grepl("conditional error probability", out_p)))
-  expect_true(any(grepl("Post-hoc analysis", out_s)))
-  expect_output(print(fit$posthoc), "times more support than its complement")
+  # print() and summary(): only a reference to the results of the post-hoc 
+  # analysis (in the section 'Additional information'), not the results 
+  # themselves; these are shown by print(fit$posthoc)
+  expect_true(any(grepl("fit$posthoc", out_p, fixed = TRUE)))
+  expect_false(any(grepl("conditional error probability", out_p)))
+  expect_true(any(grepl("fit$posthoc", out_s, fixed = TRUE)))
+  out_ph <- capture.output(print(fit$posthoc))
+  expect_true(any(grepl("times more support than its complement", out_ph)))
+  expect_true(any(grepl("conditional error probability", out_ph)))
+  # same layout as the output of goric()
+  for (h in c("Results:", "Values:", "Weights:", "Conclusion:", "Note:")) {
+    expect_true(h %in% out_ph)
+  }
 })
 
 test_that("an error in the post-hoc analysis does not stop goric()", {

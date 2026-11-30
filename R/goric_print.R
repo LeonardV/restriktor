@@ -1,5 +1,15 @@
 print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   
+  # Name of the goric object (if it can be determined), used in the 
+  # 'Additional information' section (e.g., 'fit$posthoc'); see goric_object_name().
+  obj_name <- goric_object_name(substitute(x), x, parent.frame())
+  
+  # Notes and tips are collected (in 'info') and printed after the conclusion,
+  # in the section 'Additional information' (see print_goric_info()), such 
+  # that the results and the conclusion come first.
+  info <- character(0)
+  add_info <- function(...) info <<- c(info, paste0(...))
+  
   type <- x$type
   comparison <- x$comparison
   
@@ -225,9 +235,9 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   }
   #cat("---\n")
   
-  if (exists("text_msg_1")) message("---\n", text_msg_1)
-  if (exists("text_msg_2")) message("---\n", text_msg_2)
-  if (exists("text_msg_3")) message("---\n", text_msg_3)
+  if (exists("text_msg_1")) add_info(text_msg_1)
+  if (exists("text_msg_2")) add_info(text_msg_2)
+  if (exists("text_msg_3")) add_info(sub("^Advise: ", "Advice: ", text_msg_3))
   
   # Calculate the absolute difference between the logliks
   loglik <- x$result$loglik
@@ -243,7 +253,8 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   loglik_overlap <- which(loglik_diff_mat == 0, arr.ind = TRUE)
   # get unique combination from row- and columnnames
   overlap_unique_combinations <- apply(loglik_overlap, 1, function(x) {
-    get_names <- c(rownames(loglik_diff_mat)[x[1]], gsub("vs. ", "", colnames(loglik_diff_mat)[x[2]]))
+    get_names <- c(sub(" \\(best\\)$", "", rownames(loglik_diff_mat)[x[1]]), 
+                   gsub("vs. ", "", colnames(loglik_diff_mat)[x[2]]))
     paste(get_names, collapse = " vs. ")
   })
   
@@ -253,10 +264,13 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   # remove all combinations involving unconstrained. They overlap by definition
   overlap_unique_combinations <- overlap_unique_combinations[!grepl("unconstrained", overlap_unique_combinations)]
   
-  overlap_hypo <- gsub("vs\\.", "", overlap_unique_combinations)
-  overlap_hypo <- strsplit(overlap_hypo, " ")
-  overlap_hypo <- unique(unlist(overlap_hypo))
-  overlap_hypo <- overlap_hypo[overlap_hypo != ""]
+  # names of the overlapping hypotheses; split on " vs. " (not on spaces) and
+  # without the " (best)" that is added to the row name of the best 
+  # hypothesis in the ratio matrices (which otherwise appeared as a 
+  # hypothesis called '(best)' in the note below)
+  overlap_hypo <- unlist(strsplit(as.character(unlist(overlap_unique_combinations)), " vs. ", fixed = TRUE))
+  overlap_hypo <- trimws(sub(" \\(best\\)$", "", trimws(overlap_hypo)))
+  overlap_hypo <- unique(overlap_hypo[overlap_hypo != ""])
   
   best_hypo <- which.max(x$result[, 7])
   best_hypo_name <- x$result$model[best_hypo]
@@ -265,20 +279,20 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   # check if the log-likelihood of models are equal, this means that the hypotheses overlap (i.e., subset)
   overlap_note_printed <- length(overlap_hypo) > 0 & !x$Heq
   if (overlap_note_printed) {
-    message("---\nNote: Hypotheses ", paste0(sQuote(overlap_hypo), collapse = " and "),
+    add_info("Note: Hypotheses ", paste0(sQuote(overlap_hypo), collapse = " and "),
             " have equal log-likelihood values. This indicates that they overlap and",
             " that the ratio of their ", IC_lab, " weights reached its maximum.")
   }
   if (best_hypo_overlap) {
-    message("Since the best hypothesis overlaps with one or more other hypotheses,",
-" we recommend evaluating the overlap (or best hypothesis) vs. its complement",
-if (isTRUE(x$posthoc$applicable)) {
-  " (for the best hypothesis, see the post-hoc analysis below)."
-} else {
-  " (for the best hypothesis, this can be done with goric_posthoc())."
-},
-          " Run vignette(\"Guidelines_GORIC_output\") in your console for more",
-          " information and an example.")
+    add_info("Since the best hypothesis overlaps with one or more other hypotheses,",
+             " we recommend evaluating the overlap (or best hypothesis) vs. its complement",
+             if (isTRUE(x$posthoc$applicable)) {
+               " (for the best hypothesis, see the post-hoc analysis mentioned below)."
+             } else {
+               " (for the best hypothesis, this can be done with goric_posthoc())."
+             },
+             " Run vignette(\"Guidelines_GORIC_output\") in your console for more",
+             " information and an example.")
   }
 
   # Does the best hypothesis (by GORIC(A) weight, 'best_hypo') also have the
@@ -356,7 +370,7 @@ if (isTRUE(x$posthoc$applicable)) {
   # one or more of them) -- printed as ONE combined message when they do,
   # rather than two separate ones repeating much of the same context.
   if (!best_hypo_has_max_loglik && !is.null(close_hypo_text)) {
-    message("---\nNote: Hypothesis ", sQuote(best_hypo_name),
+    add_info("Note: Hypothesis ", sQuote(best_hypo_name),
             " is the best hypothesis but note that it does not have the highest",
             " log-likelihood (loglik) value. This may indicate that the sample size",
             " might be too low to base a conclusion on. Additionally, its",
@@ -368,14 +382,14 @@ if (isTRUE(x$posthoc$applicable)) {
             " output GORIC.html', available from",
             " https://github.com/rebeccakuiper/Tutorials.")
   } else if (!best_hypo_has_max_loglik) {
-    message("---\nNote: Hypothesis ", sQuote(best_hypo_name),
+    add_info("Note: Hypothesis ", sQuote(best_hypo_name),
             " is the best hypothesis but note that it does not have the highest",
             " log-likelihood (loglik) value. This may indicate that the sample size",
             " might be too low to base a conclusion on. More details can be found in",
             " 'Decision tree - Interpretation.pdf' and/or 'Guidelines output GORIC.html',",
             " available from https://github.com/rebeccakuiper/Tutorials.")
   } else if (!is.null(close_hypo_text)) {
-    message("---\nNote: The log-likelihood (loglik) value of the best hypothesis",
+    add_info("Note: The log-likelihood (loglik) value of the best hypothesis",
             " Hypothesis ", sQuote(best_hypo_name), " is close to the",
             " log-likelihood (loglik) value of ", close_hypo_text, ". You may want to",
             " use the benchmark() function to investigate whether this is the case.",
@@ -388,7 +402,7 @@ if (isTRUE(x$posthoc$applicable)) {
     # mismatch, no close ratio) -- so, unlike those cases, a general pointer
     # to check the loglik(.weights) values isn't redundant here and is shown
     # instead.
-    message("---\nTip: It is advisable to compare the log-likelihood values",
+    add_info("It is advisable to compare the log-likelihood values",
             " (loglik) and/or weights (loglik.weights) of the best hypothesis",
             " with that of the other specified/informative hypotheses. More",
             " details can be found in 'Decision tree - Interpretation.pdf'",
@@ -399,7 +413,7 @@ if (isTRUE(x$posthoc$applicable)) {
   if (comparison == "unconstrained" && length(df$model) == 2 &&
       # If comparison = "complement" and ceq only, than comparison is set to unconstrained internally.
       nrow(x$objectList[[1]]$constraints) != x$objectList[[1]]$neq) { 
-    message("---\nAdvise: Are you certain you wish to assess the order-restricted hypothesis", 
+    add_info("Advice: Are you certain you wish to assess the order-restricted hypothesis", 
             " in comparison to the unconstrained one, rather than its complement?", 
             " Note that the order-restricted hypothesis overlaps (is contained in) the unconstrained,",
             " while it does not overlap with its complement (except for their boundary).")
@@ -431,7 +445,7 @@ if (isTRUE(x$posthoc$applicable)) {
         support_ratio_c <- sprintf("%.2f", gw_c)
       }
       cat("The order-restricted hypothesis", sQuote(objectnames[1]), 
-          "has less support (namely, ", result, 
+          "has less support (namely,", result, 
           "times more support) than its complement.",
       "That is, the complement has", support_ratio_c, "times more support than", 
       paste0(sQuote(objectnames[1]), ci_txt(objectnames[2], objectnames[1]), ".\n"))      
@@ -511,7 +525,7 @@ if (isTRUE(x$posthoc$applicable)) {
     } else if (as.numeric(numbers[1]) / as.numeric(numbers[2]) < 1) {
       result <- paste(numbers[1], "/", numbers[2], "< 1", sep = " ")
       cat("The order-restricted hypothesis", sQuote(objectnames[1]), 
-          "has less support (namely, ", result, 
+          "has less support (namely,", result, 
           paste0("times more support) than the unconstrained", ci_txt(objectnames[1], objectnames[2]), ".\n\n"))
     } else {
       result <- paste(numbers[1], "/", numbers[2], "= 1", sep = " ")
@@ -619,13 +633,13 @@ if (isTRUE(x$posthoc$applicable)) {
   } else if (length(overlap_unique_combinations) == 0 && length(df$model) > 2) {
     if (!is.null(x$ratio.gw)) {
       if (type == "goric") {
-        cat("---\n\nRatio GORIC-weights:\n")
+        cat("\nRatio GORIC-weights:\n")
       } else if (type == "gorica") {
-        cat("---\n\nRatio GORICA-weights:\n")
+        cat("\nRatio GORICA-weights:\n")
       } else if (type == "goricc") {
-        cat("---\n\nRatio GORICC-weights:\n")
+        cat("\nRatio GORICC-weights:\n")
       } else if (type == "goricac") {
-        cat("---\n\nRatio GORICAC-weights:\n") 
+        cat("\nRatio GORICAC-weights:\n") 
       }
       
       ratio.gw <- apply(x$ratio.gw, 2, sprintf, fmt = dig)
@@ -642,13 +656,6 @@ if (isTRUE(x$posthoc$applicable)) {
     }
   }
 
-  # Post-hoc analysis (if performed; see goric()'s argument posthoc): the best
-  # hypothesis versus its complement; see goric_posthoc() (goric_posthoc.R).
-  if (!is.null(x$posthoc)) {
-    cat("---")
-    print(x$posthoc, digits = digits)
-  }
-
   # Tip pointing at the benchmarks function, for labeling/interpreting the
   # quantified output above (the ratio(s) of GORIC(A)/loglik/penalty
   # weights): a ratio on its own (e.g. 5.2) doesn't say how strong that level
@@ -659,39 +666,122 @@ if (isTRUE(x$posthoc$applicable)) {
   # whenever the Conclusion section above -- which is where a ratio of
   # weights gets reported -- was printed at all).
   if (length(df$model) > 1) {
-    message("---\nTip: The benchmark() function can be used to label the height",
-            " of the output, for example, the height of the ratio(s) of weights",
-            " (e.g., to say whether that value denotes medium, high, or very",
-            " large evidence). More details can be found in",
-            " 'Guidelines_GORIC-benchmarks.html', available from",
-            " https://github.com/rebeccakuiper/Tutorials.")
+    add_info("The benchmark() function can be used to label the height",
+             " of the output, for example, the height of the ratio(s) of weights",
+             " (e.g., to say whether that value denotes medium, high, or very",
+             " large evidence). More details can be found in",
+             " 'Guidelines_GORIC-benchmarks.html', available from",
+             " https://github.com/rebeccakuiper/Tutorials.")
   }
 
-  
   # Above the best hypothesis is determined based on ICweights.
   # In the case of unequal priorICweights, this can differ from conclusion based on ICvalues.
-  # Check and, if, give message:
+  # Check and, if, give note:
   best_hypo_IC <- which.min(x$result[, 4])
   best_hypo_IC_name <- x$result$model[best_hypo_IC]
   if (best_hypo_IC != best_hypo) {
-    message(paste0("\nrestriktor Note: The best hypothesis ", best_hypo_name, " is based on the highest IC weight. \n",
-                   "Based on the (smallest) IC values, the best hypothesis is ", best_hypo_IC_name, ". \n",
-                   "This difference in conclusion is due to the specified priorICweights.",
-                   if (has_CI) paste0(" Likewise, conclusions based on the CIs of the IC values and on ",
-                                      "those of the IC weights (and their ratios) may differ, since only ",
-                                      "the latter include the prior IC weights (priorICweights).") else ""))
+    add_info("Note: The best hypothesis ", sQuote(best_hypo_name), " is based on the highest IC weight. ",
+             "Based on the (smallest) IC values, the best hypothesis is ", sQuote(best_hypo_IC_name), ". ",
+             "This difference in conclusion is due to the specified priorICweights.",
+             if (has_CI) paste0(" Likewise, conclusions based on the CIs of the IC values and on ",
+                                "those of the IC weights (and their ratios) may differ, since only ",
+                                "the latter include the prior IC weights (priorICweights).") else "")
   }
   
   if (x$penalty_factor != 2) {
-    message(sprintf("\nrestriktor Message: Note that a penalty factor of %s (default is 2) is used in the calculation of the %s value, that is -2 x log-likelihood + penalty_factor x penalty",
-                    x$penalty_factor, x$type))
+    add_info(sprintf("Note: A penalty factor of %s (default is 2) is used in the calculation of the %s value, that is, -2 x log-likelihood + penalty_factor x penalty.",
+                     x$penalty_factor, toupper(x$type)))
   }
+  
+  # Post-hoc analysis (if performed; see goric()'s argument posthoc): the best
+  # hypothesis versus its complement; its results are not printed here, but 
+  # can be obtained via <goric object>$posthoc (see goric_posthoc() in 
+  # goric_posthoc.R).
+  info <- c(info, posthoc_info(x, obj_name))
   
   # The warnings and messages that were given when running goric() (see 
   # goric() in goric.R): the warnings are repeated here, and for the messages
   # it is said how these can be seen (since both are easily missed, for 
   # example, in a long Rmd file).
-  print_run_output(x)
+  info <- c(info, run_output_info(x, obj_name))
+  
+  print_goric_info(info)
+  invisible(x)
+}
+
+
+# The section 'Additional information' (after the conclusion): a white line, 
+# a line with three dashes, and a white line, followed by the notes and tips,
+# each as a bullet, separated by white lines.
+print_goric_info <- function(info) {
+  if (length(info) == 0) return(invisible(NULL))
+  cat("\n---\n\nAdditional information:\n\n")
+  cat(paste0("- ", info, collapse = "\n\n"), "\n", sep = "")
+  invisible(NULL)
+}
+
+# Name of the goric object for the 'Additional information' section: the 
+# name used in print(fit) or summary(fit); for automatic printing (typing 
+# 'fit'), the object in the calling environment that is identical to x (if 
+# exactly one); otherwise '<goric object>'.
+goric_object_name <- function(expr, x, env) {
+  internal <- c("x", "object")  # argument names of the print and summary methods
+  if (is.name(expr)) {
+    nm <- as.character(expr)
+    if (!nm %in% internal) return(nm)
+  }
+  # search the calling environment(s) and the global environment (e.g., the 
+  # user's workspace, also when knitting an Rmd file)
+  envs <- list(env, globalenv())
+  for (e in envs) {
+    nms <- setdiff(tryCatch(ls(envir = e), error = function(err) character(0)), internal)
+    hits <- character(0)
+    for (nm in nms) {
+      obj <- tryCatch(get(nm, envir = e, inherits = FALSE), error = function(err) NULL)
+      if (inherits(obj, "con_goric") && identical(obj, x)) hits <- c(hits, nm)
+      if (length(hits) > 1) break
+    }
+    if (length(hits) == 1) return(hits)
+    if (length(hits) > 1) break
+  }
+  "<goric object>"
+}
+
+# Bullet on the post-hoc analysis (if performed)
+posthoc_info <- function(x, obj_name = "<goric object>") {
+  if (is.null(x$posthoc)) return(character(0))
+  if (isTRUE(x$posthoc$applicable)) {
+    paste0("The results (including the conclusion) of the post-hoc analysis, in which the ",
+           "best hypothesis (", sQuote(x$posthoc$best), ") is evaluated against its ",
+           if (identical(x$posthoc$comparison, "unconstrained")) "complement (here, the unconstrained hypothesis)" else "complement",
+           ", can be found using:\n  ", obj_name, "$posthoc")
+  } else {
+    paste0("Post-hoc analysis (the best hypothesis versus its complement): ", x$posthoc$reason)
+  }
+}
+
+# Bullets on the warnings and messages given when running goric()
+run_output_info <- function(x, obj_name = "<goric object>") {
+  out <- character(0)
+  n_w <- length(x$run_warnings)
+  n_m <- length(x$run_messages)
+  if (n_w > 0) {
+    out <- c(out, paste0(n_w, " warning", if (n_w > 1) "s" else "", " ", 
+                         if (n_w > 1) "were" else "was", " given when running goric():\n",
+                         paste0("  ", seq_len(n_w), ". ", x$run_warnings, collapse = "\n")))
+  }
+  if (n_m > 0) {
+    out <- c(out, paste0(n_m, " message", if (n_m > 1) "s" else "", " ", 
+                         if (n_m > 1) "were" else "was", " given when running goric(). ",
+                         "To see ", if (n_m > 1) "these" else "it", ", use:\n",
+                         "  cat(", obj_name, "$run_messages, sep = \"\\n\\n\")"))
+  }
+  out
+}
+
+# (kept for use elsewhere, e.g., summary(): prints the bullets above as a section)
+print_run_output <- function(x, obj_name = "<goric object>") {
+  print_goric_info(run_output_info(x, obj_name))
 }
 
 print_run_output <- function(x) {

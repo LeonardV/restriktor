@@ -264,8 +264,9 @@ comparable to the Akaike weights.
   unconstrained hypothesis, a complement, or Heq); otherwise, it is skipped without a message.
   When \code{posthoc = TRUE} is specified explicitly, it is also done for a single specified
   hypothesis (if it is the best and is not already compared to its complement), and the
-  reason is reported when it is not applicable. The result is stored in \code{$posthoc} and
-  shown by \code{print()} and \code{summary()}. Since the hypothesis is selected based on the
+  reason is reported when it is not applicable. The result is stored in \code{$posthoc}; 
+  \code{print()} and \code{summary()} refer to it (in the section 'Additional information'), 
+  and \code{print(<goric object>$posthoc)} shows its results (values, weights, and conclusion). Since the hypothesis is selected based on the
   data, this is exploratory information (e.g., for future research). Use
   \code{posthoc = FALSE} to switch it off, for example, in simulations (it requires an
   additional analysis). The same analysis can be performed afterwards with
@@ -306,7 +307,16 @@ comparable to the Akaike weights.
   parameter change.}
 
   \item{standardized}{if TRUE, standardized parameter estimates are used.
-    Only used for objects of class \code{lavaan}.}
+    Only used for objects of class \code{lavaan}. Parameters that share a 
+    label in the lavaan model (e.g., \code{a} in \code{y ~ a*x1 + a*x2}) are
+    equal in the unstandardized solution, but their standardized estimates 
+    generally differ. With \code{standardized = TRUE}, all of these 
+    standardized estimates are then used, each with its own name (here, 
+    \code{y.on.x1} and \code{y.on.x2}, or \code{y~x1} and \code{y~x2}), and 
+    the shared label cannot be used in the hypotheses. Note that their ratio 
+    can be fixed (e.g., for exogenous observed predictors with 
+    \code{fixed.x = TRUE} in lavaan); then, they cannot be evaluated jointly, 
+    unless the lavaan model is fitted with \code{fixed.x = FALSE}.}
 
   \item{digits}{the number of significant digits to use when printing.}
 
@@ -440,10 +450,16 @@ values, the GORIC(A) weights, and the ratios of GORIC(A) weights), and
 the differences in GORIC(A) values and the method used per CI).
 If a post-hoc analysis is performed (see \code{posthoc}), it also contains \code{$posthoc}, an object of class
 \code{goric_posthoc} (see \code{\link{goric_posthoc}}).
-The messages and warnings that were given when running \code{goric()} are
-stored in \code{$run_messages} and \code{$run_warnings}; \code{print()} and
-\code{summary()} repeat the warnings and say how the messages can be seen
-(e.g., via \code{cat(<goric object>$run_messages, sep = "\n\n")}).
+The output of \code{print()} consists of the results (values and weights), the 
+conclusion, and, after a line with three dashes, the section 'Additional 
+information' with notes and tips (e.g., on the interpretation and on the 
+\code{benchmark()} function), a reference to the results of the post-hoc 
+analysis (if performed), and the warnings and messages that were given when 
+running \code{goric()}. These are stored in \code{$run_messages} and 
+\code{$run_warnings}; \code{print()} and \code{summary()} repeat the warnings 
+and say how the messages can be seen (e.g., via 
+\code{cat(fit$run_messages, sep = "\n\n")}, where the name of the goric object 
+is filled in when it can be determined).
 Long lines of text in the output (e.g., in the conclusion, messages, and 
 warnings) are wrapped at 76 characters, such that the output is fully 
 visible in, for example, a pdf made from an Rmd file; this width can be 

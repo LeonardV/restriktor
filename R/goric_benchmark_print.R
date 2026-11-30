@@ -8,6 +8,13 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
   if (!inherits(x, "benchmark")) {
     stop("Invalid object. The object should be of class 'benchmark'.", call. = FALSE)
   }
+  
+  # No line breaks in the text of the benchmark output (irrespective of the
+  # width of the console): the wrapping of long lines (see output_wrap.R) is 
+  # switched off here, since it made the notes (e.g., on the hypothesis rate)
+  # unpleasant to read in combination with the wide tables.
+  old_lw <- options(restriktor.linewidth = Inf)
+  on.exit(options(old_lw), add = TRUE)
 
   output_type <- match.arg(output_type, c("rgw", "gw", "lw", "rlw", "ld",
                                           "rgw_log", "rlw_log", "all"))

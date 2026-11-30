@@ -28,9 +28,10 @@
   if (!is.finite(width) || length(txt) != 1L || is.na(txt) || nchar(txt) <= width) {
     return(txt)
   }
-  lines <- strsplit(txt, "\n", fixed = TRUE)[[1]]
-  # strsplit() drops a trailing empty line: restore the trailing line break(s)
+  # trailing line break(s) are removed first and added again at the end 
+  # (strsplit() would drop trailing empty lines)
   n_trailing <- nchar(txt) - nchar(sub("\n+$", "", txt))
+  lines <- strsplit(sub("\n+$", "", txt), "\n", fixed = TRUE)[[1]]
   wrapped <- vapply(lines, function(line) {
     if (nchar(line) <= width) return(line)
     lead <- nchar(line) - nchar(sub("^ +", "", line))
@@ -47,10 +48,7 @@
     paste(strwrap(body, width = width, indent = lead, exdent = ex), collapse = "\n")
   }, character(1), USE.NAMES = FALSE)
   out <- paste(wrapped, collapse = "\n")
-  if (n_trailing > 0L && !grepl("\n$", out)) {
-    out <- paste0(out, strrep("\n", n_trailing))
-  }
-  out
+  paste0(out, strrep("\n", n_trailing))
 }
 
 message <- function(..., domain = NULL, appendLF = TRUE) {

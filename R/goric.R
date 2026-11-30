@@ -1237,6 +1237,31 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
                  paste0(names(est$estimate), " (", 
                         est$lavaan_names[names(est$estimate)], ")"),
                  names(est$estimate)), collapse = ", "), ".")
+  # standardized = TRUE: a label used for more than one parameter (e.g., 'a' in
+  # 'y ~ a*x1 + a*x2') does not refer to one standardized estimate; all these
+  # standardized estimates are then used, via their own names (see 
+  # con_gorica_est_lav()).
+  if (length(est$shared_labels) > 0) {
+    shared_txt <- paste0(
+      "With standardized = TRUE, the parameters that share a label (and are thus ",
+      "constrained to be equal in the unstandardized solution) have different ",
+      "standardized estimates. Therefore, all of these are used, each with its own name, ",
+      "and the shared label cannot be used in the hypotheses: ",
+      paste(vapply(names(est$shared_labels), function(lab) {
+        lav <- est$shared_labels[[lab]]
+        paste0("'", lab, "' -> ", paste0(names(est$lavaan_names)[match(lav, est$lavaan_names)],
+                                         " (", lav, ")", collapse = ", "))
+      }, character(1)), collapse = "; "), ".")
+    lav_names_message <- paste0(lav_names_message, "\n", shared_txt)
+    hypo_chr <- unlist(Filter(is.character, hypotheses))
+    uses_shared <- any(vapply(names(est$shared_labels), function(lab) {
+      any(grepl(paste0("(^|[^A-Za-z0-9._])", gsub(".", "\\.", lab, fixed = TRUE), 
+                       "($|[^A-Za-z0-9._])"), hypo_chr))
+    }, logical(1)))
+    if (!uses_shared) {
+      message("\nrestriktor Message: ", shared_txt)
+    }
+  }
   # a remaining lavaan operator means an unknown (lavaan) name
   hypo_txt <- unlist(Filter(is.character, hypotheses))
   if (length(hypo_txt) > 0 && any(grepl("~|\\|", hypo_txt))) {
@@ -1267,8 +1292,31 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
                 lav_names_message), call. = FALSE)
   }
   
+  # standardized = TRUE: the standardized estimates of parameters that share a
+  # label can have a fixed ratio (e.g., 'y ~ a*x1 + a*x2' with exogenous x1 and 
+  # x2 whose variances are fixed (fixed.x = TRUE): their ratio is then 
+  # sd(x1)/sd(x2)); their covariance matrix is then singular and they cannot 
+  # be evaluated jointly.
+  for (lab in names(est$shared_labels)) {
+    nm <- names(est$lavaan_names)[match(est$shared_labels[[lab]], est$lavaan_names)]
+    nm <- nm[nm %in% names(est$estimate)[involved]]
+    if (length(nm) > 1) {
+      V_sub <- est$VCOV[nm, nm, drop = FALSE]
+      if (qr(V_sub / max(abs(diag(V_sub))), tol = 1e-7)$rank < length(nm)) {
+        stop(paste0(
+          "restriktor ERROR: The standardized estimates of ", 
+          paste(nm, collapse = ", "), " (which share the label '", lab, 
+          "') have a singular covariance matrix: their ratio is fixed (e.g., ",
+          "because their predictors are exogenous observed variables with fixed ",
+          "variances, fixed.x = TRUE in lavaan). Hence, they cannot be evaluated jointly. ",
+          "One can use only one of them in the hypotheses, or refit the lavaan model with ",
+          "fixed.x = FALSE (then, the variances are estimated)."), call. = FALSE)
+      }
+    }
+  }
+  
   # message VCOV
-  message.VCOV()
+  message.VCOV(object)
   
   objectList <- list(
     object = est$estimate[involved],                 
@@ -1365,7 +1413,7 @@ goric.rma <- function(object, ..., hypotheses = NULL,
   type <- check.type(type, class = "rma (i.e., 'rma.uni' or 'rma.mv')") 
   
   # message VCOV
-  message.VCOV()
+  message.VCOV(object)
   
   # sample_nobs (needed for type = "goricac")
   if (type == "goricac") {
@@ -1437,7 +1485,7 @@ goric_merMod <- function(object, ..., hypotheses = NULL, comparison = NULL,
   type <- check.type(type, class = class_name) 
   
   # message VCOV
-  message.VCOV()
+  message.VCOV(object)
   # Note: the covariance matrix of the random effects can be obtained with 
   # VarCorr(); see https://lmiratrix.github.io/MLM/lmer_extract.html
   
@@ -1569,7 +1617,7 @@ goric.effectlite <- function(object, ..., hypotheses = NULL,
   }
   
   # message VCOV
-  message.VCOV()
+  message.VCOV(object)
   
   # sample_nobs (needed for type = "goricac")
   if (type == "goricac") {

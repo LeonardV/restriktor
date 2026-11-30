@@ -80,3 +80,28 @@ test_that("goric() still finds objects in the caller's environment (e.g., arima 
   set.seed(5)
   expect_identical(f()$type, "goric")
 })
+
+
+test_that("print(): conclusion right after the results, then '---' and 'Additional information'", {
+  set.seed(5)
+  d <- data.frame(y = rnorm(60, rep(c(0, .25, .5), each = 20)), g = gl(3, 20))
+  fit_lay <- goric(lm(y ~ g - 1, data = d), 
+                   hypotheses = list(H1 = "g1 < g2 < g3", H2 = "g1 > g2 > g3"))
+  out <- capture.output(print(fit_lay))
+  i_w <- which(out == "Weights:"); i_c <- which(out == "Conclusion:")
+  i_d <- which(out == "---"); i_a <- which(out == "Additional information:")
+  expect_length(i_c, 1); expect_length(i_d, 1); expect_length(i_a, 1)
+  expect_true(i_w < i_c && i_c < i_d && i_d < i_a)
+  # white lines around '---', and before 'Conclusion:'
+  expect_identical(out[c(i_d - 1, i_d + 1)], c("", ""))
+  expect_identical(out[i_c - 1], "")
+  # notes and tips as bullets, including the reference to the post-hoc analysis,
+  # with the name of the goric object
+  expect_true(any(startsWith(out, "- The benchmark() function")))
+  expect_true(any(grepl("fit_lay$posthoc", out, fixed = TRUE)))
+  # no notes or tips as messages
+  expect_silent(capture.output(print(fit_lay)))
+  # inside a function (name unknown in the workspace): a placeholder, or the name used in print()
+  f <- function(obj) capture.output(print(obj))
+  expect_true(any(grepl("obj$posthoc", f(fit_lay), fixed = TRUE)))
+})

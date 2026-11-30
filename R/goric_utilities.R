@@ -124,7 +124,10 @@ VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
     message(
     "\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
     "'vcov()'. This represents the biased (restricted) sample covariance matrix, ",
-    "not the unbiased version based on the full sample size ('N')."
+    "not the unbiased version based on the full sample size ('N'). If the latter is ",
+    "wanted, one can determine it oneself (e.g., for a covariance matrix based on N - k, ",
+    "with k the number of estimated parameters: vcov(fit) * (N - k) / N) and specify it, ",
+    "together with the (named) estimates, via goric(<estimates>, VCOV = <covariance matrix>, ...)."
     )
     # (long text is wrapped at getOption("restriktor.linewidth", 76) 
     # characters; see output_wrap.R)
@@ -142,11 +145,65 @@ VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
   return(VCOV)
 }
 
-message.VCOV <- function(...)  {
+# Message on the covariance matrix of the estimates obtained via vcov() of a 
+# fitted object. restriktor uses (e.g., for lm objects) the covariance matrix 
+# based on the total sample size N (as with maximum likelihood, ML), such 
+# that the GORIC and GORICA render the same results. Whether vcov() renders 
+# that version depends on the object:
+#  - lavaan (and effectlite, which uses lavaan): with likelihood = "normal" 
+#    (the default), vcov() is based on N: no message; with likelihood = 
+#    "wishart", it is based on N - 1.
+#  - lmerMod (lme4) and rma (metafor): with REML estimation (the default), 
+#    vcov() is based on the REML (restricted) estimates of the variance 
+#    components; with ML (REML = FALSE, or method = "ML"), it is not.
+#  - otherwise: a general message.
+# The messages say how the version based on N can be obtained, and that one 
+# can always specify the estimates and their covariance matrix oneself, via
+# goric(<named estimates>, VCOV = <covariance matrix>, ...).
+message.VCOV <- function(object = NULL, ...)  {
+  own_vcov <- paste0(" Alternatively, one can determine the covariance matrix oneself and ",
+                     "specify it, together with the (named) estimates, via ",
+                     "goric(<estimates>, VCOV = <covariance matrix>, ...).")
+  lav <- NULL
+  if (inherits(object, "lavaan")) lav <- object
+  if (inherits(object, "effectlite")) lav <- tryCatch(object@results@lavresults, error = function(e) NULL)
+  if (!is.null(lav)) {
+    lik <- tryCatch(lavInspect(lav, "options")$likelihood, error = function(e) "normal")
+    if (identical(lik, "wishart")) {
+      message("\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
+              "vcov(). Since the model is fitted with likelihood = 'wishart', it is based on ",
+              "N - 1 instead of the total sample size N. To use the version based on N, refit ",
+              "the model with likelihood = 'normal' (the default in lavaan); this version equals ",
+              "vcov(fit) * (N - 1) / N, with N = lavInspect(fit, 'ntotal').", own_vcov)
+    }
+    return(invisible(NULL))
+  }
+  if (inherits(object, "lmerMod")) {
+    reml <- tryCatch(isTRUE(as.logical(object@devcomp$dims[["REML"]])), error = function(e) FALSE)
+    if (reml) {
+      message("\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
+              "vcov(). Since the model is fitted with REML (restricted maximum likelihood; the ",
+              "default in lmer()), it is based on the REML estimates of the variance components, ",
+              "not on the ML estimates based on the total sample size N. To use the ML version, ",
+              "refit the model with REML = FALSE, e.g., goric(update(fit, REML = FALSE), ...).", 
+              own_vcov)
+    }
+    return(invisible(NULL))
+  }
+  if (inherits(object, c("rma.uni", "rma.mv"))) {
+    if (identical(object$method, "REML")) {
+      message("\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
+              "vcov(). Since the model is fitted with method = 'REML' (restricted maximum ",
+              "likelihood; the default in rma()), it is based on the REML estimate(s) of the ",
+              "heterogeneity, not on the ML one(s). To use the ML version, refit the model with ",
+              "method = 'ML', e.g., goric(update(fit, method = 'ML'), ...).", own_vcov)
+    }
+    return(invisible(NULL))
+  }
   message(
   "\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
   "'vcov()'. This is the biased (restricted) sample covariance matrix, ",
-  "not the unbiased version based on the total sample size ('N')."
+  "not the unbiased version based on the total sample size ('N').", own_vcov
   )
 } 
 

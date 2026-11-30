@@ -472,10 +472,6 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   # It is also mentioned in tutorials, so if user specified it, they could have made this asjustment....
   hypos <- object$hypotheses_usr
   
-  if (is.null(pop_est)) {
-    check_rhs_constants(object$rhs)
-  }
-  
   nr_hypos <- dim(object$result)[1]
   Heq <- object$Heq
   comparison <- object$comparison
@@ -538,7 +534,13 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
       NE_hypo <- which(object$objectNames == fallback_name)
     }
 
-    NE <- theta_restricted(theta = est_sample, V = VCOV, R = object$constraints[[NE_hypo]], rhs = object$rhs[[NE_hypo]])
+    # Inequalities become equalities (constants/cut-offs are kept), a range
+    # restriction becomes an equality at the middle of the range, and
+    # linearly dependent rows are removed (see ne_equalities()).
+    NE_con <- ne_equalities(R = object$constraints[[NE_hypo]], 
+                            rhs = object$rhs[[NE_hypo]],
+                            neq = object$neq[[NE_hypo]])
+    NE <- theta_restricted(theta = est_sample, V = VCOV, R = NE_con$R, rhs = NE_con$rhs)
     # Note that VCOV is the unbiased cov.mx estimate.
     pop_est <- matrix(rbind(NE, est_sample), nrow = 2)
     # Named "No inequalities" rather than "No effect": this population is

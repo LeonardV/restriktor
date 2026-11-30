@@ -2351,21 +2351,49 @@ print_formatted_matrix <- function(mat, text_color, reset) {
   }
 }
 
-# called by the benchmark_asymp() function
-check_rhs_constants <- function(rhs_list) {
-  constants_check <- lapply(rhs_list, function(element) {
-    return(any(element != 0))
-  })
-  hypotheses_with_constants <- names(constants_check)[unlist(constants_check)]
-  if (length(hypotheses_with_constants) > 0) {
-    warning_message <- paste0("\nrestriktor WARNING: The following hypotheses contain constants",
-                              " greater or less than 0: ", 
-                              paste(hypotheses_with_constants, collapse = ", "),
-                              ". The default population estimates are likely incorrect.",
-                              " Consider providing custom population estimates via the",
-                              " pop_est argument.")
-    warning(warning_message, call. = FALSE)
+# called by the benchmark_asymp() function: turns the constraints of the
+# preferred hypothesis into the equalities that define the default 
+# 'No inequalities' population:
+#  - every inequality becomes an equality, keeping its constant (cut-off); 
+#    e.g., b1 - b2 > 0.1 becomes b1 - b2 = 0.1;
+#  - a range restriction (two inequalities on the same (combination of) 
+#    parameter(s) in opposite directions, e.g., -0.2 < b1 < 0.5) becomes one 
+#    equality at the middle of the range (here: b1 = 0.15);
+#  - rows that are then linearly dependent on earlier rows (e.g., a > c in 
+#    a > b > c, a > c) are removed, so that R V R' can be inverted.
+ne_equalities <- function(R, rhs, neq = 0) {
+  R <- as.matrix(R)
+  rhs <- as.numeric(rhs)
+  tol <- sqrt(.Machine$double.eps)
+  keep <- rep(TRUE, nrow(R))
+  ineq_rows <- if (nrow(R) > neq) (neq + 1):nrow(R) else integer(0)
+  # 1. ranges -> middle value
+  for (i in ineq_rows) {
+    if (!keep[i]) next
+    for (j in ineq_rows[ineq_rows > i]) {
+      if (!keep[j]) next
+      nz <- which(abs(R[i, ]) > tol)
+      if (length(nz) == 0) next
+      k <- -R[j, nz[1]] / R[i, nz[1]]   # R[j, ] = -k * R[i, ], k > 0
+      if (k > 0 && max(abs(R[j, ] + k * R[i, ])) < tol) {
+        # R[i, ] theta >= rhs[i] and R[i, ] theta <= -rhs[j] / k
+        rhs[i] <- (rhs[i] - rhs[j] / k) / 2
+        keep[j] <- FALSE
+        break
+      }
+    }
   }
+  R <- R[keep, , drop = FALSE]
+  rhs <- rhs[keep]
+  # 2. remove linearly dependent rows (keeping the first ones)
+  sel <- integer(0)
+  for (i in seq_len(nrow(R))) {
+    cand <- c(sel, i)
+    if (qr(R[cand, , drop = FALSE], tol = 1e-7)$rank == length(cand)) {
+      sel <- cand
+    }
+  }
+  list(R = R[sel, , drop = FALSE], rhs = rhs[sel])
 }
 
 # restricted least squares

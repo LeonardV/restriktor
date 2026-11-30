@@ -260,11 +260,20 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
   # get parameter table
   paramTable <- parTable(x)
   if (standardized) {
-    # Note: sometimes stand. and unstand. not of same size, 
-    #       so, if not needed, then do not add stand. estimates.
-    nrparam <- length(standardizedSolution(x)['est.std']$est.std)
-    paramTable <- paramTable[1:nrparam, ]
-    paramTable$est.std <- standardizedSolution(x)['est.std']$est.std
+    # The standardized estimates are matched to the rows of the parameter 
+    # table by parameter (lhs, op, rhs, and group/block/level), not by 
+    # position: parTable() also contains rows for (equality) constraints 
+    # (e.g., 'a == b', also added by lavaan for labels used more than once),
+    # which standardizedSolution() does not contain. Matching by position (as
+    # in the CRAN version) then drops or misaligns rows, for example, when an 
+    # '==' row comes before a defined parameter (':='), which is then lost. 
+    # The constraint rows (free = 0) are removed below anyway.
+    std_sol <- standardizedSolution(x, se = FALSE, zstat = FALSE, pvalue = FALSE, ci = FALSE)
+    key_cols <- intersect(c("lhs", "op", "rhs", "group", "block", "level"), 
+                          intersect(names(paramTable), names(std_sol)))
+    key_pt  <- do.call(paste, c(lapply(paramTable[key_cols], as.character), sep = "\r"))
+    key_std <- do.call(paste, c(lapply(std_sol[key_cols], as.character), sep = "\r"))
+    paramTable$est.std <- std_sol$est.std[match(key_pt, key_std)]
   }
   indices_fixed <- which(paramTable$free == 0L & paramTable$op != ":=")
   paramTable <- paramTable[-indices_fixed,]
@@ -290,12 +299,34 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
   nr_defined <- sum(paramTable$op == ":=")
   # Note that defined parameters are always based on labeled parameters.
   #
-  ## duplicate labels (removed below)
+  ## duplicate labels
   # This happens when the same label is used for more than one parameter in
   # the lavaan model (e.g., 'y ~ a*x1 + a*x2'), which constrains these
-  # parameters to be equal. Then, the estimates (and their (co)variances) are
-  # identical, such that only the first one is kept; otherwise, the
-  # covariance matrix would be singular.
+  # parameters to be equal. 
+  # - Unstandardized: the estimates (and their (co)variances) are identical, 
+  #   such that only the first one is kept (removed below); otherwise, the 
+  #   covariance matrix would be singular.
+  # - Standardized: the standardized estimates of these parameters generally
+  #   differ (they are standardized with different standard deviations), so 
+  #   all are kept. Since the label then does not refer to one value, each 
+  #   of these parameters gets the name based on its lavaan name (e.g., 
+  #   'y.on.x1' and 'y.on.x2', or, in the hypotheses, 'y~x1' and 'y~x2'), 
+  #   and the label itself cannot be used in the hypotheses. Only if the 
+  #   standardized estimates are the same, only the first one is kept (with 
+  #   the label as its name), as for unstandardized estimates.
+  out$shared_labels <- NULL
+  if (standardized) {
+    lab_dup <- unique(labels_free[duplicated(labels_free) & !unlabeled & 
+                                    paramTable$op != ":="])
+    for (lab in lab_dup) {
+      idx <- which(labels_free == lab & !unlabeled)
+      if (diff(range(paramTable$est.std[idx])) > sqrt(.Machine$double.eps)) {
+        labels_free[idx] <- lav_names$restriktor[idx]
+        unlabeled[idx] <- TRUE
+        out$shared_labels[[lab]] <- lav_names$lavaan[idx]
+      }
+    }
+  }
 
   
   # Extract (un)standardized estimates

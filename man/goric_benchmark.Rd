@@ -61,7 +61,12 @@
   \code{"No inequalities"} in the output -- not \code{"No effect"}, since setting
   the inequality constraints to equalities is not the same as a true absence of
   effect: the equality-constrained point can still represent a real, nonzero
-  effect) and the observed estimates from the sample are used.}
+  effect) and the observed estimates from the sample are used. Constants 
+  (cut-offs) are kept: e.g., \code{b1 - b2 > 0.1} becomes \code{b1 - b2 = 0.1}.
+  A range restriction becomes an equality at the middle of the range: e.g., 
+  \code{-0.2 < b1 < 0.5} becomes \code{b1 = 0.15}. Equalities that are 
+  implied by the others (e.g., \code{a = c} in \code{a > b > c; a > c}) are 
+  left out.}
   \item{ratio_pop_means}{A 1 x k vector denoting the relative difference
   between the k group means. Note that a ratio of \code{c(3, 2, 1)} gives the 
   same as \code{c(1, 0, -1)}, as the consecutive relative differences are 1 in 
@@ -128,7 +133,9 @@
   \item{control}{A list of control parameters. For more information, see details \link{goric}.}
   \item{ncpus}{Number of CPUs to use for parallel processing. Defaults to \code{1}.
   To determine the number of cores of your machine, one can use
-  \code{parallel::detectCores()}; then use (at most) that number minus one or two.
+  \code{parallel::detectCores()}; then use (at most) that number minus one or two, 
+  e.g., \code{ncpus = max(1, parallel::detectCores() - 2)} (the \code{max(1, ...)} 
+  ensures at least one CPU on machines with only one or two cores).
   See details for more information.}
   \item{seed}{A seed for random number generation.}
   \item{priorICweights}{Optional prior model probabilities used in the re-calculated and simulated 
@@ -350,7 +357,7 @@ fit_goric <- goric(anova_result, hypotheses = list(H1 = h1, H2 = h2),
 # limit the computing time. In practice, use the default (iter = NULL): the 
 # number of iterations is then set automatically (from 500 up to at most 2000).
 \donttest{
-# Parallel computing: e.g., use ncpus = parallel::detectCores() - 2, or set a
+# Parallel computing: e.g., use ncpus = max(1, parallel::detectCores() - 2), or set a
 # plan yourself beforehand:
 # multisession supports windows machines
 # future::plan(future::multisession, workers = 8)

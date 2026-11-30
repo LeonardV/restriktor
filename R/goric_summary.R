@@ -2,6 +2,8 @@ summary.con_goric <- function(object, brief = TRUE,
                               digits = max(3, getOption("digits") - 4), ...) {
   
   x <- object
+  # name of the goric object (for the 'Additional information' section)
+  obj_name <- goric_object_name(substitute(object), object, parent.frame())
   type <- x$type
   comparison <- x$comparison
   dig <- paste0("%6.", digits, "f")
@@ -208,13 +210,6 @@ summary.con_goric <- function(object, brief = TRUE,
     cat("---\n")
   }
   
-  # Post-hoc analysis (if performed; see goric()'s argument posthoc); see
-  # goric_posthoc() (goric_posthoc.R).
-  if (!is.null(x$posthoc)) {
-    print(x$posthoc, digits = digits)
-    cat("---\n")
-  }
-  
   if (!is.null(x$ratio.lw)) {
     cat("\nRatio loglik-weights:\n")
     ratio.lw <- apply(x$ratio.lw, 2, sprintf, fmt = dig)
@@ -317,6 +312,8 @@ summary.con_goric <- function(object, brief = TRUE,
   #cat("\n")
   #message(x$messages$mix_weights)
   
-  # the warnings and messages given when running goric() (see goric_print.R)
-  print_run_output(object)
+  # Additional information (see goric_print.R): where the results of the 
+  # post-hoc analysis (if performed; see goric()'s argument posthoc) can be 
+  # found, and the warnings and messages given when running goric()
+  print_goric_info(c(posthoc_info(object, obj_name), run_output_info(object, obj_name)))
 }

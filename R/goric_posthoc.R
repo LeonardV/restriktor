@@ -153,17 +153,37 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
 
 print.goric_posthoc <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   IC_lab <- toupper(x$type)
-  cat("\nPost-hoc analysis (information for future research): the best hypothesis versus its complement\n")
+  # same layout as the output of goric(): title, Results (Values, Weights), 
+  # Conclusion, and Note
+  cat(sprintf("restriktor (%s): post-hoc analysis (information for future research), in which the best hypothesis is evaluated against its complement:\n\n",
+              packageDescription("restriktor", fields = "Version")))
   if (!isTRUE(x$applicable)) {
     cat(paste0(x$reason, "\n"))
     return(invisible(x))
   }
 
-  dig <- paste0("%6.", digits, "f")
+  # Results: values and weights (columns with the same width in both tables, 
+  # such that they line up, as in print.con_goric())
   df <- x$result[, 1:7]
-  df[, -1] <- lapply(df[, -1], function(v) sprintf(dig, v))
-  print(df, print.gap = 2, quote = FALSE, right = TRUE, row.names = FALSE)
+  df[, -1] <- lapply(df[, -1], function(v) sprintf(paste0("%.", digits, "f"), v))
+  pairs <- list(c(1, 1), c(2, 5), c(3, 6), c(4, 7))
+  w <- integer(7)
+  for (p in pairs) w[p] <- max(nchar(names(df)[p]), nchar(unlist(df[p])))
+  pad <- function(cols) {
+    out <- df[, cols]
+    for (k in seq_along(cols)) {
+      out[[k]] <- sprintf("%*s", w[cols[k]], out[[k]])
+      names(out)[k] <- sprintf("%*s", w[cols[k]], names(df)[cols[k]])
+    }
+    out
+  }
+  cat("Results:\n\n")
+  cat("Values:\n")
+  print(pad(1:4), print.gap = 2, quote = FALSE)
+  cat("\nWeights:\n")
+  print(pad(c(1, 5:7)), print.gap = 2, quote = FALSE)
 
+  # Conclusion
   compl_lab <- if (identical(x$comparison, "unconstrained")) {
     "the unconstrained hypothesis (which is the complement of a hypothesis with only equality restrictions)"
   } else {
@@ -171,6 +191,7 @@ print.goric_posthoc <- function(x, digits = max(3, getOption("digits") - 4), ...
   }
   ratio <- x$ratio.gw
   ratio_txt <- if (ratio > 10000) sprintf("%.2e", ratio) else sprintf("%.2f", ratio)
+  cat("\nConclusion:\n")
   if (ratio >= 1) {
     cat(paste0("The best hypothesis in the set, ", sQuote(x$best), ", has ", ratio_txt,
                " times more support than ", compl_lab, ".\n"))
@@ -183,14 +204,18 @@ print.goric_posthoc <- function(x, digits = max(3, getOption("digits") - 4), ...
   cat(paste0("The conditional error probability, that is, the probability (given the data) ",
              "that choosing ", sQuote(x$best), " (over ", compl_lab, ") is incorrect, is ",
              sprintf("%.3f", x$error_prob), ".\n"))
-  cat(paste0("Note: The hypothesis is selected based on the data; hence, this is a post-hoc ",
-             "(exploratory) result, which can be used to inform future research, ",
-             "but not as a confirmatory evaluation.\n"))
+
+  # Note
+  notes <- paste0("The hypothesis is selected based on the data; hence, this is a post-hoc ",
+                  "(exploratory) result, which can be used to inform future research, ",
+                  "but not as a confirmatory evaluation.")
   if (isTRUE(x$priorICweights_rescaled)) {
-    cat(paste0("Note: The prior ", IC_lab, " weights (priorICweights) used here are ",
-               paste(sprintf("%.3f", x$priorICweights), collapse = " and "),
-               ", namely the prior weight of ", sQuote(x$best),
-               " in the original set and 1 minus that value for ", compl_lab, ".\n"))
+    notes <- c(notes, paste0("The prior ", IC_lab, " weights (priorICweights) used here are ",
+                             paste(sprintf("%.3f", x$priorICweights), collapse = " and "),
+                             ", namely the prior weight of ", sQuote(x$best),
+                             " in the original set and 1 minus that value for ", compl_lab, "."))
   }
+  cat(if (length(notes) > 1) "\nNotes:\n" else "\nNote:\n")
+  cat(paste0(if (length(notes) > 1) "- " else "", notes, collapse = "\n"), "\n", sep = "")
   invisible(x)
 }

@@ -236,3 +236,139 @@ test_that("evSyn() with goric objects uses the names of the hypotheses of the fi
   g2 <- suppressMessages(evSyn(gl, hypo_names = c("A", "B", "C")))
   expect_identical(colnames(g2$GORICA_weight_m), c("A", "B", "C"))
 })
+
+
+# --- lavaan: standardized = TRUE with equality constraints ('==') ------------------
+
+test_that("standardized estimates are matched by parameter (also with '==' rows before ':=')", {
+  set.seed(3)
+  n <- 200
+  d <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n))
+  d$y <- .4 * d$x1 + .2 * d$x2 + .1 * d$x3 + rnorm(n)
+  fit <- lavaan::sem("y ~ a*x1 + b*x2 + c*x3\n a == b\n d := a - c", data = d)
+  est <- restriktor:::con_gorica_est_lav(fit, standardized = TRUE)
+  ss <- lavaan::standardizedSolution(fit)
+  expect_true("d" %in% names(est$estimate))
+  expect_equal(unname(est$estimate[c("a", "b", "c", "d")]),
+               ss$est.std[match(c("a", "b", "c", "d"), ss$label)], tolerance = 1e-8)
+  expect_equal(nrow(est$VCOV), length(est$estimate))
+  expect_s3_class(suppressMessages(goric(fit, hypotheses = list(H1 = "d > 0"), standardized = TRUE)),
+                  "con_goric")
+})
+
+
+# --- message on the covariance matrix from vcov() -------------------------------------
+
+test_that("VCOV message: none for lavaan with ML (normal likelihood), a hint for 'wishart'", {
+  set.seed(3)
+  d <- data.frame(x1 = rnorm(100), x2 = rnorm(100))
+  d$y <- .3 * d$x1 + rnorm(100)
+  fit_ml <- lavaan::sem("y ~ a*x1 + b*x2", data = d)
+  fit_w  <- lavaan::sem("y ~ a*x1 + b*x2", data = d, likelihood = "wishart")
+  g_ml <- goric(fit_ml, hypotheses = list(H1 = "a > b"))
+  expect_false(any(grepl("vcov()", g_ml$run_messages, fixed = TRUE)))
+  g_w <- suppressMessages(goric(fit_w, hypotheses = list(H1 = "a > b")))
+  expect_true(any(grepl("likelihood = 'normal'", gsub("\n", " ", g_w$run_messages))))
+  expect_true(any(grepl("VCOV = <covariance matrix>", gsub("\n", " ", g_w$run_messages))))
+})
+
+
+# --- benchmark(): no warning on constants; no line breaks in the output ----------------
+
+test_that("benchmark(): no warning for hypotheses with constants; notes printed without line breaks", {
+  fit <- goric(c(b1 = .3, b2 = .1), VCOV = diag(2) * .01,
+               hypotheses = list(H1 = "b1 - b2 > 0.1"), sample_nobs = 100)
+  bm <- NULL
+  expect_no_warning(bm <- suppressMessages(benchmark(fit, model_type = "asymp", iter = 10, seed = 1)))
+  old <- options(restriktor.linewidth = 76)
+  on.exit(options(old))
+  msgs <- character(0)
+  withCallingHandlers(capture.output(print(bm)),
+                      message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") })
+  note <- grep("hypothesis rate", msgs, value = TRUE)
+  expect_length(note, 1)
+  # the note is one line (after '---\n'), irrespective of restriktor.linewidth
+  expect_length(strsplit(sub("^---\n", "", note), "\n")[[1]], 1)
+})
+
+
+# Default 'No inequalities' population in benchmark(): constants and ranges ---
+
+test_that("ne_equalities keeps constants, uses the middle of a range, and drops dependent rows", {
+  f <- restriktor:::ne_equalities
+  r <- f(rbind(c(1, 0), c(-1, 0)), c(-0.2, -0.5))
+  expect_equal(unname(r$R), rbind(c(1, 0)))
+  expect_equal(r$rhs, 0.15)
+  r <- f(rbind(c(1, -1)), 0.1)
+  expect_equal(r$rhs, 0.1)
+  r <- f(rbind(c(1, -1, 0), c(0, 1, -1), c(1, 0, -1)), c(0, 0, 0))
+  expect_equal(nrow(r$R), 2)
+  r <- f(rbind(c(2, 0), c(-1, 0)), c(0, -1))   # 0 <= b <= 1
+  expect_equal(r$rhs / r$R[1, 1], 0.5)
+})
+
+test_that("benchmark: default population with a range restriction and a cut-off", {
+  set.seed(1); n <- 100
+  x1 <- rnorm(n); x2 <- rnorm(n); y <- .3 * x1 + .1 * x2 + rnorm(n)
+  fit <- lm(y ~ x1 + x2)
+  g <- goric(fit, hypotheses = list(H1 = "-0.2 < x1 < 0.5; x2 > 0"),
+             comparison = "complement")
+  b <- suppressMessages(benchmark(g, iter = 20, sample_size = n))
+  expect_equal(unname(b$pop_est["No inequalities", "x1"]), 0.15)
+  expect_equal(unname(b$pop_est["No inequalities", "x2"]), 0, tolerance = 1e-10)
+  g2 <- goric(fit, hypotheses = list(H1 = "x1 - x2 > 0.1"), comparison = "complement")
+  b2 <- suppressMessages(benchmark(g2, iter = 20, sample_size = n))
+  pe <- b2$pop_est["No inequalities", ]
+  expect_equal(unname(pe["x1"] - pe["x2"]), 0.1)
+})
+
+
+# lavaan, standardized = TRUE, shared labels ---------------------------------
+
+test_that("standardized = TRUE uses all standardized estimates of parameters with a shared label", {
+  skip_if_not_installed("lavaan")
+  set.seed(2); n <- 200
+  x1 <- rnorm(n); x2 <- rnorm(n, sd = 2); m <- .3 * x1 + .3 * x2 + rnorm(n)
+  y <- .4 * m + .2 * x1 + rnorm(n)
+  d <- data.frame(x1, x2, m, y)
+  fit <- lavaan::sem("m ~ a*x1 + a*x2\n y ~ b*m + c*x1\n ind := a*b", data = d)
+  est <- restriktor:::con_gorica_est_lav(fit, standardized = TRUE)
+  ss <- lavaan::standardizedSolution(fit)
+  expect_true(all(c("m.on.x1", "m.on.x2") %in% names(est$estimate)))
+  expect_false("a" %in% names(est$estimate))
+  expect_equal(unname(est$estimate["m.on.x2"]),
+               ss$est.std[ss$lhs == "m" & ss$rhs == "x2" & ss$op == "~"])
+  expect_equal(unname(est$estimate["ind"]), ss$est.std[ss$op == ":="])
+  # unstandardized: still one 'a'
+  est_u <- restriktor:::con_gorica_est_lav(fit, standardized = FALSE)
+  expect_true("a" %in% names(est_u$estimate))
+  expect_false("m.on.x2" %in% names(est_u$estimate))
+  # label 'a' cannot be used; informative error
+  expect_error(goric(fit, hypotheses = list(H1 = "a > 0"), standardized = TRUE),
+               "share a label")
+  # fixed ratio (fixed.x = TRUE): cannot be evaluated jointly
+  expect_error(goric(fit, hypotheses = list(H1 = "m.on.x2 > m.on.x1"), standardized = TRUE),
+               "cannot be evaluated jointly")
+  # one of them, via the lavaan name, is fine
+  g <- suppressMessages(goric(fit, hypotheses = list(H1 = "m~x2 > 0.3; b > 0"),
+                              standardized = TRUE))
+  expect_s3_class(g, "con_goric")
+  # fixed.x = FALSE: jointly
+  fit2 <- lavaan::sem("m ~ a*x1 + a*x2\n y ~ b*m + c*x1", data = d, fixed.x = FALSE)
+  g2 <- suppressMessages(goric(fit2, hypotheses = list(H1 = "m.on.x2 > m.on.x1"),
+                               standardized = TRUE))
+  expect_s3_class(g2, "con_goric")
+})
+
+
+# print(): overlap note without '(best)' -------------------------------------
+
+test_that("overlap note does not list '(best)' as a hypothesis", {
+  set.seed(3); n <- 100
+  x1 <- rnorm(n); x2 <- rnorm(n); y <- .3 * x1 + .2 * x2 + rnorm(n)
+  fit <- lm(y ~ x1 + x2)
+  g <- goric(fit, hypotheses = list(H1 = "x1 > 0", H2 = "x1 > 0; x2 > 0"))
+  out <- paste(capture.output(print(g)), collapse = " ")
+  expect_match(out, "Hypotheses 'H1' and 'H2' have equal log-likelihood", fixed = TRUE)
+  expect_false(grepl("(best)'", out, fixed = TRUE))
+})

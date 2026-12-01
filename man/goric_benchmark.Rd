@@ -14,38 +14,65 @@
   
   benchmark_means(object, pop_es = NULL, ratio_pop_means = NULL, 
                   group_size = NULL, alt_group_size = NULL, 
-                  quant = NULL, iter = 2000, 
+                  quant = NULL, iter = NULL, 
                   control = list(), 
-                  ncpus = 1, seed = NULL, \dots)
+                  ncpus = 1, seed = NULL,
+                  iter_adequacy_band = c(0.495, 0.505),
+                  iter_stability_tol = 1,
+                  iter_min = 500, iter_step = 100, iter_max = 2000,
+                  hypo_rate_threshold = 1,
+                  threshold_rlw = 1, priorICweights = NULL, \dots)
 
   benchmark_asymp(object, pop_est = NULL, sample_size = NULL, 
-                  alt_sample_size = NULL, quant = NULL, iter = 2000, 
+                  alt_sample_size = NULL, quant = NULL, iter = NULL, 
                   control = list(), 
-                  ncpus = 1, seed = NULL, \dots)
+                  ncpus = 1, seed = NULL,
+                  iter_adequacy_band = c(0.495, 0.505),
+                  iter_stability_tol = 1,
+                  iter_min = 500, iter_step = 100, iter_max = 2000,
+                  hypo_rate_threshold = 1,
+                  threshold_rlw = 1, priorICweights = NULL, \dots)
   
-  \method{print}{benchmark}(x, output_type = c("rgw", "gw", "rlw", "ld", "all"), 
-                            hypo_rate_threshold = 1, color = TRUE, ...)
+  \method{print}{benchmark}(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
+                                               "rgw_log", "rlw_log", "all"),
+                            hypo_rate_threshold = NULL, threshold_rlw = NULL,
+                            color = TRUE, percentiles = NULL, ...)
   
   \method{plot}{benchmark}(x, output_type = c("rgw", "rlw", "gw", "ld"), 
                            percentiles = NULL, x_lim = c(), log_scale = FALSE,
-                           alpha = 0.50, nrow_grid = NULL, ncol_grid = 1, 
+                           opacity = 0.50, nrow_grid = NULL, ncol_grid = 1, 
                            distr_grid = FALSE, ...)
 }
 \arguments{
   \item{object}{An object of class \code{con_goric} (a GORIC(A) object from the \code{goric} function).}
-  \item{model_type}{If "means", the model parameters reflect (adjusted) means, else
-  model_type = "asymp" (default). See details for more information about \code{asymp}.}
+  \item{model_type}{If "means", the benchmarks are based on the (adjusted) group
+  means, else model_type = "asymp" (default). For "means" with a GORIC(A) object
+  based on an \code{lm} object, the model may contain an intercept, multiple
+  factors and/or covariates: the group means are then derived from the
+  parameters (see \code{\link{group_means}}). See details for more information.}
   \item{x}{An object of class \code{benchmark} (i.e., of class
   \code{benchmark_means} or \code{benchmark_asymp}).}
-  \item{pop_es}{A scalar or a vector of population Cohen's f (effect-size) values. 
-  By default, it benchmarks ES = 0 (no-effect) and the observed Cohen's f.}
-  \item{pop_est}{A 1 x k vector or an n x k matrix of population 
-  estimates to benchmark. By default, all estimates are set to zero (no-effect) 
-  and the observed estimates from the sample are used.}
+  \item{pop_es}{A scalar or a vector of population Cohen's f (effect-size) values.
+  By default, it benchmarks ES = 0 (labelled \code{"No effect"} in the output,
+  since Cohen's f = 0 is a true absence of effect) and the observed Cohen's f.}
+  \item{pop_est}{A 1 x k vector or an n x k matrix of population
+  estimates to benchmark. By default, estimates are determined based on replacing
+  the inequalities by equalities for the best hypothesis (labelled
+  \code{"No inequalities"} in the output -- not \code{"No effect"}, since setting
+  the inequality constraints to equalities is not the same as a true absence of
+  effect: the equality-constrained point can still represent a real, nonzero
+  effect) and the observed estimates from the sample are used. Constants 
+  (cut-offs) are kept: e.g., \code{b1 - b2 > 0.1} becomes \code{b1 - b2 = 0.1}.
+  A range restriction becomes an equality at the middle of the range: e.g., 
+  \code{-0.2 < b1 < 0.5} becomes \code{b1 = 0.15}. Equalities that are 
+  implied by the others (e.g., \code{a = c} in \code{a > b > c; a > c}) are 
+  left out.}
   \item{ratio_pop_means}{A 1 x k vector denoting the relative difference
   between the k group means. Note that a ratio of \code{c(3, 2, 1)} gives the 
   same as \code{c(1, 0, -1)}, as the consecutive relative differences are 1 in 
-  both ratios. By default, the relative differences from the data are used.}
+  both ratios. By default, the relative differences from the data are used.
+  The order of the groups is that of \code{group_means(model)} (in the output:
+  \code{names(group_means_observed)}).}
   \item{group_size}{If the GORICA object is based on estimates and their covariance 
   matrix (instead of on a model/fit object), this should be a 1 x k vector 
   or a scalar to denote the group sizes. If a scalar is specified, it is assumed 
@@ -64,27 +91,82 @@
   for example, to see the values to which the GORIC(A) weights will converge 
   (and thus to see the maximum value of the weights).}
   \item{quant}{Quantiles for benchmarking results. Defaults 5\%, 35\%, 50\%, 65\%, 95\%.}
-  \item{iter}{The number of iterations for benchmarking. Defaults to \code{2000}.}
+  \item{iter}{The number of iterations (draws) for benchmarking. By default
+  (\code{NULL}), the number of draws is set automatically: the benchmark starts with
+  \code{iter_min} draws and adds \code{iter_step} draws at a time (keeping the earlier
+  ones), until the percentile of the sample value within the benchmark distribution of
+  the \code{"Observed"} population has stabilized (see \code{iter_stability_tol}) or
+  \code{iter_max} draws are reached. If a number is given, exactly that many draws are
+  used; a message is then given if that percentile has not (yet) stabilized (see
+  \code{iter_stability_tol}). If there is no \code{"Observed"} population (i.e., when
+  \code{pop_es} or \code{pop_est} is specified without a population named
+  \code{"Observed"}), the stopping rule cannot be applied and \code{iter_min} draws are
+  used (when \code{iter = NULL}).}
+  \item{iter_min}{The number of draws to start with when \code{iter = NULL}. Defaults to
+  \code{500}.}
+  \item{iter_step}{The number of draws added per round when \code{iter = NULL}.
+  Defaults to \code{100}.}
+  \item{iter_max}{The maximum number of draws when \code{iter = NULL}. Defaults to
+  \code{2000}.}
+  \item{iter_stability_tol}{The tolerance, in percentage points, used to decide whether
+  the percentile has stabilized: this is the case when, for both the GORIC(A) weights
+  and the log-likelihood weights, the percentile of the sample value changed by less
+  than \code{iter_stability_tol} after the last \code{iter_step} draws (when
+  \code{iter = NULL}) or over the last 20\% of the draws (when \code{iter} is given).
+  Defaults to \code{1}.}
+  \item{iter_adequacy_band}{A numeric vector of length 2 with the bounds of the band
+  around the median (0.5) used in an informational check of whether the sample value
+  lies at the median of the benchmark distribution of the \code{"Observed"} population
+  (returned as \code{median_bias_check_gw} and \code{median_bias_check_lw}). It is not
+  used to decide on the number of draws. Defaults to \code{c(0.495, 0.505)}.}
   \item{hypo_rate_threshold}{A numeric value specifying the threshold for the 
   hypothesis rate. The function calculates the proportion of ratio-of-goric-weights 
-  that exceeds this threshold. Defaults to 1.}
+  that exceeds this threshold. Defaults to 1 in \code{benchmark_means} and
+  \code{benchmark_asymp}. In \code{print}, the default (\code{NULL}) uses the threshold
+  stored in the object; another value recomputes the rate for that print call only,
+  without rerunning the benchmark. See the note on the hypothesis rate.}
+  \item{threshold_rlw}{A numeric value specifying the threshold for the rlw rate: the
+  proportion of ratio-of-log-likelihood-weights that exceeds this threshold. Defaults
+  to 1 in \code{benchmark_means} and \code{benchmark_asymp}. In \code{print}, the
+  default (\code{NULL}) uses the threshold stored in the object; another value
+  recomputes the rate for that print call only. See the note on the hypothesis rate.}
   \item{control}{A list of control parameters. For more information, see details \link{goric}.}
   \item{ncpus}{Number of CPUs to use for parallel processing. Defaults to \code{1}.
+  To determine the number of cores of your machine, one can use
+  \code{parallel::detectCores()}; then use (at most) that number minus one or two, 
+  e.g., \code{ncpus = max(1, parallel::detectCores() - 2)} (the \code{max(1, ...)} 
+  ensures at least one CPU on machines with only one or two cores).
   See details for more information.}
   \item{seed}{A seed for random number generation.}
+  \item{priorICweights}{Optional prior model probabilities used in the re-calculated and simulated 
+  GORIC(A) values (and thus in the benchmark GORIC(A) weights and ratios of weights). 
+  By default (\code{NULL}), the ones of \code{object} are used (i.e., \code{object$priorICweights}, 
+  which are equal weights unless specified otherwise in \code{goric}), such that the benchmarks 
+  are based on the same prior model probabilities as the sample values. 
+  See \code{priorICweights} in \link{goric} for the required number of elements.}
   \item{output_type}{A character vector specifying the type of output to print 
-  or plot. Options are \code{"all"}, \code{"gw"} (goric(a) weights), 
-  \code{"rgw"} (ratio of goric(a) weights), \code{"rlw"} (ratio of log-likelihood values), 
-  and \code{"ld"} (log-likelihood difference). Defaults to \code{"rgw"} for print 
-  and \code{"rgw"} for plot.}
+  or plot. Options are \code{"gw"} (GORIC(A) weights), \code{"lw"} (log-likelihood
+  weights; print only), \code{"rgw"} (ratio of GORIC(A) weights), \code{"rlw"} (ratio of
+  log-likelihood weights, which equals the ratio of the likelihood values and
+  \eqn{\exp}{exp} of the difference in log-likelihood values), \code{"ld"}
+  (difference in log-likelihood values), \code{"rgw_log"} and \code{"rlw_log"} (natural
+  logarithm of the ratio of GORIC(A) weights and of the ratio of log-likelihood weights,
+  respectively; print only), and \code{"all"} (all of these; print only). Defaults to
+  \code{"rgw"} for both print and plot. In \code{plot}, only one output type is plotted
+  at a time; use \code{log_scale = TRUE} to plot the ratios on a log10 scale.}
   \item{color}{If TRUE, the output will include ANSI color coding. Set \code{color = FALSE} 
   when using this function in R Markdown documents to avoid rendering issues with color codes.}
-  \item{alpha}{Alpha refers to the opacity of a geom. Values of alpha range from 0 to 1, with lower values corresponding to more transparent colors.}
+  \item{opacity}{The opacity of the density curves in \code{plot}. Values range from 0
+  to 1, with lower values corresponding to more transparent colors. Defaults to
+  \code{0.50}. (This argument used to be called \code{alpha}; \code{alpha} still works
+  for now, with a deprecation warning, but may be removed in a future version.)}
   \item{nrow_grid}{An integer value representing the number of rows in the grid layout.}
   \item{ncol_grid}{An integer value representing the number of columns in the grid layout.}
   \item{distr_grid}{If TRUE, the facet_grid function is used to create a grid of separate plots for each effect-size (estimates).}
-  \item{percentiles}{A numeric vector specifying the percentiles to be shown. By default 
-  the percentiles are inherited from the quantiles used for benchmarking, see \code{quant}.}
+  \item{percentiles}{A numeric vector specifying the percentiles to be shown (by
+  \code{print} and \code{plot}). By default (\code{NULL}) the percentiles are inherited
+  from the quantiles used for benchmarking, see \code{quant}; other values are
+  recomputed from the stored draws, without rerunning the benchmark.}
   \item{x_lim}{A numeric vector of length 2 specifying the x-axis limits. Defaults to \code{c()}.}
   \item{log_scale}{logical, If TRUE, The x-axis is transformed using a base-10 logarithmic scale.
         This transformation adjusts the way the data is visualized on the x-axis, but does not 
@@ -105,6 +187,25 @@
   \code{benchmark_means} benchmarks the group means of a given GORIC(A) object 
   by evaluating various population effect sizes and comparing the observed 
   group means against these benchmarks.
+  The effect size is Cohen's f of the group means \eqn{\mu_j} (with group
+  sizes \eqn{N_j}): \eqn{f^2 = SSB / SSW = \sum_j N_j (\mu_j - \bar{\mu})^2 / \sum_j N_j s^2_j},
+  with \eqn{\bar{\mu}} the weighted mean of the group means and \eqn{s^2_j}
+  the residual variance (based on N, so that SSW is the residual sum of
+  squares). If the GORIC(A) object is based on estimates and their covariance
+  matrix, \eqn{s^2_j = N_j} times the variance of the j-th estimate, so then
+  the covariance matrix should be based on N (not N - k).
+  The population group means are \eqn{\bar{\mu} + c (\mu_j - \bar{\mu})}
+  (or based on \code{ratio_pop_means}), with \eqn{c} such that their effect
+  size equals \code{pop_es}. If the GORIC(A) object is based on an \code{lm}
+  object, the group means are derived from the parameters via
+  \code{\link{group_means}}, such that the model may contain an intercept,
+  multiple factors (with or without interaction) and/or covariates (the group
+  means are then adjusted means at 0 for the covariates). The data are then
+  simulated for the parameters of the model (the ones in the hypotheses),
+  where the population values of the parameters are such that they imply the
+  population group means. If the GORIC(A) object is based on estimates and
+  their covariance matrix, the estimates should be the group means (so, no
+  intercept) and \code{group_size} should be specified.
   \code{benchmark_asymp} benchmarks the population estimates of a given 
   GORIC(A) object by evaluating various population estimates and comparing them 
   against the observed estimates.
@@ -117,27 +218,105 @@
   
   The benchmark function leverages the \pkg{future} package for parallel processing, 
   allowing users to speed up computations by distributing tasks across multiple 
-  cores or machines. If the user does not specify a parallelization plan using 
-  \code{future::plan()}, the package will choose an appropriate strategy based 
-  on the user's operating system. Specifically, on Windows, the package defaults 
-  to using \code{multisession}, which creates separate R sessions for each 
-  parallel task. On Unix-like systems (such as Linux and macOS), the package 
-  defaults to \code{multicore}, which uses forked R processes to avoid the 
-  overhead of setting up separate R sessions.
+  cores or machines. If \code{ncpus > 1} and the user did not specify a 
+  parallelization plan (i.e., the current plan is \code{sequential}, the default), 
+  a plan with \code{ncpus} workers is set up for the duration of the call (and the 
+  original plan is restored afterwards), based on the user's operating system: 
+  on Windows, \code{multisession}, which creates separate R sessions for each 
+  parallel task; on Unix-like systems (such as Linux and macOS), \code{multicore}, 
+  which uses forked R processes to avoid the overhead of setting up separate R 
+  sessions. 
   
-  The \code{plan()} must be specified before running the benchmark function, e.g.,
-  \code{future::plan(future::multisession, workers = ncpus)}
+  Alternatively, the user can specify a plan before running the benchmark 
+  function, e.g., \code{future::plan(future::multisession, workers = 4)}; such a 
+  plan is then used as is (and \code{ncpus} is ignored).
+
+  The number of draws (iterations) per population is set by \code{iter}. By default
+  (\code{iter = NULL}), it is determined automatically: starting with \code{iter_min}
+  (500) draws, \code{iter_step} (100) draws are added at a time (keeping the earlier
+  ones), until the percentile of the sample value within the benchmark distribution of
+  the \code{"Observed"} population has stabilized, that is, changed by less than
+  \code{iter_stability_tol} (1) percentage point after the last \code{iter_step} draws,
+  for both the GORIC(A) weights and the log-likelihood weights; or until \code{iter_max}
+  (2000) draws are reached. A message reports the number of draws used. Note that this
+  percentile is not expected to be near 50; it is only used to check whether the
+  benchmarks have stabilized.
   }
 
+
+\section{Note on the hypothesis rate}{
+  The hypothesis rate (\code{hypothesis_rate}) denotes, per comparison (row), how often
+  the preferred hypothesis is supported (ratio of GORIC(A) weights > threshold) if this
+  population were true, with this sample size; that is, the power to support the
+  preferred hypothesis under this population. Likewise, the rlw rate
+  (\code{rate_rlw}) denotes how often the ratio of log-likelihood weights exceeds its
+  threshold under this population. For the baseline population (\code{"No effect"}
+  for \code{benchmark_means}, \code{"No inequalities"} for \code{benchmark_asymp}),
+  the rates are not printed, but they are stored in the object.
+
+  For the \code{"Observed"} population, the population values are the sample
+  estimates. Since these vary from sample to sample, so does its rate. When the rate is
+  close to 0 or 1, this hardly matters; when it is in between, the rate in another
+  sample could be quite different (Preacher & Merkle, 2012).
+
+  As a sensitivity check for the \code{"Observed"} population, the rates when the draws
+  with a ratio of weights between threshold / 1.1 and threshold \eqn{\times}{x} 1.1 (near-ties) are
+  discarded can be found in the output elements \code{hypothesis_rate_band} and
+  \code{rate_rlw_band}: the number of draws with a ratio above threshold \eqn{\times}{x} 1.1 divided
+  by the number of draws outside that band. Notably, this is not a corrected rate, but
+  meant as a check: a clear difference with the rate based on all draws shows that the
+  rate is driven by near-ties.
+
+  The percentiles of the benchmark distributions are not affected by this, also for the
+  \code{"Observed"} population: Preacher and Merkle found that percentile intervals of
+  bootstrap distributions of (differences in) IC values perform well. For confidence
+  intervals of the GORIC(A) values, their differences, weights, and ratios of weights,
+  see \code{\link{goric_CI}}.
+}
+
+
+\references{
+  Preacher, K. J., & Merkle, E. C. (2012). The problem of model selection uncertainty in 
+  structural equation modeling. \emph{Psychological Methods, 17}(1), 1--14. 
+  \doi{10.1037/a0026804}
+}
 
 \value{
   \code{benchmark_means} and \code{benchmark_asymp} return a list of 
   class \code{benchmark_means}, \code{benchmark}, and \code{list} or 
   \code{benchmark_asymp}, \code{benchmark}, and \code{list} containing the 
   results of the benchmark analysis.
-  
-  \code{print.benchmark} does not return a value. It prints formatted benchmark 
-  analysis results to the console.
+  Among others, it contains \code{hypothesis_rate} and \code{rate_rlw} (per
+  population, the rates at the thresholds \code{hypo_rate_threshold} and
+  \code{threshold_rlw}), and \code{hypothesis_rate_band} and \code{rate_rlw_band}
+  (per population, a matrix with, per comparison, \code{nr_draws_above}: the number
+  of draws with a ratio of weights above threshold \eqn{\times}{x} 1.1; \code{nr_draws_outside}:
+  the number of draws outside [threshold / 1.1, threshold \eqn{\times}{x} 1.1]; and \code{rate} =
+  \code{nr_draws_above}/\code{nr_draws_outside}); see the note on the hypothesis rate.
+
+  It also contains \code{overlap}, a list with the overlap coefficient (0-1; 1 =
+  fully overlapping distributions, 0 = no overlap at all) between each
+  population's benchmark distribution and the reference population's
+  (\code{"Observed"} when that category is present, else the last population
+  supplied -- see \code{overlap$reference}), with one entry per output type:
+  \code{goric_weights}, \code{ll_weights}, \code{ratio_goric_weights},
+  \code{ratio_ll_weights}, \code{ratio_goric_weights_log},
+  \code{ratio_ll_weights_log}, and \code{difLL}. For \code{ratio_goric_weights}
+  and \code{ratio_ll_weights}, this overlap is computed on the LOG-ratio draws
+  rather than the raw-ratio draws shown in those same tables: a ratio of weights
+  can span many orders of magnitude (especially under the \code{"Observed"}
+  population, when the preferred hypothesis is strongly supported), which makes a
+  density-based overlap computed on the raw scale numerically unreliable, while
+  the log scale does not have this problem. This is why \code{print.benchmark}
+  labels that column "Overlap with Observed (log scale)" for
+  \code{output_type = "rgw"}/\code{"rlw"} -- its value is identical to
+  \code{ratio_goric_weights_log}'s/\code{ratio_ll_weights_log}'s own overlap
+  (which needs no such label, since that table is already on the log scale).
+
+  \code{print.benchmark} prints formatted benchmark analysis results to the
+  console and invisibly returns the object, with the rates (including
+  \code{hypothesis_rate_band} and \code{rate_rlw_band}) recomputed at the
+  thresholds used in that print call.
   
   \code{plot.benchmark} returns a gtable object that can be displayed or further 
   customized using various functions from the gridExtra and grid packages. This 
@@ -174,8 +353,12 @@ fit_goric <- goric(anova_result, hypotheses = list(H1 = h1, H2 = h2),
                    comparison = "unconstrained", type = "goric")
 
 # by default: ES = 0 \& ES = observed ES
-# In practice you want to increase the number of iterations (default = 2000).
+# Note: In these examples, a very small number of iterations (iter) is used to
+# limit the computing time. In practice, use the default (iter = NULL): the 
+# number of iterations is then set automatically (from 500 up to at most 2000).
 \donttest{
+# Parallel computing: e.g., use ncpus = max(1, parallel::detectCores() - 2), or set a
+# plan yourself beforehand:
 # multisession supports windows machines
 # future::plan(future::multisession, workers = 8)
 # multicore supports unix machines
@@ -202,7 +385,7 @@ print(benchmark_results_mean_es)
 fit_gorica <- goric(anova_result, hypotheses = list(h1=h1), 
                     comparison = "complement", type = "gorica")
 
-# by default: no-effect \& estimates from the sample are used
+# by default: the "No inequalities" population \& estimates from the sample are used
 benchmark_results_asymp <- benchmark(fit_gorica, sample_size = 30, iter = 5,
                                      model_type = "asymp")
 print(benchmark_results_asymp)

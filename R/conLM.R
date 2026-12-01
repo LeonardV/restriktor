@@ -189,7 +189,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   timing$constraints <- (proc.time()[3] - start.time)
   start.time <- proc.time()[3]
   
-  # compute residual degreees of freedom, corrected for equality constraints.
+  # compute residual degrees of freedom, corrected for equality constraints.
   df.residual <- n - (p - qr(Amat[seq_len(meq), , drop = FALSE])$rank)
   
   
@@ -489,7 +489,8 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
                                    control = control, verbose = verbose, ...) 
   }
 
-  attr(wt.bar, "method") <- mix_weights
+  # keep the label "boot" if calculate_weight_bar() fell back to the bootstrap
+  if (is.null(attr(wt.bar, "method"))) attr(wt.bar, "method") <- mix_weights
   OUT$wt.bar <- wt.bar
   
   if (debug) {

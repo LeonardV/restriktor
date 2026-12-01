@@ -2,28 +2,75 @@ coef.con_goric <- function(object, ...)  {
   return(object$ormle$b.restr)
 }
 
-coef.gorica_est <- function(object, ...)  {
-  return(object$b.restr)
+# ROOT CAUSE NOTE (found while tracking down a benchmark()-internal column-
+# count mismatch -- see rbind_named_row() in utilities.R and its call sites
+# in goric.R): this used to just be `return(object$b.restr)`, ignoring both
+# the 'which' argument and any defined (':=') parameter -- unlike its
+# sibling coef.restriktor() (utilities.R), which correctly appends the
+# defined-parameter value (via object$CON$def.function) whenever
+# object$parTable$op contains ":=". A 'gorica_est' object (the class
+# con_gorica_est() returns -- used for every goric() call whose 'object'
+# is a plain numeric estimate vector + VCOV, which is exactly the input
+# mode goric_benchmark.R's internal recompute/per-draw goric() calls use)
+# has that same $parTable/$CON$def.function information available and
+# correctly populated; coef.gorica_est() just never looked at it. That
+# meant coef(<hypothesis>, which = "restr") silently omitted a defined
+# parameter's value for a numeric-vector-dispatched hypothesis while
+# including it for a fitted-model-object-dispatched one -- the actual
+# source of the column-count mismatch patched defensively (rbind_named_row())
+# downstream in goric.R. Fixed here at the source, mirroring
+# coef.restriktor()'s logic; the downstream rbind_named_row() guard is kept
+# as a second, defensive layer (e.g. in case some other/future caller of
+# coef.gorica_est() constructs a defined-parameter value itself again).
+coef.gorica_est <- function(object, ..., which = c("restr", "unrestr"))  {
+  which <- match.arg(which)
+
+  b_name <- if (which == "restr") "b.restr" else "b.unrestr"
+  if (is.null(object[[b_name]])) {
+    stop(sprintf("Object has no '%s'.", b_name), call. = FALSE)
+  }
+  b_base <- object[[b_name]]
+
+  b_def <- NULL
+  has_defs <- !is.null(object$parTable$op) && any(object$parTable$op == ":=")
+  if (has_defs) {
+    if (is.null(object$CON$def.function) || !is.function(object$CON$def.function)) {
+      stop("Defined ':=' parameters are present, but object$CON$def.function is missing.", call. = FALSE)
+    }
+    b_def <- object$CON$def.function(b_base)
+  }
+
+  c(b_base, b_def)
 }
 
 coef_named_vector <- function(x, VCOV = NULL, ...)  {
-  # TO DO wat als vcov niet bestaat of nog niet matrix (maar bijv dpo)?
-  # ms zelfs suppressWarnings(vcov(...)) gebruiken dan
   if (!is.vector(coef(x))) {
     # Some fit objects (like mlm) render matrices (>1 x >1 matrices).
     # So, if not a vector, make it one, with names(!) coming from vcov.
     est <- as.vector(coef(x))
+    # The covariance matrix may not exist (then NULL) or may not be a base 
+    # matrix (e.g., a dpoMatrix from the Matrix package); as.matrix() keeps 
+    # the row and column names.
     if (is.null(VCOV)) {
-      names(est) <- rownames(vcov(x))
-      # TO DO dit werkt niet, er is niet alleen : maar ook _ en laatste mag ws niet (runt iig niet)
-    } else { 
-      # TO DO eigenlijk nog checken of rownames bestaan
-      names(est) <- rownames(VCOV)
+      VCOV <- tryCatch(as.matrix(suppressWarnings(vcov(x))), error = function(e) NULL)
+    } else {
+      VCOV <- as.matrix(VCOV)
     }
+    vcov_names <- rownames(VCOV)
+    if (is.null(vcov_names)) vcov_names <- colnames(VCOV)
+    if (is.null(vcov_names) || length(vcov_names) != length(est)) {
+      stop("\nrestriktor ERROR: The coefficients of the fitted model are not a vector, and ",
+           "their names cannot be obtained from the (row or column) names of its covariance ",
+           "matrix (vcov). Please provide a named vector of estimates and their covariance ",
+           "matrix (VCOV) instead.", call. = FALSE)
+    }
+    names(est) <- vcov_names
     message("\nrestriktor Message: The coefficients from the fitted model have been converted into a vector. ",
             "The coefficient names are taken from the row names of the covariance matrix (vcov). ",
             "Use these names when specifying hypotheses. ",
-            "Note: replace any ':' characters with '.' in hypothesis labels.")
+            "Note: replace any ':' characters with '.' in hypothesis labels ",
+            "(e.g., 'y1:x1' becomes 'y1.x1' and 'y1:(Intercept)' becomes 'y1..Intercept.')."
+            )
   } else {
     est <- coef(x)
   }
@@ -47,7 +94,7 @@ check_N_with_sample_nobs <- function(N, sample_nobs, ...)  {
   # Check on N
   if (!is.null(sample_nobs) && sample_nobs != N) {
     message(paste0(
-    "\nrestriktor Message: The specified 'sample_nobs' (or its sum = ", sample_nobs, 
+    "\nrestriktor Message: The (specified) 'sample_nobs' (or its sum = ", sample_nobs, 
     ") differs from the sample size derived from the fitted model (", N, "). ",
     "The model-based value is used instead."
     ))
@@ -63,31 +110,33 @@ VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
     # Btw if est & VCOV are used instead of fitted object, then their gorica results differ...
     N_min_k <- model.org$df.residual
     N <- N_min_k + model.org$rank
-    VCOV <- vcov(model.org) * N_min_k / N
+    VCOV <- as.matrix(vcov(model.org)) * N_min_k / N
   } else if (!is.null(model.org$x) && !is.null(model.org$rank)) { 
     # Note: In rlm object model.org$df.residual is NA
     # Use cov.mx based on N not N-k, such that output goric and gorica are the same
     # Btw if est & VCOV are used instead of fitted object, then their gorica results differ...
     N <- dim(model.org$x)[1] 
     N_min_k <- N - model.org$rank
-    VCOV <- vcov(model.org)*N_min_k/N
+    VCOV <- as.matrix(vcov(model.org)) * N_min_k / N
   } else {
-    VCOV <- vcov(model.org)
-    # TO DO Voor als dpoMatrix (kan dat hierboven ook gebeuren?), dan ws:
-    #as.matrix(suppressWarnings(vcov(object))) # Behoud dit zijn namen ook?
+    # as.matrix(): in case vcov() renders, e.g., a dpoMatrix (the names are kept)
+    VCOV <- as.matrix(suppressWarnings(vcov(model.org)))
     message(
     "\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
     "'vcov()'. This represents the biased (restricted) sample covariance matrix, ",
-    "not the unbiased version based on the full sample size ('N')."
+    "not the unbiased version based on the full sample size ('N'). If the latter is ",
+    "wanted, one can determine it oneself (e.g., for a covariance matrix based on N - k, ",
+    "with k the number of estimated parameters: vcov(fit) * (N - k) / N) and specify it, ",
+    "together with the (named) estimates, via goric(<estimates>, VCOV = <covariance matrix>, ...)."
     )
-# TO DO als pdf van Rmd file maak, dan loopt dit door....
-    # is dan ms toch een Rmd instelling....
+    # (long text is wrapped at getOption("restriktor.linewidth", 76) 
+    # characters; see output_wrap.R)
     }
   # Check on N
   #if(!is.null(N) && sample_nobs != N) {
   if (!is.null(N) && !is.null(sample_nobs) && sample_nobs != N) {
     message(paste0(
-    "\nrestriktor Message: The specified 'sample_nobs' (or its sum = ", sample_nobs, 
+    "\nrestriktor Message: The (specified) 'sample_nobs' (or its sum = ", sample_nobs, 
     ") differs from the sample size determined from the fitted model (", N, "). ",
     "The unbiased covariance matrix is computed using the model-based value."
     ))
@@ -96,11 +145,65 @@ VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
   return(VCOV)
 }
 
-message.VCOV <- function(...)  {
+# Message on the covariance matrix of the estimates obtained via vcov() of a 
+# fitted object. restriktor uses (e.g., for lm objects) the covariance matrix 
+# based on the total sample size N (as with maximum likelihood, ML), such 
+# that the GORIC and GORICA render the same results. Whether vcov() renders 
+# that version depends on the object:
+#  - lavaan (and effectlite, which uses lavaan): with likelihood = "normal" 
+#    (the default), vcov() is based on N: no message; with likelihood = 
+#    "wishart", it is based on N - 1.
+#  - lmerMod (lme4) and rma (metafor): with REML estimation (the default), 
+#    vcov() is based on the REML (restricted) estimates of the variance 
+#    components; with ML (REML = FALSE, or method = "ML"), it is not.
+#  - otherwise: a general message.
+# The messages say how the version based on N can be obtained, and that one 
+# can always specify the estimates and their covariance matrix oneself, via
+# goric(<named estimates>, VCOV = <covariance matrix>, ...).
+message.VCOV <- function(object = NULL, ...)  {
+  own_vcov <- paste0(" Alternatively, one can determine the covariance matrix oneself and ",
+                     "specify it, together with the (named) estimates, via ",
+                     "goric(<estimates>, VCOV = <covariance matrix>, ...).")
+  lav <- NULL
+  if (inherits(object, "lavaan")) lav <- object
+  if (inherits(object, "effectlite")) lav <- tryCatch(object@results@lavresults, error = function(e) NULL)
+  if (!is.null(lav)) {
+    lik <- tryCatch(lavInspect(lav, "options")$likelihood, error = function(e) "normal")
+    if (identical(lik, "wishart")) {
+      message("\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
+              "vcov(). Since the model is fitted with likelihood = 'wishart', it is based on ",
+              "N - 1 instead of the total sample size N. To use the version based on N, refit ",
+              "the model with likelihood = 'normal' (the default in lavaan); this version equals ",
+              "vcov(fit) * (N - 1) / N, with N = lavInspect(fit, 'ntotal').", own_vcov)
+    }
+    return(invisible(NULL))
+  }
+  if (inherits(object, "lmerMod")) {
+    reml <- tryCatch(isTRUE(as.logical(object@devcomp$dims[["REML"]])), error = function(e) FALSE)
+    if (reml) {
+      message("\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
+              "vcov(). Since the model is fitted with REML (restricted maximum likelihood; the ",
+              "default in lmer()), it is based on the REML estimates of the variance components, ",
+              "not on the ML estimates based on the total sample size N. To use the ML version, ",
+              "refit the model with REML = FALSE, e.g., goric(update(fit, REML = FALSE), ...).", 
+              own_vcov)
+    }
+    return(invisible(NULL))
+  }
+  if (inherits(object, c("rma.uni", "rma.mv"))) {
+    if (identical(object$method, "REML")) {
+      message("\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
+              "vcov(). Since the model is fitted with method = 'REML' (restricted maximum ",
+              "likelihood; the default in rma()), it is based on the REML estimate(s) of the ",
+              "heterogeneity, not on the ML one(s). To use the ML version, refit the model with ",
+              "method = 'ML', e.g., goric(update(fit, method = 'ML'), ...).", own_vcov)
+    }
+    return(invisible(NULL))
+  }
   message(
   "\nrestriktor Message: The covariance matrix of the estimates was obtained via ",
   "'vcov()'. This is the biased (restricted) sample covariance matrix, ",
-  "not the unbiased version based on the total sample size ('N')."
+  "not the unbiased version based on the total sample size ('N').", own_vcov
   )
 } 
 
@@ -128,7 +231,35 @@ check.type <- function(type, class, ...)  {
   return(type)
 }
 
-calculate_model_comparison_metrics <- function(x) {
+# Validate the values of user-specified priorICweights (used by goric() and
+# all evSyn functions). Only the values are checked here (numeric, finite,
+# non-negative, positive sum); the required length differs per function and
+# is checked there.
+check_priorICweights_values <- function(priorICweights) {
+  if (!is.numeric(priorICweights) || length(priorICweights) == 0L ||
+      any(!is.finite(priorICweights))) {
+    stop("\nrestriktor ERROR: The argument 'priorICweights' should be a numeric vector ",
+         "with finite values (no NA, NaN, or Inf).", call. = FALSE)
+  }
+  if (any(priorICweights < 0)) {
+    stop("\nrestriktor ERROR: The argument 'priorICweights' should consist of ",
+         "non-negative values (prior model probabilities). ",
+         "Now, (some of) the values are negative.", call. = FALSE)
+  }
+  if (sum(priorICweights) <= 0) {
+    stop("\nrestriktor ERROR: The argument 'priorICweights' should have a positive sum ",
+         "(that is, not all values can be zero).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# TRUE if the priorICweights do not add up to 1 (up to numerical precision),
+# so that they need to be rescaled.
+priorICweights_need_rescaling <- function(priorICweights) {
+  abs(sum(priorICweights) - 1) > sqrt(.Machine$double.eps)
+}
+
+calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor = 2) {
   modelnames <- as.character(x$model)
   ## Log-likelihood
   LL = -2 * x$loglik
@@ -136,15 +267,24 @@ calculate_model_comparison_metrics <- function(x) {
   loglik_weights = exp(0.5 * -delta_LL) / sum(exp(0.5 * -delta_LL))
   loglik_rw = loglik_weights %*% t(1/loglik_weights)
   diag(loglik_rw) = 1
-  
+
   ## penalty
-  penalty_weights = exp(-x$penalty) / sum(exp(-x$penalty))
+  # The IC value is -2*loglik + penalty_factor*penalty, so the penalty part
+  # of the IC weight is exp(-0.5 * penalty_factor * penalty). With the
+  # default penalty_factor = 2 this is exp(-penalty), as before. This way,
+  # (loglik weight x penalty weight) stays proportional to the IC weight
+  # (with equal priorICweights) for any penalty_factor.
+  # Note: the priorICweights are deliberately not used in the loglik and
+  # penalty weights; otherwise the prior would be counted twice in
+  # (prior x loglik weight x penalty weight).
+  delta_PT = x$penalty - min(x$penalty)
+  penalty_weights = exp(-0.5 * penalty_factor * delta_PT) / sum(exp(-0.5 * penalty_factor * delta_PT))
   penalty_rw = penalty_weights %*% t(1/penalty_weights)
   diag(penalty_rw) = 1
   
   ## goric
   delta_goric = x$goric - min(x$goric)
-  goric_weights = exp(0.5 * -delta_goric) / sum(exp(0.5 * -delta_goric))
+  goric_weights = priorICweights * exp(0.5 * -delta_goric) / sum(priorICweights * exp(0.5 * -delta_goric))
   goric_rw = goric_weights %*% t(1/goric_weights)
   diag(goric_rw) = 1
   
@@ -153,9 +293,10 @@ calculate_model_comparison_metrics <- function(x) {
   mn_unc_idx <- grep("unconstrained", modelnames)
   if (length(modelnames) > 2 && length(mn_unc_idx) > 0 && 
       which.max(goric_weights) != mn_unc_idx) {
-    delta_goric = x$goric[-mn_unc_idx] - min(x$goric[mn_unc_idx])
-    goric_weights_without_unc = exp(0.5 * -delta_goric) / 
-      sum(exp(0.5 * -delta_goric))
+    delta_goric = x$goric[-mn_unc_idx] - min(x$goric[-mn_unc_idx])
+    priorICweights_adj <- priorICweights[-mn_unc_idx] / sum(priorICweights[-mn_unc_idx])
+    goric_weights_without_unc = priorICweights_adj * exp(0.5 * -delta_goric) / 
+      sum(priorICweights_adj * exp(0.5 * -delta_goric))
     goric_weights_without_unc <- c(goric_weights_without_unc, NA)
   } else { goric_weights_without_unc <- NULL }
   
@@ -163,8 +304,9 @@ calculate_model_comparison_metrics <- function(x) {
   if (length(modelnames) > 2 && length(mn_heq_idx) > 0 && 
       which.max(goric_weights) != mn_heq_idx) {
     delta_goric = x$goric[-mn_heq_idx] - min(x$goric[-mn_heq_idx])
-    goric_weights_without_heq = exp(0.5 * -delta_goric) / 
-      sum(exp(0.5 * -delta_goric))
+    priorICweights_adj <- priorICweights[-mn_heq_idx] / sum(priorICweights[-mn_heq_idx])
+    goric_weights_without_heq = priorICweights_adj * exp(0.5 * -delta_goric) / 
+      sum(priorICweights_adj * exp(0.5 * -delta_goric))
     goric_weights_without_heq <- c(NA, goric_weights_without_heq)
   } else { goric_weights_without_heq <- NULL }
   
@@ -182,7 +324,8 @@ calculate_model_comparison_metrics <- function(x) {
               goric_weights_without_heq = goric_weights_without_heq,
               loglik_rw = loglik_rw,
               penalty_rw = penalty_rw,
-              goric_rw = goric_rw)
+              goric_rw = goric_rw,
+              priorICweights = priorICweights)
   
   return(out)
 }
@@ -277,6 +420,10 @@ calculate_weight_bar <- function(Amat, meq, VCOV, mix_weights, seed, control,
                                                      5000L, control$chunk_size),
                                  verbose = verbose, ...)
       attr(wt.bar, "mix_weights_bootstrap_limit") <- control$mix_weights_bootstrap_limit   
+      # the weights are now based on the bootstrap: label them as such, so that
+      # the callers (and penalty_goric()) use the levels 0:ncol(VCOV), which
+      # belong to the boot weights (and not the 'pmvnorm' levels).
+      attr(wt.bar, "method") <- "boot"
     } 
   }
   return(wt.bar)

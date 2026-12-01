@@ -113,6 +113,10 @@ comparable to the Akaike weights.
   \item{hypotheses}{a named list; Please note that the hypotheses argument in the given
   context serves the same purpose as the constraints argument utilized in the
   restriktor function. The distinction between them is solely semantic.
+  The names \code{Heq}, \code{complement}, and \code{unconstrained} (and, when 
+  \code{add_Hc} is used, \code{Complement of <name>}) cannot be used as names of the 
+  hypotheses, since these are the names of the hypotheses that \code{goric} adds to the set. 
+  Restrictions that cannot hold simultaneously (e.g., \code{"x1 == 0; x1 > 1"}) give an error.
 
   There are two ways to constrain parameters.
   First, the hypothesis syntax consists of one or more text-based
@@ -232,7 +236,12 @@ comparable to the Akaike weights.
   \item{Heq}{If \code{TRUE}, the null hypothesis is added to the set of models.
   This means that all inequality constraints are replaced with equality constraints,
   effectively testing the hypothesis that the parameters satisfy exact equality
-  rather than inequality. Defaults to \code{FALSE}.}
+  rather than inequality. Defaults to \code{FALSE}. 
+  It is only possible for one order-restricted hypothesis which is compared to its 
+  complement; the hypothesis can be specified as text or as a constraint matrix. 
+  If the hypothesis contains no inequality restrictions, \code{Heq} is ignored (with a message). 
+  If the hypothesis contains a range restriction (e.g., \code{"x1 > 0; x1 < 2"}), 
+  there is no equality version and an error is given.}
 
   \item{add_Hc}{\code{NULL} (default), or a number or name denoting one of the specified 
   (order-restricted) hypotheses, the reference hypothesis. If specified, the hypotheses are 
@@ -274,6 +283,11 @@ comparable to the Akaike weights.
 
   \item{priorICweights}{vector of prior IC weights, which represent the prior belief for the specified hypotheses.
   By default, equal prior IC weights are used (i.e., 1/(#hypotheses)).
+  The values are used in the order of the hypotheses in the output. Alternatively, a named vector 
+  can be used, e.g., \code{c(H2 = .9, H1 = .1)}; then, the names determine to which hypothesis each value 
+  belongs (the names should be exactly those of the hypotheses in the set, where the failsafe 
+  hypothesis can be called \code{complement} or \code{unconstrained}). 
+  A prior IC weight of 0 results in an IC weight of 0.
   In case the prior IC weights do not sum to 1, they will be rescaled such that they do;
   the prior IC weights thus reflect the relative a priori likeliness of the hypotheses, and can be seen as
   prior model 'probabilities'/likeliness.

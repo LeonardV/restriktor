@@ -162,16 +162,29 @@ summary.con_goric <- function(object, brief = TRUE,
   cat("---\n")
   
   if (comparison == "complement") {
+    # The order-restricted hypothesis (so, not Heq) versus its complement. 
+    models <- as.character(x$result$model)
+    i_c <- which(models == "complement")
+    i_h <- which(!models %in% c("Heq", "complement"))[1]
+    if (length(i_c) != 1L || is.na(i_h)) { i_h <- 1L; i_c <- 2L }
+    with_Heq <- isTRUE(x$Heq) && "Heq" %in% models
     ci_c <- ""
     if (has_CI) {
-      lo <- x$ratio.gw.lower[1, 2]; up <- x$ratio.gw.upper[1, 2]
+      lo <- x$ratio.gw.lower[i_h, i_c]; up <- x$ratio.gw.upper[i_h, i_c]
       if (!is.na(lo) && !is.na(up)) {
         ci_c <- paste0(" (", CI_pct, "CI: [", format_value(lo), ", ", format_value(up), "])")
       }
     }
-    cat("The order-restricted hypothesis", sQuote(objectnames[1]), "has", 
-        sprintf("%.2f", as.numeric(ratio.gw[1,2])), 
-        paste0("times more support than its complement", ci_c, ".\n\n"))
+    if (with_Heq && models[which.max(x$result[, 7])] == "Heq") {
+      cat("The equality-restricted hypothesis (Heq) is the best in the set, as it has the highest ",
+          toupper(type), " weight.\n", sep = "")
+    }
+    # With Heq in the set, 'its complement' would be ambiguous; therefore,
+    # the complement is then referred to as 'the complement of <hypothesis>'.
+    compl_txt <- if (with_Heq) paste("the complement of", sQuote(models[i_h])) else "its complement"
+    cat("The order-restricted hypothesis", sQuote(models[i_h]), "has", 
+        sprintf("%.2f", as.numeric(x$ratio.gw[i_h, i_c])), 
+        paste0("times more support than ", compl_txt, ci_c, ".\n\n"))
   } 
   
   
@@ -268,7 +281,18 @@ summary.con_goric <- function(object, brief = TRUE,
     }
     
     fn <- function(Amat, bvec, meq, iact, vnames) {
-      colnames(Amat) <- vnames
+      # The columns of the restriction matrix belong to the parameters; the
+      # defined parameters (':=') are appended after these in b.restr and
+      # have no column of their own. So, use the first ncol(Amat) names (and 
+      # keep the column names of the matrix itself when it has them).
+      if (!is.matrix(Amat)) Amat <- rbind(Amat)
+      if (is.null(colnames(Amat))) {
+        colnames(Amat) <- if (length(vnames) >= ncol(Amat)) {
+          vnames[seq_len(ncol(Amat))]
+        } else {
+          paste0("V", seq_len(ncol(Amat)))
+        }
+      }
       out.rest <- cbind(round(Amat, 4), c(rep("   ==", meq), rep("   >=", nrow(Amat) - 
                                                                    meq)), bvec, " ")
       rownames(out.rest) <- paste(seq_len(nrow(out.rest)), ":", sep = "")

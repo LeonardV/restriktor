@@ -71,8 +71,28 @@ goric.default <- function(object, ..., hypotheses = NULL,
   }
 
   # Heq kan uit benchmarks komen met hypotheses$Heq al aanwezig. Staat altijd als eerste.
-  if (isTRUE(Heq) && !is.null(hypotheses$Heq)) {
-    hypotheses <- hypotheses[-1]
+  # (matched by its exact name; '$' would also match, e.g., 'Heq2')
+  if (isTRUE(Heq) && "Heq" %in% names(hypotheses)) {
+    hypotheses <- hypotheses[names(hypotheses) != "Heq"]
+  }
+  if (length(hypotheses) == 0L) {
+    stop("\nrestriktor ERROR: The 'hypotheses' argument does not contain any hypothesis.",
+         call. = FALSE)
+  }
+  # 'Heq', 'complement' and 'unconstrained' are the names of the hypotheses
+  # that goric() adds to the set itself (and, with add_Hc, 'Complement of
+  # <name>'); these cannot be used as names of the specified hypotheses.
+  reserved_names <- c("Heq", "complement", "unconstrained")
+  if (!is.null(add_Hc)) {
+    reserved_names <- c(reserved_names, paste0("Complement of ", names(hypotheses)))
+  }
+  if (any(names(hypotheses) %in% reserved_names)) {
+    stop("\nrestriktor ERROR: The hypothesis name(s) ",
+         paste(sQuote(intersect(names(hypotheses), reserved_names)), collapse = ", "),
+         " cannot be used: the names 'Heq', 'complement', and 'unconstrained' ",
+         "(and, when using add_Hc, 'Complement of <name>') are reserved for the ",
+         "hypotheses that goric() adds to the set. Please rename the hypothesis/-es.",
+         call. = FALSE)
   }
   
   num_hypotheses <- length(hypotheses)
@@ -168,6 +188,25 @@ goric.default <- function(object, ..., hypotheses = NULL,
     ), call. = FALSE)
   }
   
+  # The equality-restricted version (Heq) of the hypothesis; see
+  # goric_heq_constraints() (goric_utilities.R). It gives an error for a
+  # range restriction (e.g., 'a > 0; a < 2'), for which there is no equality
+  # version, and NULL when the hypothesis contains no inequality
+  # restrictions (then, Heq would be the hypothesis itself). A hypothesis
+  # specified as a constraint matrix is supported as well.
+  if (num_hypotheses == 1L && isTRUE(Heq) && comparison == "complement") {
+    Hceq <- goric_heq_constraints(object, hypotheses[[1]])
+    if (is.null(Hceq)) {
+      message("\nrestriktor Message: The 'Heq' argument is ignored. The hypothesis ",
+              "contains no inequality restrictions (after removing redundant ones), ",
+              "so its equality-restricted version (Heq) would be identical to the ",
+              "hypothesis itself.")
+      Heq <- FALSE
+    } else {
+      hypotheses <- append(list(Heq = Hceq), hypotheses)
+    }
+  }
+
   NrHypos_incl <- num_hypotheses
   if (comparison %in% c("unconstrained", "complement")) {
     NrHypos_incl <- NrHypos_incl + 1
@@ -175,6 +214,14 @@ goric.default <- function(object, ..., hypotheses = NULL,
   if (isTRUE(Heq)) {
     NrHypos_incl <- NrHypos_incl + 1 # nl, also Heq itself
   }
+  # Names of the hypotheses in the set, in the order of the results (unnamed
+  # hypotheses are called H1, H2, ...; see 'objectnames' below).
+  hypo_names_set <- names(hypotheses)
+  if (is.null(hypo_names_set)) hypo_names_set <- rep("", length(hypotheses))
+  if (isTRUE(Heq)) hypo_names_set <- hypo_names_set[-1] # Heq is the first one
+  hypo_names_set[hypo_names_set == ""] <- paste0("H", which(hypo_names_set == ""))
+  model_names_set <- c(if (isTRUE(Heq)) "Heq", hypo_names_set,
+                       if (comparison %in% c("unconstrained", "complement")) comparison)
   
   if (is.null(priorICweights)) {
     priorICweights <- rep(1/(NrHypos_incl), (NrHypos_incl))
@@ -208,6 +255,11 @@ goric.default <- function(object, ..., hypotheses = NULL,
              call. = FALSE)
       }
     }
+    # Named prior weights are linked to the hypotheses by name (not by
+    # position); see match_named_weights() (goric_utilities.R). The failsafe
+    # hypothesis can be called 'complement' or 'unconstrained'.
+    priorICweights <- match_named_weights(priorICweights, model_names_set,
+                                          failsafe = if (comparison == "none") NULL else comparison)
   }
   
   
@@ -290,11 +342,6 @@ goric.default <- function(object, ..., hypotheses = NULL,
     ldots$mix_weights <- "boot"
   }
 
-  if (length(hypotheses) == 1L && isTRUE(Heq) && comparison != "none") {
-    Hceq <- gsub("<|>", "=", hypotheses[[1]])
-    hypotheses <- append(list(Heq = Hceq), hypotheses)
-  }
-
   constraints <- hypotheses
   type <- match.arg(tolower(type), c("goric", "goricc", "gorica", "goricac"))
   
@@ -372,10 +419,11 @@ goric.default <- function(object, ..., hypotheses = NULL,
     class(object) <- append(class(object), "goric")
     
     # fit restriktor object for each hypothesis
-    conList <- lapply(constraints, function(constraint) {
+    conList <- lapply(seq_along(constraints), function(i) {
+      constraint <- constraints[[i]]
       CALL.restr <- append(list(object      = object, 
                                 constraints = constraint), ldots)
-      do.call("restriktor", CALL.restr)
+      fit_hypothesis(names(constraints)[i], "restriktor", CALL.restr)
     })
     names(conList) <- names(constraints)
     # compute summary for each restriktor object. 
@@ -425,12 +473,13 @@ goric.default <- function(object, ..., hypotheses = NULL,
     ldots$se <- "none"
     class(object) <- append(class(object), "goric")
     # fit restriktor object for each hypothesis
-    conList <- lapply(constraints, function(constraint) {
+    conList <- lapply(seq_along(constraints), function(i) {
+      constraint <- constraints[[i]]
       CALL.restr <- append(list(object      = object,
                                 constraints = constraint$constraints,
                                 rhs         = constraint$rhs,
                                 neq         = constraint$neq), ldots)
-      do.call("restriktor", CALL.restr)
+      fit_hypothesis(names(constraints)[i], "restriktor", CALL.restr)
     })
     
     names(conList) <- names(constraints)
@@ -485,12 +534,13 @@ goric.default <- function(object, ..., hypotheses = NULL,
     }
     
     # fit restriktor object for each hypothesis
-    conList <- lapply(constraints, function(constraint) {
+    conList <- lapply(seq_along(constraints), function(i) {
+      constraint <- constraints[[i]]
       CALL.restr <- append(list(object      = object, 
                                 constraints = constraint,
                                 VCOV        = as.matrix(VCOV)), 
                                 ldots)
-      do.call("con_gorica_est", CALL.restr)
+      fit_hypothesis(names(constraints)[i], "con_gorica_est", CALL.restr)
     })
     
     names(conList) <- names(constraints)
@@ -541,14 +591,15 @@ goric.default <- function(object, ..., hypotheses = NULL,
              call. = FALSE)
       }
     }
-    conList <- lapply(constraints, function(constraint) {
+    conList <- lapply(seq_along(constraints), function(i) {
+      constraint <- constraints[[i]]
       CALL.restr <- append(list(object         = object,
                                 VCOV           = as.matrix(VCOV),
                                 constraints    = constraint$constraints,
                                 rhs            = constraint$rhs,
                                 neq            = constraint$neq,
                                 precomputed_PT = constraint$wt_bar_cache), ldots)
-      do.call("con_gorica_est", CALL.restr)
+      fit_hypothesis(names(constraints)[i], "con_gorica_est", CALL.restr)
     })
     names(conList) <- names(constraints)
     
@@ -894,6 +945,14 @@ goric.default <- function(object, ..., hypotheses = NULL,
   coefs <- list_to_df_rows(coefs_list) 
   
   if (comparison == "complement") {
+    # mlm: the estimates under the complement can be a matrix or a vector
+    # with the names of vcov() (e.g., 'y1:x1'); use the same names as for the
+    # hypotheses (e.g., 'y1.x1'; see mlm_coef_vector()), such that the
+    # complement ends up in the same columns of the coefficient table.
+    if (inherits(conList[[1]], "conMLM")) {
+      betasc <- mlm_coef_vector(betasc)
+      if (!is.null(names(betasc))) names(betasc) <- gsub("[:()]", ".", names(betasc))
+    }
     # does def function exists
     #
     # Guarded with is.function() first (not just !is.null(body(...))):

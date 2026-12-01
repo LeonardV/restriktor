@@ -140,6 +140,17 @@ xlab_unordered = NULL, angle_x = 30, \dots)
       \item a data.frame of class escalc from the \pkg{metafor} package or a regular data.frame using the same labelling;
     }
     In the case of the first or last option, \code{evSyn} will calculate the GORICA (incl. log-likelihood and penalty) for each study using \code{goric}.
+  
+  Missing values (\code{NA}) are not allowed, and every study should contain the same number 
+  of hypotheses. If the vectors with log-likelihood values, IC values, IC weights, or ratios of 
+  IC weights are named in every study, the names determine which values belong together 
+  (not the positions): the studies should then contain the same names, possibly in a 
+  different order. Likewise, sets of hypotheses (argument \code{hypotheses}) with the same 
+  names in a different order are lined up by name. For a list of goric objects, the 
+  objects should be based on the same \code{comparison}; the evidence is synthesized per 
+  position (the first hypotheses of all studies, the second ones, etc.).
+  With (standardized) parameter estimates as input, \code{Heq = TRUE} can be used when 
+  there is one hypothesis which is compared to its complement (see \code{\link{goric}}).
   }
   
   \item{input_type}{
@@ -159,7 +170,8 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   \item{VCOV}{a list of covariance matrices of the (standardized) parameter estimates 
   of interest.} 
   
-  \item{PT}{a list of vectors with penalty values.}
+  \item{PT}{a list of vectors with penalty values. If the vectors are named, they are 
+  lined up (by name) with the log-likelihood values in \code{object}.}
   
   \item{x}{an object of class \code{evSyn}}
 
@@ -200,6 +212,9 @@ xlab_unordered = NULL, angle_x = 30, \dots)
 
   \item{priorICweights}{vector of prior IC weights, which represent the prior belief for the specified hypotheses. 
   By default, equal prior IC weights are used (i.e., 1/(#hypotheses)). 
+  The values are used in the order of the hypotheses; if the vector is named, e.g., 
+  \code{c(H2 = .9, H1 = .1)}, the names determine to which hypothesis each value belongs 
+  (the names should then be exactly the names of the hypotheses). 
   Notably, in case the prior IC weights do not sum to 1, they will be rescaled such that they do; 
   the prior IC weights thus reflect the relative a priori likeliness of the hypotheses, and can be seen as 
   prior model 'probabilities'/likeliness.
@@ -296,6 +311,8 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   
   \item{study_weights}{ 
   a numeric vector specifying the weight for each study; all weights must be larger than 0. 
+  The weights are used in the (input) order of the studies; if the vector is named and 
+  \code{study_names} is specified, the names determine to which study each weight belongs. 
   Only the relative sizes of the weights matter: the weights are not rescaled and 
   the results are the same for, for example, \code{c(1, 2, 1)}, \code{c(.25, .5, .25)}, 
   and \code{c(.75, 1.5, .75)}. 

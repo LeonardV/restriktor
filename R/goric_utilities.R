@@ -215,6 +215,8 @@ message.VCOVvb <- function(...)  {
 }
 
 check.type <- function(type, class, ...)  {
+  # not case sensitive (e.g., 'GORICAC' is 'goricac')
+  if (is.character(type) && length(type) == 1L) type <- tolower(type)
   if (type == "goric") {
     message("\nrestriktor Message: object of class ", class, " is only supported for",
             "type = 'gorica(c)'. The GORICA will be used, not the the GORIC.")
@@ -264,7 +266,7 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
   ## Log-likelihood
   LL = -2 * x$loglik
   delta_LL = LL - min(LL)
-  loglik_weights = exp(0.5 * -delta_LL) / sum(exp(0.5 * -delta_LL))
+  loglik_weights = ic_weights_log(LL)
   loglik_rw = loglik_weights %*% t(1/loglik_weights)
   diag(loglik_rw) = 1
 
@@ -278,35 +280,37 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
   # penalty weights; otherwise the prior would be counted twice in
   # (prior x loglik weight x penalty weight).
   delta_PT = x$penalty - min(x$penalty)
-  penalty_weights = exp(-0.5 * penalty_factor * delta_PT) / sum(exp(-0.5 * penalty_factor * delta_PT))
+  penalty_weights = ic_weights_log(penalty_factor * x$penalty)
   penalty_rw = penalty_weights %*% t(1/penalty_weights)
   diag(penalty_rw) = 1
   
   ## goric
   delta_goric = x$goric - min(x$goric)
-  goric_weights = priorICweights * exp(0.5 * -delta_goric) / sum(priorICweights * exp(0.5 * -delta_goric))
+  # On the log scale (see ic_weights_log()): a prior of 0 gives a weight of 0 
+  # (not NaN), also when the differences in IC values are very large.
+  goric_weights = ic_weights_log(x$goric, priorICweights)
   goric_rw = goric_weights %*% t(1/goric_weights)
   diag(goric_rw) = 1
   
   # if user specified hypotheses is >= 2 and comparison = unconstrained
   # add extra column with goric weights excluding unconstrained model.
-  mn_unc_idx <- grep("unconstrained", modelnames)
+  # (exact names: a specified hypothesis can have a name that contains 
+  # 'unconstrained' or 'Heq', e.g., 'unconstrained1')
+  mn_unc_idx <- which(modelnames == "unconstrained")
   if (length(modelnames) > 2 && length(mn_unc_idx) > 0 && 
       which.max(goric_weights) != mn_unc_idx) {
     delta_goric = x$goric[-mn_unc_idx] - min(x$goric[-mn_unc_idx])
     priorICweights_adj <- priorICweights[-mn_unc_idx] / sum(priorICweights[-mn_unc_idx])
-    goric_weights_without_unc = priorICweights_adj * exp(0.5 * -delta_goric) / 
-      sum(priorICweights_adj * exp(0.5 * -delta_goric))
+    goric_weights_without_unc = ic_weights_log(x$goric[-mn_unc_idx], priorICweights_adj)
     goric_weights_without_unc <- c(goric_weights_without_unc, NA)
   } else { goric_weights_without_unc <- NULL }
   
-  mn_heq_idx <- grep("Heq", modelnames)
+  mn_heq_idx <- which(modelnames == "Heq")
   if (length(modelnames) > 2 && length(mn_heq_idx) > 0 && 
       which.max(goric_weights) != mn_heq_idx) {
     delta_goric = x$goric[-mn_heq_idx] - min(x$goric[-mn_heq_idx])
     priorICweights_adj <- priorICweights[-mn_heq_idx] / sum(priorICweights[-mn_heq_idx])
-    goric_weights_without_heq = priorICweights_adj * exp(0.5 * -delta_goric) / 
-      sum(priorICweights_adj * exp(0.5 * -delta_goric))
+    goric_weights_without_heq = ic_weights_log(x$goric[-mn_heq_idx], priorICweights_adj)
     goric_weights_without_heq <- c(NA, goric_weights_without_heq)
   } else { goric_weights_without_heq <- NULL }
   
@@ -523,3 +527,275 @@ calculate_weight_bar <- function(Amat, meq, VCOV, mix_weights, seed, control,
 # parameter_table <- parameterTable(fit2)
 # extract_constraints(parameter_table, hypotheses2)
 
+
+# Numerically stable (prior-weighted) IC weights:
+#   w_i = prior_i * exp(-IC_i / 2) / sum_j prior_j * exp(-IC_j / 2)
+# computed via log-sum-exp. A zero prior gives a zero weight (not NaN),
+# and very large IC differences do not underflow to 0/0.
+# An IC of -Inf (infinite support) gives weight 1 for that model (shared
+# equally among several models with IC = -Inf) and 0 for the others; a NaN/NA
+# IC gives NaN weights.
+ic_weights_log <- function(IC, prior = NULL) {
+  if (is.null(prior)) {
+    prior <- rep(1, length(IC))
+  }
+  prior <- unname(prior)
+  lw <- -IC / 2 + log(prior)              # log(0) = -Inf for a zero prior
+  lw[prior == 0] <- -Inf
+  if (anyNA(lw)) {
+    return(rep(NaN, length(IC)))
+  }
+  if (any(lw == Inf)) {
+    w <- as.numeric(lw == Inf)
+    return(w / sum(w))
+  }
+  m <- max(lw)
+  if (!is.finite(m)) {
+    # all models have IC = Inf (or prior 0): no information at all
+    return(rep(NaN, length(IC)))
+  }
+  w <- exp(lw - m)
+  w / sum(w)
+}
+
+# Construct the equality-restricted hypothesis (Heq) belonging to an 
+# order-restricted hypothesis by replacing '<' and '>' by '='. Before that,
+# inequality restrictions that are identical to another one (only the one 
+# with the largest rhs is kept, e.g., x1 > 0.2 is removed when x1 > 0.5 is 
+# also specified) or that are implied by an equality restriction are removed,
+# since the equality versions of those would conflict (x1 = 0.5 and x1 = 0.2).
+# Only exact duplicates of the Jacobian rows are recognised: an inequality
+# that is implied by a combination of others, or a scalar multiple of another
+# one, is not. In that case Heq is inconsistent and the error is caught when
+# fitting Heq (see fit_hypothesis()).
+# Returns NULL when no inequality restriction remains (Heq would be identical
+# to the hypothesis itself), and gives an error for a range restriction
+# (0 < x1 < 1), for which Heq is not defined. If the syntax cannot be parsed,
+# the plain substitution is returned.
+goric_heq_constraints <- function(object, hypothesis) {
+  heq_error <- function(...) {
+    stop(structure(class = c("restriktor_heq_error", "error", "condition"),
+                   list(message = paste0(...), call = NULL)))
+  }
+  
+  # a constraint matrix (list(constraints =, rhs =, neq =)): all rows become
+  # equality restrictions, after the same redundancy/range checks
+  if (is.list(hypothesis)) {
+    return(goric_heq_constraints_matrix(hypothesis, heq_error))
+  }
+  if (!is.character(hypothesis)) {
+    stop("\nrestriktor ERROR: Heq = TRUE requires a character hypothesis or a ",
+         "list with a constraint matrix (constraints, rhs, neq).", call. = FALSE)
+  }
+  Hceq_default <- gsub("<|>", "=", hypothesis)
+  
+  Hceq <- tryCatch({
+    singles <- unlist(lapply(hypothesis, function(h) {
+      syntax <- process_constraint_syntax(clean_constraints(h))
+      unlist(lapply(lapply(syntax, process_abs_and_expand), 
+                    expand_compound_constraints))
+    }), use.names = FALSE)
+    singles <- unique(singles[singles != ""])
+    
+    is_def  <- grepl(":=", singles, fixed = TRUE)
+    is_ineq <- grepl("[<>]", singles) & !is_def
+    is_eq   <- grepl("=", singles, fixed = TRUE) & !is_def & !is_ineq
+    
+    if (sum(is_ineq) < 1L) {
+      # no inequality restrictions: Heq would equal the hypothesis itself
+      NULL
+    } else if (sum(is_ineq) < 2L && !any(is_eq)) {
+      Hceq_default
+    } else {
+      # Amat row and rhs of each single restriction
+      get_row <- function(s) {
+        defs <- singles[is_def]
+        cc <- con_constraints(object, constraints = paste(c(defs, s), collapse = "\n"))
+        if (NROW(cc$Amat) != 1L) {
+          stop("not a single linear restriction")
+        }
+        list(key     = paste(c(cc$Amat) + 0, collapse = "|"), 
+             key_neg = paste(-c(cc$Amat) + 0, collapse = "|"),
+             rhs     = cc$bvec)
+      }
+      idx_ineq <- which(is_ineq)
+      rows_ineq <- lapply(singles[idx_ineq], get_row)
+      keys_eq <- unlist(lapply(singles[is_eq], function(s) {
+        r <- get_row(s)
+        c(r$key, r$key_neg)
+      }))
+      keys_ineq <- vapply(rows_ineq, `[[`, character(1), "key")
+      keys_ineq_neg <- vapply(rows_ineq, `[[`, character(1), "key_neg")
+      rhs_ineq  <- vapply(rows_ineq, `[[`, numeric(1), "rhs")
+      
+      # range restrictions (a lower and an upper bound on the same linear
+      # combination, e.g., 0.2 < x1 < 0.5): Heq is not defined
+      is_range <- keys_ineq_neg %in% keys_ineq
+      if (any(is_range)) {
+        # the same bound on both sides (x1 > 1; x1 < 1) is an equality
+        same_bound <- vapply(seq_along(keys_ineq), function(i) {
+          j <- which(keys_ineq == keys_ineq_neg[i])
+          length(j) > 0L && isTRUE(all.equal(rhs_ineq[i], -rhs_ineq[j[1]]))
+        }, logical(1))
+        if (any(is_range & !same_bound)) {
+          heq_error("\nrestriktor ERROR: The equality-restricted hypothesis ",
+                    "(Heq) cannot be formed: the hypothesis contains a range ",
+                    "restriction (", 
+                    paste(singles[idx_ineq][is_range & !same_bound], collapse = "; "),
+                    "), for which there is no equality version. ",
+                    "Use Heq = FALSE or compare the hypothesis to an ",
+                    "equality-restricted hypothesis of your own.")
+        }
+      }
+      
+      drop <- rep(FALSE, length(singles))
+      # inequalities implied by an equality restriction
+      drop[idx_ineq[keys_ineq %in% keys_eq]] <- TRUE
+      # identical inequality rows: keep the one with the largest rhs
+      ord <- order(-rhs_ineq)
+      dupl <- duplicated(keys_ineq[ord])
+      drop[idx_ineq[ord][dupl]] <- TRUE
+      
+      if (!any(is_ineq & !drop)) {
+        # all inequalities are implied by the equality restrictions
+        NULL
+      } else if (!any(drop)) {
+        Hceq_default
+      } else {
+        gsub("<|>", "=", paste(singles[!drop], collapse = "; "))
+      }
+    }
+  }, error = function(e) {
+    if (inherits(e, "restriktor_heq_error")) {
+      stop(e)
+    }
+    Hceq_default
+  })
+  
+  Hceq
+}
+
+# Heq for a hypothesis given as a constraint matrix (list(constraints =, 
+# rhs =, neq =)): the inequality rows become equality rows. As for the 
+# character version, inequality rows identical to an equality row or to 
+# another inequality row (the one with the largest rhs is kept) are removed
+# first; a range restriction (a row and its negative) gives an error.
+# Returns NULL when no inequality row remains.
+goric_heq_constraints_matrix <- function(hypothesis, heq_error) {
+  names(hypothesis) <- tolower(names(hypothesis))
+  Amat <- hypothesis$constraints
+  if (is.null(Amat)) {
+    stop("\nrestriktor ERROR: The list objects must be named 'constraints', ",
+         "'rhs' and 'neq'.", call. = FALSE)
+  }
+  if (!is.matrix(Amat)) {
+    Amat <- rbind(Amat)
+  }
+  bvec <- if (is.null(hypothesis$rhs)) rep(0, nrow(Amat)) else hypothesis$rhs
+  meq  <- if (is.null(hypothesis$neq)) 0L else as.integer(hypothesis$neq)
+  if (length(bvec) != nrow(Amat) || meq < 0L || meq > nrow(Amat)) {
+    stop("\nrestriktor ERROR: 'rhs' must have one element per row of ",
+         "'constraints' and 'neq' cannot exceed the number of rows.", call. = FALSE)
+  }
+  
+  key     <- apply(Amat, 1, function(r) paste(r + 0, collapse = "|"))
+  key_neg <- apply(Amat, 1, function(r) paste(-r + 0, collapse = "|"))
+  is_eq   <- seq_len(nrow(Amat)) <= meq
+  idx_ineq <- which(!is_eq)
+  if (length(idx_ineq) == 0L) {
+    return(NULL)
+  }
+  keys_ineq     <- key[idx_ineq]
+  keys_ineq_neg <- key_neg[idx_ineq]
+  rhs_ineq      <- bvec[idx_ineq]
+  keys_eq       <- c(key[is_eq], key_neg[is_eq])
+  
+  # range restrictions (a row and its negative, e.g., x1 > 0.2 and -x1 > -0.5)
+  is_range <- keys_ineq_neg %in% keys_ineq
+  if (any(is_range)) {
+    same_bound <- vapply(seq_along(keys_ineq), function(i) {
+      j <- which(keys_ineq == keys_ineq_neg[i])
+      length(j) > 0L && isTRUE(all.equal(rhs_ineq[i], -rhs_ineq[j[1]]))
+    }, logical(1))
+    if (any(is_range & !same_bound)) {
+      heq_error("\nrestriktor ERROR: The equality-restricted hypothesis ",
+                "(Heq) cannot be formed: the constraint matrix contains a range ",
+                "restriction (row(s) ", 
+                paste(idx_ineq[is_range & !same_bound], collapse = ", "),
+                "), for which there is no equality version. ",
+                "Use Heq = FALSE or compare the hypothesis to an ",
+                "equality-restricted hypothesis of your own.")
+    }
+  }
+  
+  drop <- rep(FALSE, nrow(Amat))
+  drop[idx_ineq[keys_ineq %in% keys_eq]] <- TRUE
+  ord <- order(-rhs_ineq)
+  drop[idx_ineq[ord][duplicated(keys_ineq[ord])]] <- TRUE
+  if (!any(!is_eq & !drop)) {
+    return(NULL)
+  }
+  list(constraints = Amat[!drop, , drop = FALSE], rhs = bvec[!drop], 
+       neq = sum(!drop))
+}
+
+# Fit one hypothesis (restriktor() or con_gorica_est()). For the generated
+# Heq hypothesis, an error about an inconsistent set of equality restrictions
+# (e.g., 'x1 > x2 > 0.1; x1 > 0.05' -> 'x1 = x2 = 0.1; x1 = 0.05') is
+# reported with a clear message instead of the raw quadprog/restriktor error;
+# any other error is re-thrown unchanged.
+fit_hypothesis <- function(name, fun, args) {
+  if (!identical(name, "Heq")) {
+    return(do.call(fun, args))
+  }
+  tryCatch(do.call(fun, args), error = function(e) {
+    msg <- trimws(gsub("\\s+", " ", conditionMessage(e)))
+    if (!grepl("constraints are inconsistent|constraints are conflicting|cannot exceed the number of constraints", msg)) {
+      stop(e)
+    }
+    heq_txt <- if (is.character(args$constraints)) {
+      paste(args$constraints, collapse = "; ")
+    } else {
+      "all rows of the constraint matrix as equalities"
+    }
+    stop("\nrestriktor ERROR: The equality-restricted hypothesis (Heq) cannot ",
+         "be formed for this hypothesis: replacing its inequality restrictions ",
+         "by equalities (", heq_txt, ") gives ",
+         "a set of restrictions that cannot be fitted (", msg, "). ",
+         "This happens when an inequality is implied by (a combination of) ",
+         "the other restrictions. Use Heq = FALSE or remove the redundant ",
+         "restriction(s).", call. = FALSE)
+  })
+}
+
+# Named weights (e.g., priorICweights = c(H2 = .9, H1 = .1)) are linked to the
+# hypotheses (or studies) by name instead of by position: the weights are
+# re-ordered to the order of 'ref'. Unnamed weights are returned as they are
+# (and are thus used in the order in which they are given). The names must be
+# exactly those in 'ref' (each used once); otherwise, an error is given.
+# 'failsafe': name of the failsafe hypothesis in 'ref' ('complement' or
+# 'unconstrained'), which may be referred to by either of these two names.
+match_named_weights <- function(w, ref, name = "priorICweights", 
+                                what = "hypotheses in the set", failsafe = NULL) {
+  w_names <- names(w)
+  if (is.null(w_names) || is.null(ref) || length(w) != length(ref)) {
+    return(w)
+  }
+  if (all(w_names == "")) {
+    return(unname(w))
+  }
+  ref <- as.character(ref)
+  w_names_m <- w_names
+  if (!is.null(failsafe)) {
+    w_names_m[tolower(w_names_m) %in% c("complement", "unconstrained")] <- failsafe
+  }
+  if (anyDuplicated(w_names_m) || !setequal(w_names_m, ref)) {
+    stop("\nrestriktor ERROR: The names of '", name, "' (", 
+         paste(sQuote(w_names), collapse = ", "), ") do not match the names of the ", 
+         what, " (", paste(sQuote(ref), collapse = ", "), "). Either use exactly ",
+         "these names, or specify the values without names (in the order of the ", 
+         what, ").", call. = FALSE)
+  }
+  names(w) <- w_names_m
+  unname(w[ref])
+}

@@ -8,6 +8,18 @@ plot.evSyn <- function(x, output_type = "gorica_weights",
   }
   
   
+  # Log-likelihood weights are only available when the input contains the 
+  # log-likelihood values (estimates and covariance matrices, log-likelihood 
+  # and penalty values, or goric objects).
+  if (output_type == "ll_weights" && 
+      (is.null(x$LL_weights_m) || is.null(x$Cumulative_LL_weights))) {
+    stop("restriktor ERROR: output_type = 'll_weights' is not available for this evSyn object: ",
+         "log-likelihood weights can only be computed when the input consists of estimates ",
+         "(and covariance matrices), log-likelihood and penalty values, or goric objects; ",
+         "not when it consists of IC values, IC weights, or ratios of IC weights. ",
+         "Use output_type = 'gorica_weights' instead.", call. = FALSE)
+  }
+  
   # Adjust code when output changes to (method) type specific output names
   # also adjust the Title and y-axis label accordingly
   

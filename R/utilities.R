@@ -347,6 +347,13 @@ robWeights <- function(w, eps = 0.1/length(w), eps1 = 0.001, ...) {
 
 
 format_numeric <- function(x, digits = 3) {
+  # NA, NaN and Inf are printed as such (no error)
+  if (length(x) != 1L || is.na(x)) {
+    return(if (length(x) == 1L && is.nan(x)) "NaN" else "NA")
+  }
+  if (!is.finite(x)) {
+    return(as.character(x))
+  }
   if (abs(x) <= 1e-8) {
     format(0, nsmall = digits)
   } else if (abs(x) >= 1e3 || abs(x) <= 1e-3) {
@@ -429,26 +436,95 @@ detect_range_restrictions <- function(Amat) {
 # constraint matrix's values (via indexing/matrix algebra), never its
 # dimnames directly.
 remove_redundant_constraints <- function(constraints, rhs, meq = 0L) {
-  # The first 'meq' rows are the equality restrictions; they must stay the 
-  # first rows (solve.QP treats the first 'meq' rows as equalities). 
-  # Therefore, the rows are sorted by type first (equalities first) and then 
-  # by rhs (decreasing), such that, of duplicated rows (i.e., with the same 
-  # coefficients), the equality one and otherwise the strictest one 
-  # (i.e., the one with the highest rhs) is kept.
-  eq <- rep(0, length(rhs))
-  if (meq > 0) {
-    eq[seq_len(meq)] <- 1
+  # Note: the first meq rows of constraints are the equality constraints. This 
+  # also holds for the returned constraints (needed for, e.g., quadprog).
+  if (is.vector(constraints)) {
+    constraints <- rbind(constraints)
   }
-  ord <- order(-eq, -rhs)
-  constraints_s <- constraints[ord, , drop = FALSE]
-  rhs_s <- rhs[ord]
-  eq_s <- eq[ord]
+  constraints <- as.matrix(constraints)
+  rhs <- as.numeric(rhs)
+  if (is.null(meq) || length(meq) == 0L || is.na(meq[1])) {
+    meq <- 0L
+  }
+  meq <- as.integer(meq[1])
+  nr <- nrow(constraints)
+  
+  if (nr == 0L || length(rhs) != nr || meq > nr || meq < 0L) {
+    # nothing to do here (or invalid input); this is checked elsewhere
+    return(list(constraints = unname(constraints), rhs = rhs, meq = meq))
+  }
+  
+  eq <- seq_len(nr) <= meq
+  # equalities first, then by decreasing rhs. As a result, for inequalities 
+  # with identical rows the one with the largest rhs is kept (e.g., x1 > 2 
+  # implies x1 > 1).
+  ord <- order(!eq, -rhs)
+  Amat <- constraints[ord, , drop = FALSE]
+  bvec <- rhs[ord]
+  eq   <- eq[ord]
+  
+  # Fast path (this function is called for every hypothesis in every draw of
+  # benchmark()): without duplicated rows (also not in the opposite
+  # direction), nothing is redundant or conflicting here.
+  if (nr == 1L || !anyDuplicated(rbind(Amat, -Amat))) {
+    return(list(constraints = unname(Amat), rhs = unname(bvec), meq = sum(eq)))
+  }
 
-  keep <- !duplicated(constraints_s) # row-wise; see duplicated.matrix
-  out_constraints <- constraints_s[keep, , drop = FALSE]
-  dimnames(out_constraints) <- list(NULL, NULL)
-
-  list(constraints = out_constraints,
-       rhs = unname(rhs_s[keep]),
-       meq = sum(eq_s[keep]))
+  row_key <- function(A) {
+    apply(A, 1, function(r) paste(r + 0, collapse = "|"))
+  }
+  key     <- row_key(Amat)
+  key_neg <- row_key(-Amat)
+  keep    <- rep(TRUE, nr)
+  
+  conflict_msg <- paste0("\nrestriktor ERROR: The constraints are conflicting (i.e., the ",
+                         "parameter space is empty/infeasible): ")
+  
+  # equalities among equalities
+  idx_eq <- which(eq)
+  for (i in idx_eq) {
+    if (!keep[i]) next
+    # a'x = b and -a'x = -b are the same restriction
+    same <- idx_eq[idx_eq > i & keep[idx_eq] & 
+                     (key[idx_eq] == key[i] | key[idx_eq] == key_neg[i])]
+    for (j in same) {
+      b_j <- if (key[j] == key[i]) bvec[j] else -bvec[j]
+      if (!isTRUE(all.equal(b_j, bvec[i]))) {
+        stop(conflict_msg, "two equality restrictions on the same (combination of) ", 
+             "parameter(s) have a different value (rhs = ", bvec[i], " and rhs = ", 
+             b_j, ").", call. = FALSE)
+      }
+      keep[j] <- FALSE
+    }
+  }
+  
+  # inequalities among inequalities (keep the first, i.e., largest rhs)
+  idx_ineq <- which(!eq)
+  dupl_ineq <- duplicated(key[idx_ineq])
+  keep[idx_ineq[dupl_ineq]] <- FALSE
+  
+  # inequalities vs. equalities: drop the inequality if it is implied by the 
+  # equality, otherwise the constraints are conflicting.
+  for (i in idx_ineq[!dupl_ineq]) {
+    for (j in idx_eq[keep[idx_eq]]) {
+      if (key[i] == key[j]) {
+        b_eq <- bvec[j]       # a'x = b_eq  vs. a'x >= b_ineq
+      } else if (key[i] == key_neg[j]) {
+        b_eq <- -bvec[j]      # -a'x = -b_eq vs. -a'x >= b_ineq
+      } else {
+        next
+      }
+      if (b_eq >= bvec[i] || isTRUE(all.equal(b_eq, bvec[i]))) {
+        keep[i] <- FALSE
+        break
+      } else {
+        stop(conflict_msg, "an equality restriction (rhs = ", b_eq, ") and an ", 
+             "inequality restriction (rhs = ", bvec[i], ") on the same (combination of) ", 
+             "parameter(s) cannot hold simultaneously.", call. = FALSE)
+      }
+    }
+  }
+  
+  list(constraints = unname(Amat[keep, , drop = FALSE]), 
+       rhs = unname(bvec[keep]), meq = sum(eq[keep])) 
 }

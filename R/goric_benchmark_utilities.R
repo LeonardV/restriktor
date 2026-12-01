@@ -55,6 +55,12 @@ calculate_power <- function(density_h1, critical_value) {
 compute_overlap <- function(draws1, draws2, n = 512) {
   draws1 <- draws1[!is.na(draws1)]
   draws2 <- draws2[!is.na(draws2)]
+  # Infinite draws (e.g., a ratio of weights where the weight in the
+  # denominator is 0): no density can be fitted, so there is no overlap
+  # coefficient (sd() would be NaN and the comparison below NA).
+  if (any(!is.finite(draws1)) || any(!is.finite(draws2))) {
+    return(NA_real_)
+  }
   if (length(draws1) < 2 || length(draws2) < 2 ||
       sd(draws1) == 0 || sd(draws2) == 0) {
     # Can't fit a (non-degenerate) density on too few draws, or on draws
@@ -408,6 +414,9 @@ setup_means_benchmark <- function(object, group_size = NULL,
     s2 <- rep(sigma2, ngroups)
   }
 
+  # the group sizes of the data (before a possible change to alt_group_size)
+  N_data <- N
+
   # alternative group sizes: rescale VCOV (of the parameters)
   if (!is.null(alt_group_size)) {
     if (length(alt_group_size) != 1L && length(alt_group_size) != ngroups) {
@@ -437,7 +446,7 @@ setup_means_benchmark <- function(object, group_size = NULL,
     names(N) <- rownames(L)
   }
 
-  list(est = est, VCOV = VCOV, L = L, N = N, s2 = s2,
+  list(est = est, VCOV = VCOV, L = L, N = N, N_data = N_data, s2 = s2,
        group_means = drop(L %*% est), continuous_vars = cont_vars,
        definitions = definitions, from_lm = use_lm)
 }
@@ -1235,6 +1244,8 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
                                     CI = FALSE, posthoc = FALSE,
                                     comparison = "complement",
                                     type = "gorica", 
+                                    # the same penalty factor as in the goric object
+                                    penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
                                     control = control, 
                                     ...)
       } else {
@@ -1244,6 +1255,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
                                     CI = FALSE, posthoc = FALSE,
                                     comparison = "complement",
                                     type = object$type,
+                                    penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
                                     control = control, 
                                     ...)
       }
@@ -1622,7 +1634,10 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
   chk_gw <- NULL
   chk_lw <- NULL
 
-  progressr::handlers(progressr::handler_txtprogressbar(char = ">"))
+  # The progress bar handler is passed on to with_progress() below (local to
+  # this call); setting it via progressr::handlers() would overwrite the
+  # global progress handlers of the user's session.
+  bm_progress_handler <- progressr::handler_txtprogressbar(char = ">")
 
   repeat {
     n_new <- target - n_done
@@ -1662,7 +1677,7 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
         key <- paste0(name_prefix, rnames[teller_es])
         parallel_function_results[[key]] <- c(parallel_function_results[[key]], new_results)
       }
-    })
+    }, handlers = bm_progress_handler)
 
     n_done <- target
 
@@ -2400,4 +2415,31 @@ ne_equalities <- function(R, rhs, neq = 0) {
 theta_restricted <- function(theta, V, R, rhs) {
   correction <- V %*% t(R) %*% solve(R %*% V %*% t(R)) %*% (R %*% theta - rhs)
   as.vector(theta - correction)
+}
+
+
+# Population names (names of pop_es / row names of pop_est) must be unique,
+# since the results are stored per population by name. Duplicated names are
+# made unique (e.g., 'A' and 'A.1'), with a message.
+unique_population_names <- function(rnames, what = "pop_es") {
+  if (anyDuplicated(rnames)) {
+    new_names <- make.unique(rnames)
+    message("\nrestriktor Message: The population names of '", what, "' are not unique (",
+            paste(unique(rnames[duplicated(rnames)]), collapse = ", "), "). They have been made ",
+            "unique: ", paste(new_names, collapse = ", "), ".")
+    rnames <- new_names
+  }
+  rnames
+}
+
+# Check of the argument 'iter' of benchmark(): NULL (the number of draws is
+# then determined automatically) or a single whole number >= 1.
+check_benchmark_iter <- function(iter) {
+  if (is.null(iter)) return(invisible(TRUE))
+  if (!is.numeric(iter) || length(iter) != 1L || is.na(iter) || !is.finite(iter) ||
+      iter < 1 || iter != round(iter)) {
+    stop("\nrestriktor ERROR: The argument 'iter' should be NULL (the default; then the ",
+         "number of draws is set automatically) or a single whole number >= 1.", call. = FALSE)
+  }
+  invisible(TRUE)
 }

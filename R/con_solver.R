@@ -1,3 +1,21 @@
+# solve.QP() with a restriktor error message when the restrictions cannot hold
+# simultaneously (e.g., 'x1 > 2; x1 < 1' or 'x1 == 0; 2*x1 > 2'), instead of
+# the bare quadprog error. Restrictions on exactly the same (or the opposite)
+# row are already detected in remove_redundant_constraints(); this catches the
+# remaining cases. The original quadprog text is kept in the message, since
+# it is matched elsewhere (see fit_hypothesis()).
+solve_QP_restriktor <- function(...) {
+  tryCatch(solve.QP(...), error = function(e) {
+    if (grepl("constraints are inconsistent", conditionMessage(e), fixed = TRUE)) {
+      stop("\nrestriktor ERROR: The constraints are conflicting (i.e., there are no ",
+           "parameter values for which all restrictions hold simultaneously; ",
+           "quadprog: constraints are inconsistent, no solution!). ",
+           "Please check the restrictions.", call. = FALSE)
+    }
+    stop(e)
+  })
+}
+
 #REF: Zheng, S., Guo, J. Shi, N.Z, Tian, G.L (2012). Likelihood-based approaches 
 # for multivariate linear models under inequality constraints for incomplete data.
 # Journal of Statistical Planning and Inference 142, 2926-2942.
@@ -29,7 +47,7 @@ con_solver_lm <- function(X, y, w = NULL, Amat, bvec, meq,
     
     dvec <- 2 * yVx
     
-    out.qp <- solve.QP(Dmat = Dmat, 
+    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
                        dvec = dvec, 
                        Amat = t(Amat),
                        bvec = bvec, 
@@ -69,7 +87,7 @@ con_solver_rlm <- function(X, y, Amat, bvec, meq,
   val <- 0 
   for (i in 1:maxit) {
     dvec <- 2 * b.restr %*% invW
-    out.qp <- solve.QP(Dmat = Dmat, 
+    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
                        dvec = dvec, 
                        Amat = t(Amat),
                        bvec = bvec, 
@@ -118,7 +136,7 @@ con_solver_glm <- function(X, y, Amat, bvec, meq,
     Dmat <- 2 * invW
     dvec <- 2 * b.restr %*% invW
     
-    out.qp <- solve.QP(Dmat = Dmat, 
+    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
                        dvec = dvec, 
                        Amat = t(Amat),
                        bvec = bvec, 
@@ -187,7 +205,7 @@ con_solver_gorica <- function(est, VCOV, Amat, bvec, meq) {
     Dmat <- 2 * invR
     dvec <- 2 * (est_s %*% invR)
 
-    out.qp <- solve.QP(Dmat = Dmat,
+    out.qp <- solve_QP_restriktor(Dmat = Dmat,
                        dvec = dvec,
                        Amat = t(Amat_s),
                        bvec = bvec_s,

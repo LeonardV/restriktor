@@ -480,10 +480,8 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
       } 
 
       for (i in seq_along(best_hypos_rest)) {
-        message <- paste0(message, "\n  * ", sQuote(best_hypo_name), " is ", 
-                          goric_rw_without_heq_best_hypo[i], 
-                          " times more supported than ", sQuote(best_hypos_rest[i]),
-                          ci_txt(best_hypo_name, best_hypos_rest[i]))
+        message <- paste0(message, "\n  * ", support_bullet(best_hypo_name, best_hypos_rest[i], goric_rw_without_heq_best_hypo[i],
+                                                        ci = ci_txt(best_hypo_name, best_hypos_rest[i])))
 
         # Voeg punt toe, behalve als het de laatste hypothese is
         if (i < length(best_hypos_rest)) {
@@ -510,11 +508,22 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     } else {
       support_ratio <- sprintf("%.2f", x$ratio.gw[1, 2])
     }
-    objectname1 <- sQuote(objectnames[1])
-    objectname2 <- sQuote(objectnames[2])
-    cat(paste0("The order-restricted hypothesis ", objectname1, 
-               " has ", support_ratio, " times more support than ", objectname2,
-               ci_txt(objectnames[1], objectnames[2]), ".\n\n"))
+    # The sentence is formulated from the best of the two hypotheses (so, 
+    # not, e.g., 'H1 has 0.13 times more support than H2').
+    rw12 <- as.numeric(x$ratio.gw[1, 2])
+    i_b <- if (is.finite(rw12) && rw12 < 1) 2L else 1L
+    i_o <- 3L - i_b
+    rw_b <- if (i_b == 1L) rw12 else 1 / rw12
+    support_ratio <- if (rw_b > 10000) sprintf("%.2e", rw_b) else sprintf("%.2f", rw_b)
+    if (isTRUE(as.numeric(support_ratio) == 1)) {
+      cat(paste0("The order-restricted hypotheses ", sQuote(objectnames[1]), " and ", 
+                 sQuote(objectnames[2]), " have (rounded to 2 decimals) equal support",
+                 ci_txt(objectnames[1], objectnames[2]), ".\n\n"))
+    } else {
+      cat(paste0("The order-restricted hypothesis ", sQuote(objectnames[i_b]), 
+                 " has ", support_ratio, " times more support than ", sQuote(objectnames[i_o]),
+                 ci_txt(objectnames[i_b], objectnames[i_o]), ".\n\n"))
+    }
   } else if (comparison == "unconstrained" && length(overlap_unique_combinations) == 0 && length(df$model) == 2) { 
     formatted_numbers <- sprintf("%.3f %.3f", x$result[[7]][1], x$result[[7]][2])
     numbers <- strsplit(formatted_numbers, " ")[[1]]
@@ -559,17 +568,12 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
       for (i in seq_along(best_hypos_rest)) {
         if (best_hypo_overlap & best_hypos_rest[i] %in% overlap_hypo) {
           # Als er overlap is, voeg toe dat de relatieve support zijn maximum heeft bereikt
-          message <- paste0(message, "\n  * ", sQuote(best_hypo_name), " is ", 
-                            goric_rw_without_unc_best_hypo[i], 
-                            " times more supported than ", sQuote(best_hypos_rest[i]), 
-                            ci_txt(best_hypo_name, best_hypos_rest[i]),
-                            " (This relative support reached its maximum, see Note)")
+          message <- paste0(message, "\n  * ", support_bullet(best_hypo_name, best_hypos_rest[i], goric_rw_without_unc_best_hypo[i],
+                                                        ci = ci_txt(best_hypo_name, best_hypos_rest[i]), note = " (This relative support reached its maximum, see Note)"))
         } else {
           # Als er geen overlap is, geef normale relatieve support
-          message <- paste0(message, "\n  * ", sQuote(best_hypo_name), " is ", 
-                            goric_rw_without_unc_best_hypo[i], 
-                            " times more supported than ", sQuote(best_hypos_rest[i]),
-                            ci_txt(best_hypo_name, best_hypos_rest[i]))
+          message <- paste0(message, "\n  * ", support_bullet(best_hypo_name, best_hypos_rest[i], goric_rw_without_unc_best_hypo[i],
+                                                        ci = ci_txt(best_hypo_name, best_hypos_rest[i])))
         }
         
         # Voeg punt toe, behalve als het de laatste hypothese is
@@ -610,17 +614,12 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     for (i in seq_along(best_hypos_rest)) {
       if (best_hypo_overlap & best_hypos_rest[i] %in% overlap_hypo) {
         # Als er overlap is, voeg toe dat de relatieve support zijn maximum heeft bereikt
-        message <- paste0(message, "  * ", sQuote(best_hypo_name), " is ", 
-                          goric_rw_best_hypo[i], 
-                          " times more supported than ", sQuote(best_hypos_rest[i]), 
-                          ci_txt(best_hypo_name, best_hypos_rest[i]),
-                          " (This relative support reached its maximum, see Note)")
+        message <- paste0(message, "  * ", support_bullet(best_hypo_name, best_hypos_rest[i], goric_rw_best_hypo[i],
+                                                        ci = ci_txt(best_hypo_name, best_hypos_rest[i]), note = " (This relative support reached its maximum, see Note)"))
       } else {
         # Als er geen overlap is, geef normale relatieve support
-        message <- paste0(message, "  * ", sQuote(best_hypo_name), " is ", 
-                          goric_rw_best_hypo[i], 
-                          " times more supported than ", sQuote(best_hypos_rest[i]),
-                          ci_txt(best_hypo_name, best_hypos_rest[i]))
+        message <- paste0(message, "  * ", support_bullet(best_hypo_name, best_hypos_rest[i], goric_rw_best_hypo[i],
+                                                        ci = ci_txt(best_hypo_name, best_hypos_rest[i])))
       }
       # Voeg punt toe, behalve als het de laatste hypothese is
       if (i < length(best_hypos_rest)) {
@@ -805,3 +804,20 @@ print_run_output <- function(x) {
   invisible(NULL)
 }
 
+
+
+# One line of the conclusion: the relative support for the best hypothesis
+# versus another hypothesis. 'ratio_txt' is the formatted ratio of IC weights.
+# When this (rounded) ratio equals 1, the hypotheses have equal support (up
+# to the number of decimals shown), which is stated as such (instead of
+# '1.000 times more supported').
+support_bullet <- function(best, other, ratio_txt, ci = "", note = "") {
+  ratio_num <- suppressWarnings(as.numeric(ratio_txt))
+  if (length(ratio_num) == 1L && !is.na(ratio_num) && ratio_num == 1) {
+    decimals <- nchar(sub("^[^.]*\\.?([0-9]*).*$", "\\1", trimws(ratio_txt)))
+    paste0(sQuote(best), " and ", sQuote(other), " have (rounded to ", decimals, 
+           " decimals) equal support", ci, note)
+  } else {
+    paste0(sQuote(best), " is ", ratio_txt, " times more supported than ", sQuote(other), ci, note)
+  }
+}

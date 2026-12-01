@@ -211,6 +211,9 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
     #if (group_size != "") {
     if (!is.null(group_size)) {
       cat(sprintf("Sample Size: %s%s%s\n", green, paste(group_size, collapse = ", "), reset))
+      if (!is.null(x$sample_size_note)) {
+        cat("Note: ", x$sample_size_note, "\n", sep = "")
+      }
     } 
     cat(sprintf("Number of Parameters: %s%s%s\n", green, ngroups, reset))
   }
@@ -242,6 +245,10 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
     }
     cat(sprintf("Population Effect-Sizes (Cohens f): %s%s%s\n", green,  paste(formatted_values, collapse = ", "), reset))
     cat(sprintf("Observed Effect-Size (Cohens f): %s%s%s\n", green, sprintf("%.3f", cohens_f_observed), reset))
+    if (!is.null(x$cohens_f_alt_group_size)) {
+      cat(sprintf("Effect-Size (Cohens f) of the observed means for alt_group_size: %s%s%s\n", green, 
+                  sprintf("%.3f", x$cohens_f_alt_group_size), reset))
+    }
   } else {
     print_formatted_matrix(formatted_values, green, reset)
   }

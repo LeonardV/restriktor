@@ -554,7 +554,7 @@ fiml_ecm_restricted <- function(fiml, Amat, bvec, meq,
     if (all(Amat == 0L)) {
       b <- solve(M, d)
     } else {
-      qp <- quadprog::solve.QP(Dmat = M, dvec = d, Amat = t(Amat),
+      qp <- solve_QP_restriktor(Dmat = M, dvec = d, Amat = t(Amat),
                                bvec = bvec, meq = meq)
       b <- qp$solution
     }

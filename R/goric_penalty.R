@@ -24,6 +24,24 @@
 # small sample (AICc-type) penalty for f free parameters, d nuisance
 # parameters, and q responses (q > 1: multivariate regression, mlm)
 small_sample_PT <- function(f, N, n_nuis = 1, n_resp = 1L) {
+  # The correction is only defined when its denominator is positive (for a
+  # univariate regression: N - f - 2 > 0); otherwise, the penalty would be
+  # infinite or negative (and the weights NaN or meaningless).
+  denom <- if (n_resp > 1L) {
+    N - f / n_resp - n_resp - 1
+  } else {
+    N - f - n_nuis - 1
+  }
+  if (length(denom) > 0L && any(!is.finite(denom) | denom <= 0)) {
+    f_max <- max(f)
+    N_min <- if (n_resp > 1L) f_max / n_resp + n_resp + 1 else f_max + n_nuis + 1
+    stop("\nrestriktor ERROR: The sample size is too small for the small-sample ",
+         "correction (type = 'goricc' or 'goricac'): N = ", N, ", while N should be ",
+         "larger than ", format(N_min), " (based on ", f_max, " parameters", 
+         if (n_resp > 1L) paste0(" and ", n_resp, " response variables") else 
+           paste0(" and ", n_nuis, " nuisance parameter(s)"), "). ",
+         "Use type = 'goric' or 'gorica' instead, or a larger sample.", call. = FALSE)
+  }
   if (n_resp > 1L) {
     N * (f + n_nuis) / (N - f / n_resp - n_resp - 1)
   } else if (n_nuis == 1) {

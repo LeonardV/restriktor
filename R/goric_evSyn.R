@@ -135,9 +135,19 @@
 #   (i.e., the results are the same for weights w and c*w with c > 0).
 #   If the weights do not add up to 1 or to S, a message is given such that
 #   the user is aware of this.
-.check_study_weights <- function(study_weights, S, tol = sqrt(.Machine$double.eps)) {
+.check_study_weights <- function(study_weights, S, study_names = NULL, 
+                                 tol = sqrt(.Machine$double.eps)) {
   if (is.null(study_weights)) {
     return(rep(1/S, S))
+  }
+  # Named study weights are linked to the studies by name (study_names), not
+  # by position; see match_named_weights() (goric_utilities.R).
+  if (is.numeric(study_weights) && !is.null(names(study_weights))) {
+    study_weights <- if (!is.null(study_names) && length(study_names) == S) {
+      match_named_weights(study_weights, study_names, name = "study_weights", what = "studies")
+    } else {
+      unname(study_weights)
+    }
   }
   if (!is.numeric(study_weights) || length(study_weights) != S) {
     stop("\nrestriktor ERROR: The argument 'study_weights' must be a numeric vector containing S = ", S,
@@ -163,6 +173,14 @@
   study_weights
 }
 
+# Note (deliberate choice): for order_studies = "ascending" / "descending", the
+# overall preferred hypothesis is determined from the aggregated IC values,
+# so WITHOUT the prior IC weights (priorICweights) -- the IC values do not
+# depend on these; only the IC weights do. With quite unequal prior IC
+# weights, the hypothesis used for ordering can therefore differ from the one
+# with the highest final IC weight (as described in the help file). This
+# choice is to be reconsidered at some point.
+#
 # Helper: when two or more hypotheses are equally preferred overall, use the
 # first one (in the order of the hypotheses) to order the studies, with a message.
 .evSyn_pref_for_ordering <- function(OverallPrefHypo, hnames) {
@@ -297,6 +315,87 @@
   res_c$cluster_info <- info
   class(res_c) <- c(setdiff(class(res), c("evSyn")), "evSyn_cluster", "evSyn")
   res_c
+}
+
+
+# -------------------------------------------------------------------------
+# Helper: check the input (list with one numeric vector per study; e.g., IC 
+# values, IC weights, or log-likelihood values) and line up the hypotheses 
+# of the studies by name.
+# - Missing values (NA/NaN) give an error that mentions the study (infinite 
+#   values are allowed).
+# - All studies must have the same number of hypotheses (otherwise the 
+#   values would be recycled).
+# - If the vectors of all studies are named, the names determine which 
+#   values belong together (not the positions): every study must then have 
+#   the same set of names, and the vectors are re-ordered to the order of 
+#   the first study. (The names of the hypotheses in the output are still 
+#   those of 'hypo_names', or the default ones: H1, H2, ...)
+# - 'second' (optional; e.g., PT belonging to the log-likelihood values in 
+#   'object') is checked and lined up with 'object' in the same way.
+.evSyn_prepare_input <- function(object, hypo_names = NULL, second = NULL, 
+                                 second_name = "PT") {
+  check_list <- function(x, name) {
+    if (!is.list(x) || length(x) == 0L || !all(vapply(x, is.numeric, logical(1)))) {
+      stop("\nrestriktor ERROR: The argument '", name, "' must be a list of numeric vectors ",
+           "(one for each study).", call. = FALSE)
+    }
+    has_na <- vapply(x, anyNA, logical(1))
+    if (any(has_na)) {
+      stop("\nrestriktor ERROR: The argument '", name, "' contains NA or NaN values (study ",
+           paste(which(has_na), collapse = ", "), "). Please remove or replace these ",
+           "values (infinite values are allowed).", call. = FALSE)
+    }
+    len <- lengths(x)
+    if (length(unique(len)) > 1L) {
+      stop("\nrestriktor ERROR: The number of hypotheses must be identical across studies. ",
+           "The elements of '", name, "' have lengths (", paste(len, collapse = ", "), ").",
+           call. = FALSE)
+    }
+    invisible(TRUE)
+  }
+  all_named <- function(x) {
+    all(vapply(x, function(v) !is.null(names(v)) && all(nzchar(names(v))) && 
+                 !anyNA(names(v)) && !anyDuplicated(names(v)), logical(1)))
+  }
+  align <- function(x, ref_names, name) {
+    for (s in seq_along(x)) {
+      if (!setequal(names(x[[s]]), ref_names)) {
+        stop("\nrestriktor ERROR: The names in '", name, "' differ between the studies: study ", s, 
+             " has (", paste(names(x[[s]]), collapse = ", "), "), while (", 
+             paste(ref_names, collapse = ", "), ") is expected. Use the same names in every ",
+             "study, or use no names (then, the values are combined per position).", 
+             call. = FALSE)
+      }
+      x[[s]] <- x[[s]][ref_names]
+    }
+    x
+  }
+  
+  check_list(object, "object")
+  ref_names <- NULL
+  if (all_named(object)) {
+    ref_names <- names(object[[1]])
+    object <- align(object, ref_names, "object")
+  }
+  if (!is.null(second) && length(second) > 0L) {
+    check_list(second, second_name)
+    if (length(second) != length(object)) {
+      stop("\nrestriktor ERROR: The arguments 'object' and '", second_name, "' must contain the ",
+           "same number of studies (now, ", length(object), " and ", length(second), ").", 
+           call. = FALSE)
+    }
+    if (any(lengths(second) != lengths(object))) {
+      stop("\nrestriktor ERROR: The arguments 'object' and '", second_name, "' must contain the ",
+           "same number of hypotheses in every study.", call. = FALSE)
+    }
+    if (all_named(second)) {
+      # line up with 'object' when that is named; otherwise with the first study
+      second <- align(second, if (is.null(ref_names)) names(second[[1]]) else ref_names, 
+                      second_name)
+    }
+  }
+  list(object = object, second = second, hypo_names = hypo_names)
 }
 
 # -------------------------------------------------------------------------
@@ -599,7 +698,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     }
   }
   
-  study_weights <- .check_study_weights(study_weights, S)
+  study_weights <- .check_study_weights(study_weights, S, study_names)
   # Study weights rescaled to sum to S (used in the weighted sums below); 
   # the input study_weights themselves are not transformed.
   study_weights_S <- S * study_weights / sum(study_weights)
@@ -682,6 +781,17 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   if (comparison == "none") {
     NrHypos_incl <- NrHypos
   }
+  # Heq = TRUE (passed on to goric() via '...'): only possible for one
+  # hypothesis versus its complement; the set then consists of three
+  # hypotheses (Heq, the hypothesis, and its complement).
+  Heq_evSyn <- isTRUE(list(...)$Heq)
+  if (Heq_evSyn && !(NrHypos == 1 && comparison == "complement")) {
+    stop("\nrestriktor ERROR: Heq = TRUE is only possible when there is one order-restricted ",
+         "hypothesis (per study) which is compared to its complement.", call. = FALSE)
+  }
+  if (Heq_evSyn) {
+    NrHypos_incl <- NrHypos_incl + 1
+  }
   
   if (is.null(hypo_names)) {
     list_hypo_names <- lapply(hypotheses, names)
@@ -689,7 +799,21 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     element_hypo_names <- list_hypo_names[[1]]
     # check if it is similar is the other lists, but also if the same order is used. 
     # else try to fix the order if the same names are used, but in a different order.
-    check_name_in_list <- vapply(list_hypo_names, function(x) all(element_hypo_names == x), logical(1))
+    # If every study uses the same set of (unique, non-empty) names, but in a 
+    # different order, the hypotheses of each study are re-ordered to the 
+    # order of the first study (the names determine which hypotheses belong 
+    # together, not the positions).
+    same_set <- !is.null(element_hypo_names) && all(nzchar(element_hypo_names)) && 
+      !anyDuplicated(element_hypo_names) && 
+      all(vapply(list_hypo_names, function(x) !is.null(x) && length(x) == length(element_hypo_names) && 
+                   setequal(x, element_hypo_names), logical(1)))
+    if (same_set) {
+      hypotheses <- lapply(hypotheses, function(h) h[element_hypo_names])
+      list_hypo_names <- lapply(hypotheses, names)
+    }
+    check_name_in_list <- vapply(list_hypo_names, function(x) {
+      length(x) == length(element_hypo_names) && all(element_hypo_names == x)
+    }, logical(1))
     
     # this should trigger the WARNING: list(list(Ha = H11), list(Hb = H21))
     if (!is.null(element_hypo_names) && !all(unlist(check_name_in_list))) {
@@ -795,6 +919,14 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   }
   
   
+  # Heq = TRUE (passed on to goric()): the equality-restricted version of the
+  # hypothesis is added as the first hypothesis in the set (Heq, hypothesis,
+  # complement); see the check of 'Heq' above.
+  if (Heq_evSyn) hnames <- c("Heq", hnames)
+  # Named prior weights are linked to the hypotheses by name (not by position)
+  priorICweights <- match_named_weights(priorICweights, hnames,
+                                        failsafe = if (comparison == "none") NULL else hnames[length(hnames)])
+
   LL_m <- LL_weights_m <- GORICA_m <- GORICA_weight_m <- PT <- matrix(data = NA, nrow = S, ncol = NrHypos_incl)
   colnames(LL_m) <- colnames(LL_weights_m) <- colnames(GORICA_m) <- colnames(GORICA_weight_m) <- colnames(PT) <- hnames
   # rownames are set after determining the order of the studies
@@ -815,10 +947,19 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
                        ...)
     goric_studies[[s]] <- res_goric
     
+    # (e.g., when goric() ignored Heq in one of the studies, or changed the comparison)
+    if (nrow(res_goric$result) != NrHypos_incl) {
+      stop("\nrestriktor ERROR: In study ", s, ", the set of hypotheses evaluated by goric() (", 
+           paste(res_goric$result$model, collapse = ", "), ") does not consist of the expected ", 
+           NrHypos_incl, " hypotheses (", paste(hnames, collapse = ", "), "). ",
+           "The same set of hypotheses is needed in every study.", call. = FALSE)
+    }
+    
     if (comparison == "unconstrained") {
       ratio.weight_mu[s, ] <- res_goric$ratio.gw[, NrHypos_incl]
     } else if (comparison == "complement") {
-      ratio.weight_mu[s, ] <- res_goric$ratio.gw[1, NrHypos_incl]
+      # the hypothesis (the row before the complement) versus its complement
+      ratio.weight_mu[s, ] <- res_goric$ratio.gw[NrHypos_incl - 1L, NrHypos_incl]
     } 
     
     LL_m[s, ] <- res_goric$result$loglik
@@ -1116,6 +1257,12 @@ evSyn_LL <- function(object, ..., PT = list(),
     stop("\nrestriktor ERROR: PT must be a list of penalty weights.", call. = FALSE)  
   } 
   
+  # Check the input and line up the hypotheses of the studies by name
+  prep <- .evSyn_prepare_input(object, hypo_names, second = PT, second_name = "PT")
+  object <- prep$object
+  PT <- prep$second
+  hypo_names <- prep$hypo_names
+  
   LL_m <- object
   S <- length(LL_m)
   NrHypos <- length(LL_m[[1]]) - 1
@@ -1159,7 +1306,10 @@ evSyn_LL <- function(object, ..., PT = list(),
     }
   }
   
-  study_weights <- .check_study_weights(study_weights, S)
+  # Named prior weights are linked to the hypotheses by name (not by position)
+  priorICweights <- match_named_weights(priorICweights, hnames)
+
+  study_weights <- .check_study_weights(study_weights, S, study_names)
   # Study weights rescaled to sum to S (used in the weighted sums below); 
   # the input study_weights themselves are not transformed.
   study_weights_S <- S * study_weights / sum(study_weights)
@@ -1412,6 +1562,11 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
     type <- "gorica"
   type <- match.arg(type)
   
+  # Check the input and line up the hypotheses of the studies by name
+  prep <- .evSyn_prepare_input(object, hypo_names)
+  object <- prep$object
+  hypo_names <- prep$hypo_names
+  
   IC <- object
   S  <- length(IC)
   # NrHypos: the number of specified hypotheses, that is, all but the last 
@@ -1465,7 +1620,10 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
     }
   }
   
-  study_weights <- .check_study_weights(study_weights, S)
+  # Named prior weights are linked to the hypotheses by name (not by position)
+  priorICweights <- match_named_weights(priorICweights, hnames)
+
+  study_weights <- .check_study_weights(study_weights, S, study_names)
   # Study weights rescaled to sum to S (used in the weighted sums below); 
   # the input study_weights themselves are not transformed.
   study_weights_S <- S * study_weights / sum(study_weights)
@@ -1643,6 +1801,11 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
     type <- "gorica"
   type <- match.arg(type)
   
+  # Check the input and line up the hypotheses of the studies by name
+  prep <- .evSyn_prepare_input(object, hypo_names)
+  object <- prep$object
+  hypo_names <- prep$hypo_names
+  
   Weights <- object
   # Check whether weights between 0 and 1 (and sum to 1)
   min0 <- all(abs(vapply(object, min, numeric(1)) >= 0)) 
@@ -1709,7 +1872,10 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
   }
   
   
-  study_weights <- .check_study_weights(study_weights, S)
+  # Named prior weights are linked to the hypotheses by name (not by position)
+  priorICweights <- match_named_weights(priorICweights, hypo_names)
+
+  study_weights <- .check_study_weights(study_weights, S, study_names)
   # Study weights rescaled to sum to S (used in the weighted sums below); 
   # the input study_weights themselves are not transformed.
   study_weights_S <- S * study_weights / sum(study_weights)
@@ -1740,8 +1906,8 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
       #            Btw Here the study weights sum to 1, because of taking the average IC values.
       #OverallGoric <- # cannot be determined now.
       #OverallPrefHypo <- which(OverallGoric == max(OverallGoric))
-      OverallWeight <- apply(Weights, 2, prod)^(1/S) 
-      OverallWeight <- OverallWeight / sum(OverallWeight)
+      # (on the log scale, such that the product of small weights does not underflow)
+      OverallWeight <- ic_weights_log(-2 * colSums(log(Weights)) / S)
       OverallPrefHypo <- which(OverallWeight == max(OverallWeight))
     } else {
       # type_ev == "added" (or when "equal", because then it is overruled to be "added")
@@ -1753,8 +1919,8 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
       type_ev = "added"
       #OverallGoric <- # cannot be determined now.
       #OverallPrefHypo <- which(OverallGoric == max(OverallGoric))
-      OverallWeight <- apply(Weights, 2, prod)
-      OverallWeight <- OverallWeight / sum(OverallWeight)
+      # (on the log scale, such that the product of small weights does not underflow)
+      OverallWeight <- ic_weights_log(-2 * colSums(log(Weights)))
       OverallPrefHypo <- which(OverallWeight == max(OverallWeight))
     }
     if (order_studies == "descending") {
@@ -1809,8 +1975,11 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
     CumulativeWeights[1, ] <- priorICweights * Weights[1,] / sum(priorICweights * Weights[1,])
     for (s in seq_len(S)[-1]) { # (no iterations when S = 1)
       stW <- (study_weights[1:s] / sum(study_weights[1:s]))
-      CumW <- priorICweights * apply(Weights[1:s,]^stW, 2, prod)
-      CumulativeWeights[s, ] <- CumW / sum(CumW)
+      # The product of the weights (to the power of the study weights) is 
+      # computed on the log scale (as a sum of logs): a product of very small 
+      # weights would otherwise underflow to 0 (and give NaN).
+      CumulativeWeights[s, ] <- ic_weights_log(-2 * colSums(log(Weights[1:s, , drop = FALSE]) * stW), 
+                                               priorICweights)
     }
   } else {
     # type_ev == "added" (or when "equal", because then it is overruled to be "added")
@@ -1820,8 +1989,9 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
     CumulativeWeights[1, ] <- priorICweights * Weights[1,] / sum(priorICweights * Weights[1,])
     for (s in seq_len(S)[-1]) { # (no iterations when S = 1)
       stW_s <- s*(study_weights_S[1:s] / sum(study_weights_S[1:s]))
-      CumW <- priorICweights * apply(Weights[1:s,]^stW_s, 2, prod)
-      CumulativeWeights[s, ] <- CumW / sum(CumW)
+      # (on the log scale; see above)
+      CumulativeWeights[s, ] <- ic_weights_log(-2 * colSums(log(Weights[1:s, , drop = FALSE]) * stW_s), 
+                                               priorICweights)
     }
   }
   CumulativeWeights[(S+1), ] <- CumulativeWeights[S, ]
@@ -1881,6 +2051,11 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   if (missing(type)) 
     type <- "gorica"
   type <- match.arg(type)
+  
+  # Check the input and line up the hypotheses of the studies by name
+  prep <- .evSyn_prepare_input(object, hypo_names)
+  object <- prep$object
+  hypo_names <- prep$hypo_names
   
   Weights <- object # Now, ratio of weights 
   S <- length(Weights)
@@ -1979,7 +2154,10 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   #        call. = FALSE)
   # }
   
-  study_weights <- .check_study_weights(study_weights, S)
+  # Named prior weights are linked to the hypotheses by name (not by position)
+  priorICweights <- match_named_weights(priorICweights, hypo_names)
+
+  study_weights <- .check_study_weights(study_weights, S, study_names)
   # Study weights rescaled to sum to S (used in the weighted sums below); 
   # the input study_weights themselves are not transformed.
   study_weights_S <- S * study_weights / sum(study_weights)
@@ -2003,14 +2181,14 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
     if (type_ev == "average") { 
       # average-evidence approach
       #OverallGoric <- 
-      OverallWeight <- apply(Weights^(1/S), 2, prod)
+      OverallWeight <- exp(colSums(log(Weights)) / S - max(colSums(log(Weights)) / S)) # log scale: no underflow
       #OverallWeight <- OverallWeight / sum(OverallWeight) # Now, ratio of weights!
       OverallPrefHypo <- which(OverallWeight == max(OverallWeight))
     } else {
       # type_ev == "added" (or when "equal", because then it is overruled to be "added")
       type_ev = "added"
       #OverallGoric <- 
-      OverallWeight <- apply(Weights, 2, prod)
+      OverallWeight <- exp(colSums(log(Weights)) - max(colSums(log(Weights)))) # log scale: no underflow
       #OverallWeight <- OverallWeight / sum(OverallWeight) # Now, ratio of weights!
       OverallPrefHypo <- which(OverallWeight == max(OverallWeight))
     }
@@ -2224,7 +2402,45 @@ evSyn_gorica <- function(object, ..., type_ev = c("added", "equal", "average"),
          paste0("study ", seq_along(object), ": ", nr_hypos_objects, collapse = "; "), ".",
          call. = FALSE)
   }
+  # All goric objects must use the same comparison (safeguard hypothesis):
+  # an unconstrained hypothesis and a complement cannot be combined.
+  comparison_objects <- vapply(object, function(x) {
+    if (is.null(x$comparison)) NA_character_ else as.character(x$comparison)[1]
+  }, character(1))
+  if (length(unique(comparison_objects)) > 1) {
+    stop("\nrestriktor ERROR: All goric objects must use the same comparison (i.e., ",
+         "'unconstrained', 'complement', or 'none'). Found: ",
+         paste0("study ", seq_along(object), ": ", sQuote(comparison_objects), collapse = "; "), ".",
+         call. = FALSE)
+  }
   hypo_names_objects <- lapply(object, function(x) as.character(x$result$model))
+  # Hypotheses with the same name (e.g., the default names H1, H2, ... of 
+  # unnamed hypotheses) can be specified differently across the studies; 
+  # this is possible (e.g., when the studies use other variables), but then 
+  # it is assumed that they reflect the same underlying theory.
+  hypo_text_objects <- lapply(object, function(x) {
+    h <- x$hypotheses_usr
+    if (is.null(h) || !all(vapply(h, is.character, logical(1)))) return(NULL)
+    vapply(h, function(z) paste(gsub("\\s+", "", z), collapse = ";"), character(1))
+  })
+  if (!any(vapply(hypo_text_objects, is.null, logical(1))) && 
+      length(unique(lengths(hypo_text_objects))) == 1L) {
+    differs <- which(vapply(seq_along(hypo_text_objects[[1]]), function(j) {
+      length(unique(vapply(hypo_text_objects, function(z) unname(z[j]), character(1)))) > 1L
+    }, logical(1)))
+    same_name <- vapply(differs, function(j) {
+      length(unique(vapply(hypo_names_objects, `[`, character(1), j))) == 1L
+    }, logical(1))
+    differs <- differs[same_name]
+    if (length(differs) > 0L) {
+      message("\nrestriktor Message: The hypothesis/-es ", 
+              paste(sQuote(hypo_names_objects[[1]][differs]), collapse = ", "),
+              " is/are not specified in the same way in every study (e.g., study 1: ", 
+              sQuote(hypo_text_objects[[1]][differs[1]]), "). It is assumed that these reflect ",
+              "the same underlying theory; the evidence is synthesized per position (the first ",
+              "hypotheses of all studies, the second ones, etc.).")
+    }
+  }
   names_differ <- !all(vapply(hypo_names_objects, identical, logical(1), hypo_names_objects[[1]]))
   if (names_differ) {
     message("\nrestriktor Message: The names of the hypotheses (and/or the safeguard ",

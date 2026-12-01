@@ -55,8 +55,9 @@
   \item{pop_es}{A scalar or a vector of population Cohen's f (effect-size) values.
   By default, it benchmarks ES = 0 (labelled \code{"No effect"} in the output,
   since Cohen's f = 0 is a true absence of effect) and the observed Cohen's f.}
-  \item{pop_est}{A 1 x k vector or an n x k matrix of population
-  estimates to benchmark. By default, estimates are determined based on replacing
+  \item{pop_est}{A 1 x k vector or an n x k matrix (or data frame) of population
+  estimates to benchmark; the row names are the names of the populations 
+  (duplicated names are made unique). By default, estimates are determined based on replacing
   the inequalities by equalities for the best hypothesis (labelled
   \code{"No inequalities"} in the output -- not \code{"No effect"}, since setting
   the inequality constraints to equalities is not the same as a true absence of
@@ -82,10 +83,15 @@
   can be used, for example, to see the values to which the GORIC(A) weights will 
   converge (and thus to see the maximum value of the weights). If a scalar is 
   specified, it is assumed that each group is of that size. By default, the group 
-  sizes from the data are used.}
+  sizes from the data are used. The observed effect size (Cohen's f) in the output 
+  is always based on the group sizes of the data; Cohen's f of the observed means 
+  for the alternative group sizes is reported separately.}
   \item{sample_size}{A scalar to denote the (total) sample sizes. Only used if 
   the GORIC object is based on estimates and their covariance matrix (instead 
-  of on a model/fit object) or \code{alt_sample_size} is not \code{NULL}. }
+  of on a model/fit object) or \code{alt_sample_size} is not \code{NULL}. 
+  If the sample size is available from the GORIC object (for a fitted model: the 
+  sample size of that model), that one is used and \code{sample_size} is ignored; 
+  this is then reported in a message and in the printed output.}
   \item{alt_sample_size}{A scalar to denote an alternative sample size if you 
   want to use a different sample size from the one in the data. This can be used, 
   for example, to see the values to which the GORIC(A) weights will converge 

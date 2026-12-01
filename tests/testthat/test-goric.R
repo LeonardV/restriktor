@@ -891,7 +891,9 @@ test_that("print: ratio met gelijke gewichten wordt getoond (niet 'NULL')", {
              hypotheses = list(H1 = "x1 > x2", H2 = "x2 > x3"))
   out <- capture.output(print(g))
   expect_false(any(grepl("NULL times", out)))
-  expect_true(any(grepl("is 1.000 times more supported than", out)))
+  # gelijke steun wordt als zodanig gemeld (niet als '1.000 times more supported')
+  expect_false(any(grepl("is 1.000 times more supported than", out)))
+  expect_true(any(grepl("have \\(rounded to 3 decimals\\) equal support", out)))
 })
 
 test_that("edge: Heq = TRUE met comparison='unconstrained' geeft waarschuwing", {

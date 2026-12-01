@@ -53,9 +53,11 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   # up to 2000, stopping as soon as the "Observed" population's benchmark
   # looks adequate -- see run_benchmark_simulation(). A user-supplied numeric
   # 'iter' is used as-is (single fixed-size run, as before).
+  check_benchmark_iter(iter)
   user_iter <- iter
 
-  if (length(control) == 1) {
+  # (an empty control list: use the control options of the goric object)
+  if (length(control) == 0) {
     control <- object$objectList[[1]]$control
   }
 
@@ -185,11 +187,18 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   hypos_for_sim <- precompute_hypos_for_simulation(object, hypos, Heq)
 
   ## Compute observed Cohens f (of the group means)
-  cohens_f_observed <- compute_cohens_f_s2(group_means, N, s2)
+  # The observed effect size is based on the group sizes of the data. When
+  # alt_group_size is specified, Cohen's f of the same (observed) group means
+  # differs for those group sizes; that one is used for the default
+  # 'Observed' population (such that its means are the observed ones), and
+  # it is reported separately.
+  cohens_f_observed <- compute_cohens_f_s2(group_means, setup$N_data, s2)
+  cohens_f_alt_group_size <- if (is.null(alt_group_size)) NULL else compute_cohens_f_s2(group_means, N, s2)
+  cohens_f_pop_default <- if (is.null(alt_group_size)) cohens_f_observed else cohens_f_alt_group_size
 
   # effect size population
   if (is.null(pop_es)) {
-    pop_es <- c(0, cohens_f_observed)
+    pop_es <- c(0, cohens_f_pop_default)
     names(pop_es) <- c("No effect", "Observed")
   } else {
     pop_es <- sort(pop_es)
@@ -207,6 +216,8 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
       names(pop_es) <- rnames
     }
   }
+  rnames <- unique_population_names(rnames, "pop_es")
+  names(pop_es) <- rnames
 
   es <- pop_es
   nr_es <- length(es)
@@ -295,6 +306,7 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
     group_means_observed = group_means,
     #ratio_group_means.data = ratio_data,
     cohens_f_observed = cohens_f_observed,
+    cohens_f_alt_group_size = cohens_f_alt_group_size,
     #res_var_observed = var_e_data,
     pop_es = pop_es, 
     pop_group_means = means_pop_all,
@@ -415,6 +427,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   # up to 2000, stopping as soon as the "Observed" population's benchmark
   # looks adequate -- see run_benchmark_simulation(). A user-supplied numeric
   # 'iter' is used as-is (single fixed-size run, as before).
+  check_benchmark_iter(iter)
   user_iter <- iter
 
   # 'group_size' and 'alt_group_size' are arguments for model_type = "means"
@@ -428,7 +441,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
          "(the total sample size) instead.", call. = FALSE)
   }
     
-  if (length(control) == 1) {
+  # (an empty control list: use the control options of the goric object)
+  if (length(control) == 0) {
     control <- object$objectList[[1]]$control
   }
   
@@ -550,6 +564,14 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     # can still represent a real, nonzero effect.
     row.names(pop_est) <- c("No inequalities", "Observed")
   } else {
+    # a data frame is used as a matrix (one population per row)
+    if (is.data.frame(pop_est)) {
+      pop_est <- as.matrix(pop_est)
+    }
+    if (!is.numeric(pop_est)) {
+      stop("\nrestriktor ERROR: The argument 'pop_est' should be numeric: a vector, or a matrix ",
+           "or data frame with one population per row.", call. = FALSE)
+    }
     if (is.vector(pop_est)) {
       pop_est <- matrix(pop_est, nrow = 1, ncol = length(pop_est))
     }
@@ -571,9 +593,42 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
       row.names(pop_est) <- rnames
     }
   }  
+  rnames <- unique_population_names(rnames, "pop_est")
+  row.names(pop_est) <- rnames
   
   colnames(pop_est) <- names(est_sample)
   N <- object$sample_nobs #length(object$model.org$residuals)
+  # When the goric object is based on a fitted model, the covariance matrix of
+  # the estimates belongs to the sample size of that model; that sample size
+  # is then used (also when another 'sample_nobs' was specified in goric()).
+  sample_size_note <- NULL
+  N_model <- NULL
+  if (!is.null(object$model.org)) {
+    N_model <- tryCatch(stats::nobs(object$model.org), error = function(e) NULL)
+    if (!(is.numeric(N_model) && length(N_model) == 1L && is.finite(N_model) && N_model > 0)) {
+      N_model <- NULL
+    }
+  }
+  if (!is.null(N_model)) {
+    if (!is.null(N) && length(N) == 1L && !isTRUE(all.equal(as.numeric(N), as.numeric(N_model)))) {
+      message("\nrestriktor Message: The sample size in the goric object (sample_nobs = ", N, 
+              ") differs from the sample size of the fitted model (N = ", N_model, 
+              "). The latter is used, since the covariance matrix of the estimates is based on it.")
+    }
+    N <- N_model
+  }
+  # A user-specified 'sample_size' is only used when the sample size is not
+  # available from the goric object; otherwise it is ignored (with a
+  # message, which is also shown in the printed output).
+  if (!is.null(sample_size) && !is.null(N) && !all(N == 0)) {
+    if (!isTRUE(all.equal(as.numeric(sum(sample_size)), as.numeric(sum(N))))) {
+      sample_size_note <- paste0("The argument 'sample_size' (", paste(sample_size, collapse = ", "), 
+                                 ") is ignored: the sample size of the goric object", 
+                                 if (!is.null(N_model)) " (i.e., of the fitted model)" else "", 
+                                 ", N = ", paste(N, collapse = ", "), ", is used.")
+      message("\nrestriktor Message: ", sample_size_note)
+    }
+  }
   
   # modeltype
   type <- switch(object$type,
@@ -699,6 +754,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     comparison = object$comparison,
     n_coef = n_coef,
     sample_size = N,
+    sample_size_note = sample_size_note,
     pop_est = pop_est, 
     pop_VCOV = VCOV,
     pref_hypo_name = pref_hypo_name, 

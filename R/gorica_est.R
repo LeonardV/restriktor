@@ -1,7 +1,7 @@
 con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
-                           rhs = NULL, neq = 0L, mix_weights = "pmvnorm", 
-                           seed = NULL, control = list(), verbose = FALSE, 
-                           debug = FALSE, ...) {
+                           rhs = NULL, neq = 0L, mix_weights = "pmvnorm",
+                           seed = NULL, control = list(), verbose = FALSE,
+                           debug = FALSE, precomputed_PT = NULL, ...) {
   
   if (is.null(VCOV)) {
     stop("Restriktor ERROR: variance-covariance matrix VCOV must be provided.")
@@ -133,7 +133,7 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
                 b.unrestr   = b.unrestr,
                 b.restr     = b.restr,
                 loglik      = ll.restr, 
-                Sigma       = VCOV, # TO DO Ergens Sigma nodig?
+                Sigma       = VCOV, # same as VCOV; kept for consistency with restriktor objects (which store Sigma)
                 VCOV        = VCOV,
                 constraints = Amat, 
                 rhs         = bvec, 
@@ -144,36 +144,62 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
   }
 
   
-  Amat_meq_PT <- PT_Amat_meq(Amat, meq)
-  RREF <- Amat_meq_PT$RREF
-  PT_Amat <- Amat_meq_PT$PT_Amat
-  PT_meq  <- Amat_meq_PT$PT_meq
-  OUT$PT_meq  <- PT_meq
-  OUT$PT_Amat <- PT_Amat
-  
-  if (nrow(Amat) == meq) {
-    OUT$PT_meq <- PT_meq <- nrow(PT_Amat)
-  }
-  
-  
-  if (mix_weights == "pmvnorm") {
-    if (RREF$rank < nrow(PT_Amat) && RREF$rank != 0L) {
-      messages$mix_weights_rank <- paste(
-        "\nrestriktor Message: Since the constraint matrix is not full row-rank, the level probabilities", 
-        "are calculated using mix_weights = \"boot\" (the default is mix_weights = \"pmvnorm\").",
-        "For more information see ?restriktor.\n"
-      )
-      mix_weights <- "boot"
-    }
-  } 
+  if (!is.null(precomputed_PT)) {
+    # Fast path for repeated calls with the same hypothesis/VCOV, as happens
+    # on every draw of a Monte Carlo benchmark (see benchmark_asymp() /
+    # benchmark_means() in goric_benchmark.R). PT_Amat, PT_meq and wt.bar
+    # depend only on the constraint structure (Amat/meq), VCOV, and
+    # mix_weights -- never on the per-draw parameter estimate 'object' --
+    # so once they have been computed for a given hypothesis they can be
+    # reused as-is instead of being recomputed from scratch (GaussianElimination
+    # rank/dependence check + range-restriction detection + the chi-bar-square
+    # mixing-weight computation) on every single draw.
+    #
+    # precompute_hypos_for_simulation() (goric_benchmark_utilities.R) is what
+    # builds this cache, and it only ever populates it when the ORIGINAL
+    # (non-simulated) fit used mix_weights = "pmvnorm": that path is
+    # confirmed deterministic (bit-identical across repeated calls), so
+    # reusing its wt.bar is exact, not an approximation. mix_weights = "boot"
+    # is a genuine Monte Carlo bootstrap (con_weights_boot(), R = 1e5,
+    # unreset seed) that is deliberately NOT cached here, so it keeps
+    # re-randomizing on every draw exactly as it always has.
+    PT_Amat <- OUT$PT_Amat <- precomputed_PT$PT_Amat
+    PT_meq  <- OUT$PT_meq  <- precomputed_PT$PT_meq
+    wt.bar  <- precomputed_PT$wt.bar
+    OUT$wt.bar <- wt.bar
+  } else {
+    Amat_meq_PT <- PT_Amat_meq(Amat, meq)
+    RREF <- Amat_meq_PT$RREF
+    PT_Amat <- Amat_meq_PT$PT_Amat
+    PT_meq  <- Amat_meq_PT$PT_meq
+    OUT$PT_meq  <- PT_meq
+    OUT$PT_Amat <- PT_Amat
 
-  ## determine level probabilities
-  wt.bar <- calculate_weight_bar(Amat = PT_Amat, meq = PT_meq, VCOV = VCOV, 
-                                   mix_weights = mix_weights, seed = seed, 
-                                   control = control, verbose = verbose, ...)
-  attr(wt.bar, "method") <- mix_weights
-  OUT$wt.bar <- wt.bar
-  
+    if (nrow(Amat) == meq) {
+      OUT$PT_meq <- PT_meq <- nrow(PT_Amat)
+    }
+
+
+    if (mix_weights == "pmvnorm") {
+      if (RREF$rank < nrow(PT_Amat) && RREF$rank != 0L) {
+        messages$mix_weights_rank <- paste(
+          "\nrestriktor Message: Since the constraint matrix is not full row-rank, the level probabilities",
+          "are calculated using mix_weights = \"boot\" (the default is mix_weights = \"pmvnorm\").",
+          "For more information see ?restriktor.\n"
+        )
+        mix_weights <- "boot"
+      }
+    }
+
+    ## determine level probabilities
+    wt.bar <- calculate_weight_bar(Amat = PT_Amat, meq = PT_meq, VCOV = VCOV,
+                                     mix_weights = mix_weights, seed = seed,
+                                     control = control, verbose = verbose, ...)
+    # keep the label "boot" if calculate_weight_bar() fell back to the bootstrap
+    if (is.null(attr(wt.bar, "method"))) attr(wt.bar, "method") <- mix_weights
+    OUT$wt.bar <- wt.bar
+  }
+
   if (debug) {
     print(list(mix_weights = wt.bar))
   }
@@ -231,21 +257,37 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
   # create empty list
   out <- list()
   
-  # TO DO gorica obv lavaan labels?
-
-  
   # get parameter table
   paramTable <- parTable(x)
   if (standardized) {
-    # Note: sometimes stand. and unstand. not of same size, 
-    #       so, if not needed, then do not add stand. estimates.
-    paramTable$est.std <- standardizedSolution(x)['est.std']$est.std
+    # The standardized estimates are matched to the rows of the parameter 
+    # table by parameter (lhs, op, rhs, and group/block/level), not by 
+    # position: parTable() also contains rows for (equality) constraints 
+    # (e.g., 'a == b', also added by lavaan for labels used more than once),
+    # which standardizedSolution() does not contain. Matching by position (as
+    # in the CRAN version) then drops or misaligns rows, for example, when an 
+    # '==' row comes before a defined parameter (':='), which is then lost. 
+    # The constraint rows (free = 0) are removed below anyway.
+    std_sol <- standardizedSolution(x, se = FALSE, zstat = FALSE, pvalue = FALSE, ci = FALSE)
+    key_cols <- intersect(c("lhs", "op", "rhs", "group", "block", "level"), 
+                          intersect(names(paramTable), names(std_sol)))
+    key_pt  <- do.call(paste, c(lapply(paramTable[key_cols], as.character), sep = "\r"))
+    key_std <- do.call(paste, c(lapply(std_sol[key_cols], as.character), sep = "\r"))
+    paramTable$est.std <- std_sol$est.std[match(key_pt, key_std)]
   }
   indices_fixed <- which(paramTable$free == 0L & paramTable$op != ":=")
   paramTable <- paramTable[-indices_fixed,]
   #
   # Determine output w.r.t. labeled & defined estimates
   labels_free <- paramTable$label
+  # Parameters without a (user-specified) label get a name based on lavaan's
+  # own name of the parameter (e.g., 'y~x1', 'f1=~x2', 'x1~~x2', 'y~1'), 
+  # made suitable for the hypotheses in restriktor (see lav_restriktor_names()); 
+  # e.g., 'y.on.x1', 'f1.by.x2', 'x1.with.x2', 'y.int'. In the hypotheses, 
+  # both the lavaan names and these names can be used (see goric.lavaan()).
+  lav_names <- lav_restriktor_names(paramTable)
+  unlabeled <- labels_free == ""
+  labels_free[unlabeled] <- lav_names$restriktor[unlabeled]
   # Check
   if (length(labels_free) == 0) {
     error_message <- paste0(
@@ -257,8 +299,34 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
   nr_defined <- sum(paramTable$op == ":=")
   # Note that defined parameters are always based on labeled parameters.
   #
-  ## remove any duplicate labels
-  # TO DO When does this happen - is it needed?
+  ## duplicate labels
+  # This happens when the same label is used for more than one parameter in
+  # the lavaan model (e.g., 'y ~ a*x1 + a*x2'), which constrains these
+  # parameters to be equal. 
+  # - Unstandardized: the estimates (and their (co)variances) are identical, 
+  #   such that only the first one is kept (removed below); otherwise, the 
+  #   covariance matrix would be singular.
+  # - Standardized: the standardized estimates of these parameters generally
+  #   differ (they are standardized with different standard deviations), so 
+  #   all are kept. Since the label then does not refer to one value, each 
+  #   of these parameters gets the name based on its lavaan name (e.g., 
+  #   'y.on.x1' and 'y.on.x2', or, in the hypotheses, 'y~x1' and 'y~x2'), 
+  #   and the label itself cannot be used in the hypotheses. Only if the 
+  #   standardized estimates are the same, only the first one is kept (with 
+  #   the label as its name), as for unstandardized estimates.
+  out$shared_labels <- NULL
+  if (standardized) {
+    lab_dup <- unique(labels_free[duplicated(labels_free) & !unlabeled & 
+                                    paramTable$op != ":="])
+    for (lab in lab_dup) {
+      idx <- which(labels_free == lab & !unlabeled)
+      if (diff(range(paramTable$est.std[idx])) > sqrt(.Machine$double.eps)) {
+        labels_free[idx] <- lav_names$restriktor[idx]
+        unlabeled[idx] <- TRUE
+        out$shared_labels[[lab]] <- lav_names$lavaan[idx]
+      }
+    }
+  }
 
   
   # Extract (un)standardized estimates
@@ -292,6 +360,83 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
   colnames(out$VCOV) <- rownames(out$VCOV) <- labels_free
 
   out$rhs <- paramTable$rhs
+  # free (estimated) parameters; defined parameters (:=) are not free
+  out$free <- paramTable$free > 0L
+  # lavaan names (e.g., 'y~x1') of the unlabeled parameters and the 
+  # corresponding names used here (e.g., 'y.on.x1')
+  out$lavaan_names <- stats::setNames(lav_names$lavaan[unlabeled], 
+                                      lav_names$restriktor[unlabeled])
+  
+  # remove duplicate labels (see above)
+  dup <- duplicated(labels_free) & labels_free != ""
+  if (any(dup)) {
+    out$estimate <- out$estimate[!dup]
+    out$VCOV     <- out$VCOV[!dup, !dup, drop = FALSE]
+    out$rhs      <- out$rhs[!dup]
+    out$free     <- out$free[!dup]
+  }
   
   out
+}
+
+
+# Names of lavaan parameters ----------------------------------------------
+# lavaan's own name of a parameter is 'lhs op rhs' (e.g., 'y~x1', 'f1=~x2', 
+# 'x1~~x2', 'y~1', 'x1|t1'), with '.g2', '.g3', etc. added for the groups 
+# other than the first one (as in coef() of a lavaan object). These names
+# cannot be used in the hypotheses as such, since the operators (e.g., '~') 
+# are not allowed there. Therefore, a name is made that can be used:
+#   '=~' -> '.by.', '~~' -> '.with.', '~*~' -> '.scale.', '~1' -> '.int', 
+#   '~'  -> '.on.', '|'  -> '.thr.', 
+# and ':' (e.g., in interaction terms) is replaced by '.'.
+lav_restriktor_names <- function(paramTable) {
+  lhs <- paramTable$lhs
+  op  <- paramTable$op
+  rhs <- paramTable$rhs
+  rhs[op == "~1"] <- ""
+  lav <- paste0(lhs, op, rhs)
+  op_r <- c("=~" = ".by.", "~~" = ".with.", "~*~" = ".scale.", "~1" = ".int",
+            "~" = ".on.", "|" = ".thr.", "<~" = ".form.", ":=" = "")
+  res <- paste0(lhs, ifelse(op %in% names(op_r), op_r[op], "."), rhs)
+  res[op == ":="] <- lhs[op == ":="]
+  res <- gsub(":", ".", res, fixed = TRUE)
+  # groups (other than the first one)
+  if (!is.null(paramTable$group)) {
+    g <- paramTable$group
+    sfx <- ifelse(!is.na(g) & g > 1L, paste0(".g", g), "")
+    lav <- paste0(lav, sfx)
+    res <- paste0(res, sfx)
+  }
+  list(lavaan = lav, restriktor = res)
+}
+
+
+# Replace lavaan names of parameters (e.g., 'y~x1', also with spaces, like 
+# 'y ~ x1') in text-based hypotheses by the names used in restriktor (e.g., 
+# 'y.on.x1'); see lav_restriktor_names(). 'lavaan_names' is a named vector 
+# (names: restriktor names; values: lavaan names).
+lav_translate_hypotheses <- function(hypotheses, lavaan_names) {
+  if (length(lavaan_names) == 0) return(hypotheses)
+  # longest names first, such that, e.g., 'y~x10' is replaced before 'y~x1'
+  ord <- order(nchar(lavaan_names), decreasing = TRUE)
+  lavaan_names <- lavaan_names[ord]
+  esc <- function(x) gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", x)
+  patterns <- vapply(lavaan_names, function(nm) {
+    # allow spaces around the operator
+    parts <- regmatches(nm, regexec("^(.*?)(=~|~~|~\\*~|~|<~|\\|)(.*)$", nm))[[1]]
+    if (length(parts) == 4L) {
+      paste0("(?<![A-Za-z0-9._])", esc(parts[2]), "\\s*", esc(parts[3]), "\\s*", 
+             esc(parts[4]), "(?![A-Za-z0-9._])")
+    } else {
+      paste0("(?<![A-Za-z0-9._])", esc(nm), "(?![A-Za-z0-9._])")
+    }
+  }, character(1))
+  translate <- function(h) {
+    if (!is.character(h)) return(h)
+    for (i in seq_along(patterns)) {
+      h <- gsub(patterns[i], names(lavaan_names)[i], h, perl = TRUE)
+    }
+    h
+  }
+  lapply(hypotheses, translate)
 }

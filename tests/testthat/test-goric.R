@@ -205,7 +205,7 @@ test_that("goric type = 'goricac' vereist sample_nobs", {
 
 test_that("goric type = 'goricac' met sample_nobs werkt", {
   result <- goric(est_3, VCOV = VCOV_3, type = "goricac",
-                  sample_nobs = 90,
+                  sample_nobs = 90, nr_nuis_param = 1,
                   hypotheses = list(H1 = "x1 > x2 > x3"))
   expect_s3_class(result, "con_goric")
   expect_equal(result$type, "goricac")
@@ -645,7 +645,7 @@ test_that("goric.CTmeta: type='goric' wordt omgezet naar gorica", {
 
 test_that("goric.CTmeta: type='goricc' wordt omgezet naar goricac", {
   expect_message(
-    result <- goric(ct_obj, type = "goricc",
+    result <- goric(ct_obj, type = "goricc", nr_nuis_param = 1,
                     hypotheses = list(H1 = "phi1 > phi2 > phi3")),
     "GORICAC"
   )
@@ -655,7 +655,7 @@ test_that("goric.CTmeta: type='goricc' wordt omgezet naar goricac", {
 
 test_that("goric.CTmeta: goricac gebruikt sum(N) als sample_nobs", {
   expect_message(
-    result <- goric(ct_obj, type = "goricac",
+    result <- goric(ct_obj, type = "goricac", nr_nuis_param = 1,
                     hypotheses = list(H1 = "phi1 > phi2 > phi3")),
     "vb|covariance"
   )
@@ -859,13 +859,41 @@ test_that("edge: fout bij (bijna-)singuliere VCOV", {
 # Edge cases: Heq parameter
 # =============================================================================
 
-test_that("edge: Heq = TRUE met >1 hypothese geeft fout", {
-  expect_error(
-    goric(est_3, VCOV = VCOV_3, type = "gorica",
-          Heq = TRUE,
-          hypotheses = list(H1 = "x1 > x2", H2 = "x2 > x3")),
-    "Heq.*one|one.*hypothesis"
+test_that("edge: Heq = TRUE met >1 hypothese: Heq wordt genegeerd (waarschuwing)", {
+  # Met >1 hypothese is de default comparison 'unconstrained', waarvoor Heq niet 
+  # geldig is: Heq wordt dan genegeerd (met een waarschuwing).
+  expect_warning(
+    result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
+                    Heq = TRUE,
+                    hypotheses = list(H1 = "x1 > x2", H2 = "x2 > x3")),
+    "Heq.*ignored"
   )
+  expect_false(result$Heq)
+  expect_false("Heq" %in% result$result$model)
+})
+
+test_that("edge: Heq = TRUE met >1 hypothese en comparison = 'complement': twee waarschuwingen", {
+  # comparison = 'complement' wordt 'unconstrained' (meerdere hypotheses) en 
+  # daardoor wordt Heq genegeerd.
+  w <- character(0)
+  result <- withCallingHandlers(
+    goric(est_3, VCOV = VCOV_3, type = "gorica", comparison = "complement", Heq = TRUE,
+          hypotheses = list(H1 = "x1 > x2", H2 = "x2 > x3")),
+    warning = function(cnd) { w <<- c(w, conditionMessage(cnd)); invokeRestart("muffleWarning") })
+  expect_true(any(grepl("More than one hypothesis", w)))
+  expect_true(any(grepl("Heq.*ignored", w)))
+  expect_false(result$Heq)
+})
+
+test_that("print: ratio met gelijke gewichten wordt getoond (niet 'NULL')", {
+  # H1 en H2 overlappen (gelijke log-likelihood en penalty), dus de ratio is 1
+  g <- goric(est_3, VCOV = VCOV_3, type = "gorica",
+             hypotheses = list(H1 = "x1 > x2", H2 = "x2 > x3"))
+  out <- capture.output(print(g))
+  expect_false(any(grepl("NULL times", out)))
+  # gelijke steun wordt als zodanig gemeld (niet als '1.000 times more supported')
+  expect_false(any(grepl("is 1.000 times more supported than", out)))
+  expect_true(any(grepl("have \\(rounded to 3 decimals\\) equal support", out)))
 })
 
 test_that("edge: Heq = TRUE met comparison='unconstrained' geeft waarschuwing", {
@@ -959,7 +987,7 @@ test_that("edge: penalty_factor = Inf geeft grote IC-waarden", {
 test_that("edge: sample_nobs als vector wordt gesommeerd (goricac)", {
   expect_message(
     result <- goric(est_3, VCOV = VCOV_3, type = "goricac",
-                    sample_nobs = c(30, 30, 30),
+                    sample_nobs = c(30, 30, 30), nr_nuis_param = 1,
                     hypotheses = list(H1 = "x1 > x2 > x3")),
     "group sizes|total"
   )

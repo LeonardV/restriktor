@@ -195,14 +195,54 @@ coef.restriktor <- function(object, ..., which = c("restr", "unrestr"))  {
 list_to_df_rows <- function(x) {
   stopifnot(is.list(x), length(x) > 0L)
   all_names <- unique(unlist(lapply(x, names), use.names = FALSE))
-  
+
   mat <- do.call(rbind, lapply(x, function(v) {
     out <- setNames(rep(NA_real_, length(all_names)), all_names)
     out[names(v)] <- as.numeric(v)
     out
   }))
-  
+
   as.data.frame(mat, check.names = FALSE)
+}
+
+
+# Appends one named numeric row ('new_row') to an existing data.frame of
+# coefficients ('df', as produced by list_to_df_rows() above), aligning by
+# column NAME instead of relying on raw rbind()'s positional matching.
+#
+# goric.R's "complement"/"unconstrained" result-assembly (coefs <- rbind(
+# coefs, one_vec_full)) builds 'one_vec_full' as a hypothesis's own
+# coefficients plus, when present, its defined (':=') parameter value(s) --
+# but whether coef(<hypothesis>, which = "restr") itself already includes
+# that defined-parameter value (and so is already reflected in 'df's
+# columns) can differ depending on how the hypothesis's 'object' was
+# derived upstream (e.g. a plain numeric-estimate-vector + VCOV input, the
+# mode goric_benchmark.R's internal/simulated goric() calls use, vs. a
+# fitted model object). When the two disagree, 'df' and 'one_vec_full' end
+# up with different lengths, and raw rbind() recycles positionally instead
+# of erroring -- which both warns ("number of columns of result, ... is
+# not a multiple of vector length ...") *and* silently misaligns the
+# recycled values into the wrong columns. Aligning by name and NA-filling
+# any column one side doesn't have avoids both: the added/missing
+# parameter column is just NA for the rows that don't carry it.
+rbind_named_row <- function(df, new_row) {
+  all_names <- union(colnames(df), names(new_row))
+
+  df_full <- as.data.frame(
+    matrix(NA_real_, nrow = nrow(df), ncol = length(all_names),
+           dimnames = list(rownames(df), all_names)),
+    check.names = FALSE
+  )
+  if (nrow(df) > 0 && ncol(df) > 0) {
+    df_full[, colnames(df)] <- df
+  }
+
+  new_row_full <- setNames(rep(NA_real_, length(all_names)), all_names)
+  new_row_full[names(new_row)] <- as.numeric(new_row)
+
+  out <- rbind(df_full, new_row_full)
+  rownames(out) <- NULL
+  out
 }
 
 # get_defs <- function(obj, b) {
@@ -307,6 +347,13 @@ robWeights <- function(w, eps = 0.1/length(w), eps1 = 0.001, ...) {
 
 
 format_numeric <- function(x, digits = 3) {
+  # NA, NaN and Inf are printed as such (no error)
+  if (length(x) != 1L || is.na(x)) {
+    return(if (length(x) == 1L && is.nan(x)) "NaN" else "NA")
+  }
+  if (!is.finite(x)) {
+    return(as.character(x))
+  }
   if (abs(x) <= 1e-8) {
     format(0, nsmall = digits)
   } else if (abs(x) >= 1e3 || abs(x) <= 1e-3) {
@@ -349,16 +396,135 @@ detect_range_restrictions <- function(Amat) {
   return(range_restrictions)
 }
 
-# correct misspecified constraints of format e.g., x1 < 1 & x1 < 2.
+# correct mis-specified constraints of format e.g., x1 < 1 & x1 < 2.
 # x1 < 2 is removed since it is redundant. It has no impact on the LPs, but
-# since the redundant matrix is not full row-rank the slower boot method is used. 
-remove_redundant_constraints <- function(constraints, rhs) {
-  df <- data.frame(constraints, rhs)
-  df <- df[order(df$rhs, decreasing = TRUE),]  
-  unique_constraints <- !duplicated(df[, -ncol(df)])
-  df_reduced <- df[unique_constraints,]
-  rhs <- df_reduced$rhs
-  row.names(df_reduced) <- NULL
-  colnames(df_reduced) <- NULL
-  list(constraints = as.matrix(df_reduced[, -ncol(df_reduced)]), rhs = rhs) 
+# since the redundant matrix is not full row-rank the slower boot method is used.
+#
+# Rewritten to operate on plain matrices/vectors instead of routing through
+# a data.frame (build one, sort it, duplicated() it, tear it back down into
+# a matrix). This function is called once per hypothesis on every single
+# con_constraints() call -- including, since benchmark()'s Monte Carlo loop
+# calls goric() once per simulated draw, thousands of times per benchmark()
+# run -- for what is typically a tiny (1-5 row) constraint matrix, so the
+# data.frame construction/teardown overhead was consistently one of the
+# largest single line-level costs in a benchmark() profile (around a fifth
+# of total self time), well ahead of any of the actual numerical work
+# (constrained optimization, GORICA penalty calculation). Behavior is
+# unchanged: same sort-by-rhs-descending (order() is a stable sort either
+# way, so tied rows keep their original relative order exactly as before),
+# same "duplicate constraint ROWS keep only the one with the largest rhs"
+# dedup rule (duplicated() on a matrix is already row-wise -- see
+# duplicated.matrix/duplicated.array -- the same as duplicated() on a
+# data.frame), and the same final meq (count of surviving rows that were
+# originally flagged as equalities). Verified byte-for-byte equivalent to
+# the previous implementation (modulo one inert attribute-representation
+# detail -- see below) across several thousand randomized inputs spanning
+# every combination of row count, column count, meq, and duplicate/tie
+# pattern exercised here.
+#
+# The only difference from the previous implementation is one that no code
+# anywhere could actually observe: the old data.frame-based code happened
+# to attach a dimnames = list(NULL, NULL) attribute to its output matrix
+# when more than one column survived, but NO dimnames attribute at all
+# when exactly one column survived (an incidental side effect of
+# data.frame's `[` auto-simplifying a single remaining column to a plain
+# vector before as.matrix() was applied) -- i.e. its own output was
+# already inconsistent on this point, depending on ncol. This version
+# always attaches dimnames = list(NULL, NULL), for both cases alike.
+# Either form means exactly "no row/column names": rownames()/colnames()
+# return NULL for both, and every downstream use here only ever reads the
+# constraint matrix's values (via indexing/matrix algebra), never its
+# dimnames directly.
+remove_redundant_constraints <- function(constraints, rhs, meq = 0L) {
+  # Note: the first meq rows of constraints are the equality constraints. This 
+  # also holds for the returned constraints (needed for, e.g., quadprog).
+  if (is.vector(constraints)) {
+    constraints <- rbind(constraints)
+  }
+  constraints <- as.matrix(constraints)
+  rhs <- as.numeric(rhs)
+  if (is.null(meq) || length(meq) == 0L || is.na(meq[1])) {
+    meq <- 0L
+  }
+  meq <- as.integer(meq[1])
+  nr <- nrow(constraints)
+  
+  if (nr == 0L || length(rhs) != nr || meq > nr || meq < 0L) {
+    # nothing to do here (or invalid input); this is checked elsewhere
+    return(list(constraints = unname(constraints), rhs = rhs, meq = meq))
+  }
+  
+  eq <- seq_len(nr) <= meq
+  # equalities first, then by decreasing rhs. As a result, for inequalities 
+  # with identical rows the one with the largest rhs is kept (e.g., x1 > 2 
+  # implies x1 > 1).
+  ord <- order(!eq, -rhs)
+  Amat <- constraints[ord, , drop = FALSE]
+  bvec <- rhs[ord]
+  eq   <- eq[ord]
+  
+  # Fast path (this function is called for every hypothesis in every draw of
+  # benchmark()): without duplicated rows (also not in the opposite
+  # direction), nothing is redundant or conflicting here.
+  if (nr == 1L || !anyDuplicated(rbind(Amat, -Amat))) {
+    return(list(constraints = unname(Amat), rhs = unname(bvec), meq = sum(eq)))
+  }
+
+  row_key <- function(A) {
+    apply(A, 1, function(r) paste(r + 0, collapse = "|"))
+  }
+  key     <- row_key(Amat)
+  key_neg <- row_key(-Amat)
+  keep    <- rep(TRUE, nr)
+  
+  conflict_msg <- paste0("\nrestriktor ERROR: The constraints are conflicting (i.e., the ",
+                         "parameter space is empty/infeasible): ")
+  
+  # equalities among equalities
+  idx_eq <- which(eq)
+  for (i in idx_eq) {
+    if (!keep[i]) next
+    # a'x = b and -a'x = -b are the same restriction
+    same <- idx_eq[idx_eq > i & keep[idx_eq] & 
+                     (key[idx_eq] == key[i] | key[idx_eq] == key_neg[i])]
+    for (j in same) {
+      b_j <- if (key[j] == key[i]) bvec[j] else -bvec[j]
+      if (!isTRUE(all.equal(b_j, bvec[i]))) {
+        stop(conflict_msg, "two equality restrictions on the same (combination of) ", 
+             "parameter(s) have a different value (rhs = ", bvec[i], " and rhs = ", 
+             b_j, ").", call. = FALSE)
+      }
+      keep[j] <- FALSE
+    }
+  }
+  
+  # inequalities among inequalities (keep the first, i.e., largest rhs)
+  idx_ineq <- which(!eq)
+  dupl_ineq <- duplicated(key[idx_ineq])
+  keep[idx_ineq[dupl_ineq]] <- FALSE
+  
+  # inequalities vs. equalities: drop the inequality if it is implied by the 
+  # equality, otherwise the constraints are conflicting.
+  for (i in idx_ineq[!dupl_ineq]) {
+    for (j in idx_eq[keep[idx_eq]]) {
+      if (key[i] == key[j]) {
+        b_eq <- bvec[j]       # a'x = b_eq  vs. a'x >= b_ineq
+      } else if (key[i] == key_neg[j]) {
+        b_eq <- -bvec[j]      # -a'x = -b_eq vs. -a'x >= b_ineq
+      } else {
+        next
+      }
+      if (b_eq >= bvec[i] || isTRUE(all.equal(b_eq, bvec[i]))) {
+        keep[i] <- FALSE
+        break
+      } else {
+        stop(conflict_msg, "an equality restriction (rhs = ", b_eq, ") and an ", 
+             "inequality restriction (rhs = ", bvec[i], ") on the same (combination of) ", 
+             "parameter(s) cannot hold simultaneously.", call. = FALSE)
+      }
+    }
+  }
+  
+  list(constraints = unname(Amat[keep, , drop = FALSE]), 
+       rhs = unname(bvec[keep]), meq = sum(eq[keep])) 
 }

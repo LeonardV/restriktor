@@ -23,7 +23,7 @@ compute_complement_likelihood <- function(model.org, VCOV,
     if (type %in% c("goric", "goricc")) {
       # for missing = "fiml" the unrestricted observed-data log-likelihood is
       # supplied via ll.unrestr; logLik(model.org) would be the listwise value
-      llc <- if (!is.null(ll.unrestr)) ll.unrestr else logLik(model.org)
+      llc <- if (!is.null(ll.unrestr)) ll.unrestr else loglik_unrestr_lm(model.org)
       betasc <- b.unrestr
     } else if (type %in% c("gorica", "goricac")) {
       llc <- dmvnorm(rep(0, p), sigma = VCOV, log = TRUE)
@@ -75,7 +75,7 @@ compute_complement_likelihood <- function(model.org, VCOV,
     betasc <- betas[[ll.idx]]
   } else if (nrow(Amat) == meq) {
     if (type %in% c("goric", "goricc")) {
-      llc <- if (!is.null(ll.unrestr)) ll.unrestr else logLik(model.org)
+      llc <- if (!is.null(ll.unrestr)) ll.unrestr else loglik_unrestr_lm(model.org)
       betasc <- b.unrestr
     } else if (type %in% c("gorica", "goricac")) {
       llc <- dmvnorm(rep(0, p), sigma = VCOV, log = TRUE)

@@ -82,10 +82,10 @@ conMLM.mlm <- function(object, constraints = NULL, se = "none",
                                  bvec        = bvec,
                                  meq         = meq,
                                  debug       = debug)
-    # a list with useful information about the restriktions.}
+    # a list with useful information about the restrictions.}
     CON <- restr.OUT$CON
     # a parameter table with information about the observed variables in the object
-    # and the imposed restriktions.}
+    # and the imposed restrictions.}
     parTable <- restr.OUT$parTable
     # constraints matrix
     Amat <- restr.OUT$Amat
@@ -320,7 +320,8 @@ conMLM.mlm <- function(object, constraints = NULL, se = "none",
                                    control = control, verbose = verbose, ...)
   }
 
-  attr(wt.bar, "method") <- mix_weights
+  # keep the label "boot" if calculate_weight_bar() fell back to the bootstrap
+  if (is.null(attr(wt.bar, "method"))) attr(wt.bar, "method") <- mix_weights
   OUT$wt.bar <- wt.bar
 
   if (debug) {

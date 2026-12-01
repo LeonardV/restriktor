@@ -1,3 +1,21 @@
+# solve.QP() with a restriktor error message when the restrictions cannot hold
+# simultaneously (e.g., 'x1 > 2; x1 < 1' or 'x1 == 0; 2*x1 > 2'), instead of
+# the bare quadprog error. Restrictions on exactly the same (or the opposite)
+# row are already detected in remove_redundant_constraints(); this catches the
+# remaining cases. The original quadprog text is kept in the message, since
+# it is matched elsewhere (see fit_hypothesis()).
+solve_QP_restriktor <- function(...) {
+  tryCatch(solve.QP(...), error = function(e) {
+    if (grepl("constraints are inconsistent", conditionMessage(e), fixed = TRUE)) {
+      stop("\nrestriktor ERROR: The constraints are conflicting (i.e., there are no ",
+           "parameter values for which all restrictions hold simultaneously; ",
+           "quadprog: constraints are inconsistent, no solution!). ",
+           "Please check the restrictions.", call. = FALSE)
+    }
+    stop(e)
+  })
+}
+
 #REF: Zheng, S., Guo, J. Shi, N.Z, Tian, G.L (2012). Likelihood-based approaches 
 # for multivariate linear models under inequality constraints for incomplete data.
 # Journal of Statistical Planning and Inference 142, 2926-2942.
@@ -29,7 +47,7 @@ con_solver_lm <- function(X, y, w = NULL, Amat, bvec, meq,
     
     dvec <- 2 * yVx
     
-    out.qp <- solve.QP(Dmat = Dmat, 
+    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
                        dvec = dvec, 
                        Amat = t(Amat),
                        bvec = bvec, 
@@ -69,7 +87,7 @@ con_solver_rlm <- function(X, y, Amat, bvec, meq,
   val <- 0 
   for (i in 1:maxit) {
     dvec <- 2 * b.restr %*% invW
-    out.qp <- solve.QP(Dmat = Dmat, 
+    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
                        dvec = dvec, 
                        Amat = t(Amat),
                        bvec = bvec, 
@@ -118,7 +136,7 @@ con_solver_glm <- function(X, y, Amat, bvec, meq,
     Dmat <- 2 * invW
     dvec <- 2 * b.restr %*% invW
     
-    out.qp <- solve.QP(Dmat = Dmat, 
+    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
                        dvec = dvec, 
                        Amat = t(Amat),
                        bvec = bvec, 
@@ -146,22 +164,58 @@ con_solver_glm <- function(X, y, Amat, bvec, meq,
 
 
 # compute restricted estimates based on unrestricted estimates and vcov
+#
+# The QP is solved on a rescaled problem, because solve.QP() can wrongly report
+# "constraints are inconsistent, no solution!" when the parameters are on very
+# different scales (e.g. a quadratic time effect with time in days, giving
+# variances of order 1e-9 next to order 1). Rescaling does not change the
+# problem:
+#  - parameters are standardised by their standard errors, s = sqrt(diag(VCOV)):
+#      theta = S theta_s, with S = diag(s), so VCOV becomes the correlation
+#      matrix R = S^-1 VCOV S^-1 and Amat becomes Amat S;
+#  - each constraint row (and its rhs) is divided by its Euclidean norm.
+# The solution is transformed back (theta = S theta_s); the objective value,
+# the active set (iact) and the feasibility region are unchanged. The Lagrange
+# multipliers are transformed back to the original constraint scale.
 con_solver_gorica <- function(est, VCOV, Amat, bvec, meq) {
-    
+
     VCOV <- as.matrix(VCOV)
-    invVCOV <- solve(VCOV)
-    #invVCOV <- ginv(VCOV)
-    #invVCOV <- chol2inv(chol(VCOV))
-    
-    Dmat <- 2 * invVCOV 
-    dvec <- 2 * (est %*% invVCOV)
-    
-    out.qp <- solve.QP(Dmat = Dmat, 
-                       dvec = dvec, 
-                       Amat = t(Amat),
-                       bvec = bvec, 
+    Amat <- as.matrix(Amat)
+    est  <- c(est)
+
+    # 1. standardise the parameters
+    s <- sqrt(diag(VCOV))
+    if (any(!is.finite(s)) || any(s <= 0)) {
+      s <- rep(1, length(est)) # cannot standardise; solve the original problem
+    }
+    R      <- VCOV / tcrossprod(s)        # = S^-1 VCOV S^-1
+    est_s  <- est / s
+    Amat_s <- sweep(Amat, 2, s, `*`)      # = Amat S
+
+    # 2. normalise the constraint rows (and their rhs)
+    rnorm_A <- sqrt(rowSums(Amat_s^2))
+    rnorm_A[rnorm_A == 0] <- 1
+    Amat_s <- Amat_s / rnorm_A
+    bvec_s <- bvec / rnorm_A
+
+    invR <- solve(R)
+    #invR <- ginv(R)
+    #invR <- chol2inv(chol(R))
+
+    Dmat <- 2 * invR
+    dvec <- 2 * (est_s %*% invR)
+
+    out.qp <- solve_QP_restriktor(Dmat = Dmat,
+                       dvec = dvec,
+                       Amat = t(Amat_s),
+                       bvec = bvec_s,
                        meq  = meq)
+
+    # 3. back-transform to the original parameter / constraint scale
     out <- out.qp
-    
+    out$solution               <- c(out.qp$solution * s)
+    out$unconstrained.solution <- c(out.qp$unconstrained.solution * s)
+    out$Lagrangian             <- out.qp$Lagrangian / rnorm_A
+
     out
 }

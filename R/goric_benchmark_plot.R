@@ -1,49 +1,90 @@
-plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"), 
+plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
                            percentiles = NULL, x_lim = c(), log_scale = FALSE,
-                           alpha = 0.50, nrow_grid = NULL, ncol_grid = 1, 
+                           opacity = 0.50, nrow_grid = NULL, ncol_grid = 1,
                            distr_grid = FALSE, ...) {
-  
+
   # Ensure the object is of class 'benchmark_means'
   if (!inherits(x, "benchmark")) {
     stop("\nrestriktor ERROR: Invalid object. The object should be of class 'benchmark'.", call. = FALSE)
   }
-  
+
+  # 'alpha' was the original name of this argument; renamed to 'opacity' since
+  # 'alpha' is also (and more commonly) used for a statistical significance
+  # level, which was confusing here where it means plotting transparency and
+  # has nothing to do with significance. Still accepted for backward
+  # compatibility with existing scripts, with a deprecation warning; 'opacity'
+  # (if explicitly supplied) takes precedence over a simultaneously-supplied
+  # 'alpha'.
+  ldots <- list(...)
+  if (!is.null(ldots$alpha)) {
+    warning("The 'alpha' argument to plot.benchmark() has been renamed to 'opacity' ",
+            "(it controls plotting transparency, not a statistical significance ",
+            "level). 'alpha' still works for now but is deprecated and may be ",
+            "removed in a future version; please switch to 'opacity'.", call. = FALSE)
+    if (missing(opacity)) {
+      opacity <- ldots$alpha
+    }
+    ldots$alpha <- NULL
+  }
+
   # Check if the output_type is valid
   output_type <- match.arg(output_type, c("rgw", "rlw", "gw", "ld"))
-  
-  #legend_lab <- names(x$benchmarks_goric_weights)
+
+  #legend_lab <- names(x$benchmarks$goric_weights)
   # first letter to upper-case
   #paste0(toupper(substring(x$type, 1, 1)), substring(x$type, 2))
-  goric_type <- toupper(x$type) 
+  goric_type <- toupper(x$type)
   comparison <- x$comparison
   pref_hypo_name <- x$pref_hypo_name
-  
+
+  # x$benchmarks/x$pctl_Sample/x$pctl_medianRefPop/x$overlap are nested list
+  # fields (each keyed by output_type, e.g. x$benchmarks$goric_weights) since
+  # the output was restructured this way -- older benchmark_means()/
+  # benchmark_asymp() objects (built before that change, e.g. still sitting
+  # in an R session or loaded from a saved .RData/.rds file) instead have
+  # flat fields like x$benchmarks_goric_weights, so x$benchmarks$goric_weights
+  # silently evaluates to NULL for them (R's '$' does not error on a missing
+  # list field). Left unchecked, that NULL propagates all the way down to
+  # 'percentiles' becoming numeric(0) below, which only surfaces much later
+  # as a cryptic "arguments imply differing number of rows" error out of
+  # data.frame() -- so catch it here instead, with a message that actually
+  # says what's wrong.
+  if (is.null(x$benchmarks) || is.null(x$benchmarks$goric_weights)) {
+    stop("\nrestriktor ERROR: 'x' does not have the expected x$benchmarks$goric_weights ",
+         "field. This usually means 'x' is a benchmark object computed with an older ",
+         "version of benchmark_means()/benchmark_asymp() (from before its output was ",
+         "restructured into nested benchmarks/pctl_Sample/pctl_medianRefPop/overlap ",
+         "lists) -- e.g. one still held in your R session, or reloaded from a saved ",
+         ".RData/.rds file. Please rerun benchmark_means()/benchmark_asymp() to get a ",
+         "fresh benchmark object, then call plot() on that.", call. = FALSE)
+  }
+
   # values are extracted from benchmark
   if (is.null(percentiles)) {
     # exclude sample
-    percentile_names <- colnames(x$benchmarks_goric_weights[[1]])[-1]
+    percentile_names <- colnames(x$benchmarks$goric_weights[[1]])[-1]
     percentiles <- as.numeric(sub("%", "", percentile_names)) / 100
   }
   
   # Define the labels based on the output_type
   if (output_type == "gw") {
     DATA <- x$combined_values$gw_combined
-    sample_value <- x$benchmarks_goric_weights[[1]][1]
+    sample_value <- x$benchmarks$goric_weights[[1]][1]
     xlabel <- paste(goric_type, "Weights")
     title <- paste0("Benchmark: ", goric_type, "-Weights Distribution for Preferred Hypothesis ", pref_hypo_name)
   } else if (output_type == "rgw") {
     DATA <- x$combined_values$rgw_combined
-    sample_value <- x$benchmarks_ratio_goric_weights[[1]][, 1, drop = FALSE]
+    sample_value <- x$benchmarks$ratio_goric_weights[[1]][, 1, drop = FALSE]
     xlabel <- paste("Ratio", goric_type, "Weights")
     title <- paste0("Benchmark: Ratio-", goric_type, "-Weights Distribution for Preferred Hypothesis ", pref_hypo_name)
   } else if (output_type == "rlw") {
     DATA <- x$combined_values$rlw_combined  
-    sample_value <- x$benchmarks_ratio_ll_weights[[1]][, 1, drop = FALSE]
+    sample_value <- x$benchmarks$ratio_ll_weights[[1]][, 1, drop = FALSE]
     xlabel <- "Ratio Log-likelihood Weights"
     title <- paste0("Benchmark: Ratio-Log-Likelihood-Weights Distribution for Preferred Hypothesis ", pref_hypo_name)
   } else if (output_type == "ld") {
     DATA <- x$combined_values$ld_combined
-    sample_value <- x$benchmarks_difLL[[1]][, 1, drop = FALSE]
+    sample_value <- x$benchmarks$difLL[[1]][, 1, drop = FALSE]
     xlabel <- "Log-likelihood Difference"
     title <- paste0("Benchmark: Log-likelihood-Difference Distribution for Preferred Hypothesis ", pref_hypo_name)
   }
@@ -124,12 +165,12 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
   
   group <- unique(df_long$Group_hypo_comparison)
   # here we start to create the plot ----------------------------------------
-  plot_list <- plot_all_groups(plot_df = df_long, 
-                               groups = group, 
+  plot_list <- plot_all_groups(plot_df = df_long,
+                               groups = group,
                                title = title,
                                xlabel = xlabel,
                                x_lim = x_lim,
-                               alpha = alpha,
+                               opacity = opacity,
                                distr_grid = distr_grid,
                                percentiles = percentiles,
                                log_scale = log_scale)
@@ -150,7 +191,7 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
 
 # benchmark plots
 create_density_plot <- function(plot_df, group_comparison, title, xlabel,
-                                x_lim = NULL, alpha = 0.5, distr_grid = FALSE,
+                                x_lim = NULL, opacity = 0.5, distr_grid = FALSE,
                                 percentiles = NULL, log_scale = FALSE) {
   
   output_type <- attr(plot_df, "output_type")
@@ -229,14 +270,14 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
         aes(ymin = 0, ymax = after_stat(density)),
         geom = "ribbon",
         position = "identity",
-        alpha = alpha,
+        alpha = opacity, # ggplot2's own stat_density() parameter is named 'alpha' (its transparency aesthetic); fed from our 'opacity' argument
         adjust = 0.5,        # Pas aan als je de gladheid wilt veranderen
         trim = TRUE,
         bw = "nrd0",         # Bandwidth selector
         kernel = "gaussian", # Kernel voor dichtheidschatting
         na.rm = TRUE
       ) +
-    #geom_ribbon(aes(ymin = 0, ymax = y), alpha = alpha) +
+    #geom_ribbon(aes(ymin = 0, ymax = y), alpha = opacity) +
     geom_segment(data = percentile_df[nrow(percentile_df):1, ], aes(x = percentile_value, xend = percentile_value,
                                            y = 0, yend = Inf, linetype = percentile_label, 
                                            color = percentile_label),
@@ -316,13 +357,13 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
 
 
 # 
-plot_all_groups <- function(plot_df, groups, title, xlabel, x_lim = NULL, 
-                            alpha = 0.5, distr_grid = FALSE, 
+plot_all_groups <- function(plot_df, groups, title, xlabel, x_lim = NULL,
+                            opacity = 0.5, distr_grid = FALSE,
                             percentiles = NULL, log_scale = FALSE) {
-  
+
   plot_list <- list()
   for (group in groups) {
-    plot <- create_density_plot(plot_df, group, title, xlabel, x_lim, alpha, 
+    plot <- create_density_plot(plot_df, group, title, xlabel, x_lim, opacity,
                                 distr_grid, percentiles, log_scale)
     plot_list[[group]] <- plot
   }

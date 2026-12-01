@@ -2,6 +2,8 @@ summary.con_goric <- function(object, brief = TRUE,
                               digits = max(3, getOption("digits") - 4), ...) {
   
   x <- object
+  # name of the goric object (for the 'Additional information' section)
+  obj_name <- goric_object_name(substitute(object), object, parent.frame())
   type <- x$type
   comparison <- x$comparison
   dig <- paste0("%6.", digits, "f")
@@ -23,6 +25,35 @@ summary.con_goric <- function(object, brief = TRUE,
   df <- data.frame(model = x$result$model, x2)
   
   objectnames <- as.character(df$model)
+
+  # Confidence intervals (if computed by goric(); see goric_CI())
+  has_CI <- !is.null(x$IC.CI) && !is.null(x$weights.CI) && !is.null(x$ratio.gw.lower)
+  if (has_CI) {
+    CI_pct <- paste0(format(100 * x$CI$level), "%")
+    fmt_ci <- function(v) vapply(v, function(val) if (is.na(val)) "" else sprintf(dig, val), character(1))
+    # CI columns right after the IC values (column 4) and the IC weights (column 7)
+    df <- data.frame(df[, 1:4, drop = FALSE],
+                     IC.lower = fmt_ci(x$IC.CI[, "lower"]), IC.upper = fmt_ci(x$IC.CI[, "upper"]),
+                     df[, 5:7, drop = FALSE],
+                     gw.lower = fmt_ci(x$weights.CI[, "lower"]),
+                     gw.upper = fmt_ci(x$weights.CI[, "upper"]),
+                     df[, -(1:7), drop = FALSE], check.names = FALSE, row.names = NULL)
+    names(df)[5:6] <- c("g.lower", "g.upper")
+  }
+  # Prior IC weights (priorICweights; shown when they are unequal, i.e., when 
+  # specified by the user): an extra column right before the IC weights.
+  prior_w <- x$priorICweights
+  show_prior <- !is.null(prior_w) && length(prior_w) == nrow(df) &&
+    length(unique(round(prior_w, 12))) > 1
+  if (show_prior) {
+    icw_col <- which(names(df) == paste0(type, ".weights"))[1]
+    if (!is.na(icw_col)) {
+      pr_df <- data.frame(sprintf(dig, prior_w), stringsAsFactors = FALSE)
+      names(pr_df) <- paste0("prior.", type, ".weights")   # e.g., prior.goric.weights
+      df <- data.frame(df[, 1:(icw_col - 1), drop = FALSE], pr_df,
+                       df[, icw_col:ncol(df), drop = FALSE], check.names = FALSE, row.names = NULL)
+    }
+  }
   
   Amat <- x$constraints
   meq  <- x$neq
@@ -116,11 +147,44 @@ summary.con_goric <- function(object, brief = TRUE,
   cat("Results:\n")  
   print(format(df, digits = digits, scientific = FALSE), 
         print.gap = 2, quote = FALSE, right = TRUE)
+  if (show_prior) {
+    cat(sprintf("\nprior.%s.weights: the prior %s weights (argument priorICweights), which are used in the %s weights (and their ratios), not in the %s values.\n",
+                type, toupper(type), toupper(type), toupper(type)))
+  }
+  if (has_CI) {
+    cat(sprintf("\n.lower, .upper: bounds of the %s confidence interval for the %s values (g.xxx) and %s weights (gw.xxx); the CI methods used are stored in $CI_methods.\n",
+                CI_pct, toupper(type), toupper(type)))
+    if (show_prior) {
+      cat(sprintf("Note: the CIs of the %s weights (and their ratios) include the prior %s weights (priorICweights), those of the %s values do not; hence, conclusions based on the CIs of the values and of the weights may differ.\n",
+                  toupper(type), toupper(type), toupper(type)))
+    }
+  }
   cat("---\n")
   
   if (comparison == "complement") {
-    cat("The order-restricted hypothesis", sQuote(objectnames[1]), "has", 
-        sprintf("%.2f", as.numeric(ratio.gw[1,2])), "times more support than its complement.\n\n")
+    # The order-restricted hypothesis (so, not Heq) versus its complement. 
+    models <- as.character(x$result$model)
+    i_c <- which(models == "complement")
+    i_h <- which(!models %in% c("Heq", "complement"))[1]
+    if (length(i_c) != 1L || is.na(i_h)) { i_h <- 1L; i_c <- 2L }
+    with_Heq <- isTRUE(x$Heq) && "Heq" %in% models
+    ci_c <- ""
+    if (has_CI) {
+      lo <- x$ratio.gw.lower[i_h, i_c]; up <- x$ratio.gw.upper[i_h, i_c]
+      if (!is.na(lo) && !is.na(up)) {
+        ci_c <- paste0(" (", CI_pct, "CI: [", format_value(lo), ", ", format_value(up), "])")
+      }
+    }
+    if (with_Heq && models[which.max(x$result[, 7])] == "Heq") {
+      cat("The equality-restricted hypothesis (Heq) is the best in the set, as it has the highest ",
+          toupper(type), " weight.\n", sep = "")
+    }
+    # With Heq in the set, 'its complement' would be ambiguous; therefore,
+    # the complement is then referred to as 'the complement of <hypothesis>'.
+    compl_txt <- if (with_Heq) paste("the complement of", sQuote(models[i_h])) else "its complement"
+    cat("The order-restricted hypothesis", sQuote(models[i_h]), "has", 
+        sprintf("%.2f", as.numeric(x$ratio.gw[i_h, i_c])), 
+        paste0("times more support than ", compl_txt, ci_c, ".\n\n"))
   } 
   
   
@@ -145,6 +209,16 @@ summary.con_goric <- function(object, brief = TRUE,
     } else {
       print(format(ratio.gw, digits = digits, scientific = FALSE, trim = TRUE), 
             print.gap = 2, quote = FALSE, right = TRUE)
+    }
+    if (has_CI) {
+      for (bound in c("lower", "upper")) {
+        cat(sprintf("\n%s bounds of the %s confidence intervals for the ratio %s-weights:\n",
+                    ifelse(bound == "lower", "Lower", "Upper"), CI_pct, toupper(type)))
+        bm <- if (bound == "lower") x$ratio.gw.lower else x$ratio.gw.upper
+        bm_f <- apply(bm, c(1, 2), function(v) if (is.na(v)) "" else format_value(v))
+        dimnames(bm_f) <- dimnames(x$ratio.gw)
+        print(bm_f, print.gap = 2, quote = FALSE, right = TRUE)
+      }
     }
     cat("---\n")
   }
@@ -207,7 +281,18 @@ summary.con_goric <- function(object, brief = TRUE,
     }
     
     fn <- function(Amat, bvec, meq, iact, vnames) {
-      colnames(Amat) <- vnames
+      # The columns of the restriction matrix belong to the parameters; the
+      # defined parameters (':=') are appended after these in b.restr and
+      # have no column of their own. So, use the first ncol(Amat) names (and 
+      # keep the column names of the matrix itself when it has them).
+      if (!is.matrix(Amat)) Amat <- rbind(Amat)
+      if (is.null(colnames(Amat))) {
+        colnames(Amat) <- if (length(vnames) >= ncol(Amat)) {
+          vnames[seq_len(ncol(Amat))]
+        } else {
+          paste0("V", seq_len(ncol(Amat)))
+        }
+      }
       out.rest <- cbind(round(Amat, 4), c(rep("   ==", meq), rep("   >=", nrow(Amat) - 
                                                                    meq)), bvec, " ")
       rownames(out.rest) <- paste(seq_len(nrow(out.rest)), ":", sep = "")
@@ -250,4 +335,9 @@ summary.con_goric <- function(object, brief = TRUE,
   }
   #cat("\n")
   #message(x$messages$mix_weights)
+  
+  # Additional information (see goric_print.R): where the results of the 
+  # post-hoc analysis (if performed; see goric()'s argument posthoc) can be 
+  # found, and the warnings and messages given when running goric()
+  print_goric_info(c(posthoc_info(object, obj_name), run_output_info(object, obj_name)))
 }

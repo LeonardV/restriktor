@@ -102,7 +102,7 @@ conRLM_fit <- function (x, y, weights, ..., w = rep(1, nrow(x)), init = "ls",
     if (meq > 0L) {
       Dmat <- crossprod(x)
       dvec <- t(x) %*% y
-      out.qp <- solve.QP(Dmat, dvec, t(Amat[1:meq, , drop = FALSE]), 
+      out.qp <- solve_QP_restriktor(Dmat, dvec, t(Amat[1:meq, , drop = FALSE]), 
                          bvec[1:meq], meq = meq)$solution
       out.qp[abs(out.qp) < tol] <- 0L
       idx.qp <- !out.qp %in% 0L

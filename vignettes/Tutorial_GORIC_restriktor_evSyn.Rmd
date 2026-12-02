@@ -1,51 +1,40 @@
 ---
 title: "Tutorial for GORIC(A) evidence aggregation"
 author: "Rebecca M. Kuiper"
-date: "`r format(Sys.time(), '%d %B %Y')`"
+date: "`r format(Sys.Date(), '%Y-%m-%d')`"
 output:
-  #pdf_document:
-  #  toc: yes
-  html_document:
-    toc: yes
-    toc_float: yes
-    number_sections: yes
-fontsize: 14pt
-editor_options:
-  chunk_output_type: console
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+vignette: >
+  %\VignetteIndexEntry{Tutorial for GORIC(A) evidence aggregation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
 ---
 
-<style>
-body {
-  width: 100%;
-  margin: 0 auto;
-}
-</style>
 
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  warning = FALSE,
+  message = FALSE,
+  tidy = FALSE,
+  fig.width  = 8,
+  fig.height = 5,
+  dpi        = 150,
+  fig.retina = 2,
+  fig.align  = "center",
+  out.width  = "100%",
+  out.extra  = 'style="height:auto;"'
+)
 
-```{r setup, include = FALSE}
-knitr::opts_chunk$set(tidy.opts = list(width.cutoff = 80), tidy = TRUE)
-knitr::opts_chunk$set(comment = NA, warning = FALSE)
-options(width = 1200) # width console output
+options(width = 200) 
+```
 
-# restriktor package:
-#
-# If you want to use restriktor from github:
-#if (!require("devtools")) install.packages("devtools")
-#library(devtools) 
-#install_github("LeonardV/restriktor")
-#install_github("LeonardV/restriktor", force = TRUE)
-#library(restriktor) # for evSyn and goric function
-#
-# Or possibly:
-if (!require("remotes")) install.packages("remotes") 
-library(remotes) 
-#remotes::install_github("LeonardV/restriktor", ref = "Branch_Rebec", force = TRUE)
-#remotes::install_github("LeonardV/restriktor@Branch_Rebec") #, force = TRUE)
-#library(restriktor) # for evSyn and goric function
-#
-# If you want to use restriktor from CRAN:
-if (!require("restriktor")) install.packages("restriktor")
-library(restriktor) # for evSyn and goric function
+```{r packages, include=FALSE}
+# The package is loaded here already, since its data sets are used before
+# the (visible) code in which the package is loaded.
+library(restriktor)
 ```
 
 
@@ -152,9 +141,7 @@ This example uses data from four studies that investigate whether buyer's trust 
 The central theory is that previous experience is positively related to trust.
 The (study-specific) hypothesis that reflect this central theory is $H_{+}: \beta_{past} > 0$, in all four studies. 
 
-In each study, the GORICA weights denote the support for the hypothesis of interest and thus the study-specific support for the central theory.
-Using GORICA evidence aggregation, the combined/aggregated/synthesized support/evidence for the central theory over all four diverse studies is obtained. 
-Next, the corresponding R code is given.
+In each study, the GORICA weights denote the support for the hypothesis of interest and thus the study-specific support for the central theory. Using GORICA evidence aggregation, the combined/aggregated/synthesized support/evidence for the central theory over all four diverse studies is obtained. Next, the corresponding R code is given.
 
 
 &nbsp;
@@ -164,8 +151,8 @@ Next, the corresponding R code is given.
 
 Load the data and inspect it.
 ```{r, message=FALSE, warning=FALSE}
-dat_Ex1 <- read.table('data/Kuiper2012estimates.txt', 
-                  header = TRUE, sep = '\t')
+data(Kuiper2012estimates)
+dat_Ex1 <- Kuiper2012estimates
 dat_Ex1
 ```
 
@@ -277,7 +264,7 @@ The effect sizes to be aggregated are the (raw) mean differences, where non-surg
 
 First, install and call the `metafor` library to load data from Berkey et al. (1998) and the `restriktor` library to load the `evSyn` function. If needed, it is possible to view the description of the data set and function with the `?` operator or the `help` command. 
 
-```{r, results='hide', message=FALSE, warning=FALSE}
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
 # To install the packages in R:
 #if (!require("restriktor")) install.packages("restriktor")
 #

@@ -1,42 +1,35 @@
 ---
 title: "Guidelines interpretation GORIC(A) benchmark output"
 author: "Rebecca M. Kuiper and Leonard Vanbrabant"
-date: "`r format(Sys.time(), '%d %B %Y')`"
+date: "`r format(Sys.Date(), '%Y-%m-%d')`"
 output:
-  #pdf_document:
-  #  toc: true
-  html_document:
+  rmarkdown::html_vignette:
     toc: true
-    toc_float: true
+    toc_depth: 2
     number_sections: true
-    code_folding: show
-fontsize: 14pt
-editor_options:
-  chunk_output_type: console
-number_sections: true
+vignette: >
+  %\VignetteIndexEntry{Guidelines interpretation GORIC(A) benchmark output}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+#remotes::install_local(build_vignettes = TRUE, force = TRUE) # run in console
 ---
 
 
-<style>
-body {
-  width: 100%;
-  margin: 0 auto;
-}
-</style>
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  warning = FALSE,
+  message = FALSE,
+  tidy = FALSE,
+  fig.width  = 8,
+  fig.height = 5,
+  dpi        = 150,
+  fig.retina = 2,
+  fig.align  = "center",
+  out.width  = "100%",
+  out.extra  = 'style="height:auto;"'
+)
 
-<style>
-/* Zorg ervoor dat afbeeldingen gecentreerd zijn en tekst eronder komt */
-img {
-  display: block;
-  margin: 0 auto;
-}
-</style>
-
-```{r setup, include = FALSE}
-knitr::opts_chunk$set(tidy.opts = list(width.cutoff = 80), tidy = TRUE)
-knitr::opts_chunk$set(comment = NA, warning = FALSE)
-knitr::opts_chunk$set(fig.width = 8, fig.height = 7)
-options(width = 1200) # width console output
+options(width = 120) # width console output
 
 
 ## First, install the packages, if you have not done this already:

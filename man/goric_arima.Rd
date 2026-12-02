@@ -1,18 +1,23 @@
-\name{goric.Arima}
-\alias{goric.Arima}
+\name{goric_arima}
 \alias{goric_arima}
+\alias{goric.Arima}
 \alias{print.goric_tsme}
 \title{GORIC(A) for (AR)(I)MA Models, incl. an AR(1) Model with Measurement Error}
 \description{
-  \code{goric.Arima} evaluates (order-restricted) hypotheses about the
-  parameters of a model fitted with \code{\link[stats]{arima}}, using the
-  GORICA or the (likelihood-based) GORIC. For an ARMA(1,1) model, which is equivalent to an AR(1) model with
-  measurement error (ME), the parameters of the latter model are derived, such
-  that hypotheses about the ME can be evaluated, for example, whether the ME is
-  negligible or relevant. Default hypotheses are available for this, together
-  with a sensitivity analysis for the bound that defines 'negligible'.
+  \code{goric_arima} (or, equivalently, \code{goric()} applied to an
+  \code{arima} fit, which calls the method \code{goric.Arima}) evaluates
+  (order-restricted) hypotheses about the parameters of a model fitted with
+  \code{\link[stats]{arima}}, using the GORICA or the (likelihood-based) GORIC.
+  For an ARMA(1,1) model, which is equivalent to an AR(1) model with
+  measurement error (ME; AR(1)+WN), the parameters of the latter model are
+  derived, such that hypotheses about the ME can be evaluated, for example,
+  whether the ME is negligible or relevant. Default hypotheses are available
+  for this, together with a sensitivity analysis for the bound that defines
+  'negligible'. The notation follows Schuurman, Houtveen and Hamaker (2015).
 }
 \usage{
+goric_arima(object, ...)
+
 \method{goric}{Arima}(object, ..., hypotheses = NULL, comparison = NULL,
       type = "gorica",
       default_hypotheses = c("relevance", "minimum", "zero", "sign"),
@@ -28,8 +33,10 @@
 \arguments{
   \item{object}{an object of class \code{Arima}, i.e., output from
   \code{\link[stats]{arima}}.}
-  \item{...}{further arguments passed to \code{\link{goric}} (e.g.,
-  \code{posthoc}, \code{priorICweights}, \code{CI}).}
+  \item{...}{for \code{goric_arima}: the arguments of \code{goric.Arima}
+  below; for \code{goric.Arima}: further arguments passed to
+  \code{\link{goric}} (e.g., \code{posthoc}, \code{priorICweights},
+  \code{CI}).}
   \item{hypotheses}{a named list of hypotheses, specified as in
   \code{\link{goric}}, using the parameter names listed under 'Details'. The
   word \code{delta} in a hypothesis is replaced by the value of the argument
@@ -91,39 +98,108 @@
   variance) can be used. Fixed coefficients (argument \code{fixed} of
   \code{arima}) cannot be used.
 
-  \bold{AR(1) model with measurement error.} An AR(1) process observed with
-  white-noise ME,
-  \deqn{x_t = \phi x_{t-1} + \epsilon_t, \quad \epsilon_t \sim N(0, s2), \qquad
-        y_t = \mu + x_t + u_t, \quad u_t \sim N(0, r),}
-  is an ARMA(1,1) process, \eqn{(1 - \phi L)(y_t - \mu) = (1 + \theta L) a_t}
-  with \eqn{Var(a_t) = \sigma^2_a}, where \eqn{\phi} = \code{ar1},
-  \eqn{\theta} = \code{ma1} and \eqn{\sigma^2_a} = \code{sigma2}. For an
-  ARMA(1,1) model (\code{arima(y, order = c(1, 0, 1))}), the following
-  parameters are derived and can be used in the hypotheses:
+  \bold{AR(1) model with measurement error: notation.} Following Schuurman,
+  Houtveen and Hamaker (2015), an AR(1) process observed with white-noise ME
+  (the AR(1)+WN model) is
+  \deqn{y_t = \mu + \tilde{y}_t + \omega_t, \qquad
+        \tilde{y}_t = \phi \tilde{y}_{t-1} + \epsilon_t,}{y_t = mu + ytilde_t + omega_t,
+        ytilde_t = phi ytilde_{t-1} + epsilon_t,}
+  with
   \itemize{
-    \item \code{r} \eqn{= -\theta \sigma^2_a / \phi}: the ME variance;
-    \item \code{s2} \eqn{= \sigma^2_a (\phi + \theta)(1 + \theta\phi) / \phi}:
-          the innovation variance of the signal;
-    \item \code{sx2} \eqn{=} \code{s2} \eqn{/ (1 - \phi^2)}: the variance of
-          the signal;
-    \item \code{gamma0} \eqn{=} \code{sx2 + r}: the variance of y;
-    \item \code{lambda} \eqn{=} \code{sx2 / gamma0}: the reliability;
-    \item \code{pme} \eqn{=} \code{r / gamma0} \eqn{= 1 -} \code{lambda}: the
-          proportion of the variance of y that is ME variance.
+    \item \eqn{y_t}: the observed score at time point t;
+    \item \eqn{\mu}{mu}: the mean of \eqn{y_t};
+    \item \eqn{\tilde{y}_t}{ytilde_t}: the latent (true-score) process, centered;
+    \item \eqn{\phi}{phi}: the autoregressive parameter (\eqn{|\phi| < 1}{|phi| < 1});
+    \item \eqn{\epsilon_t \sim N(0, \sigma^2_{DE})}{epsilon_t ~ N(0, sigma2_DE)}:
+          the dynamic error (DE, innovation), which carries over to later time
+          points via \eqn{\phi}{phi};
+    \item \eqn{\omega_t \sim N(0, \sigma^2_{ME})}{omega_t ~ N(0, sigma2_ME)}:
+          the measurement error (ME), white noise that only affects
+          \eqn{y_t} itself;
+    \item \eqn{\sigma^2_{state} = \sigma^2_{DE} / (1 - \phi^2)}{sigma2_state = sigma2_DE / (1 - phi^2)}:
+          the variance of \eqn{\tilde{y}_t}{ytilde_t};
+    \item \eqn{\sigma^2_{total} = \sigma^2_{state} + \sigma^2_{ME}}{sigma2_total = sigma2_state + sigma2_ME}:
+          the variance of \eqn{y_t};
+    \item \eqn{pme = \sigma^2_{ME} / \sigma^2_{total}}{pme = sigma2_ME / sigma2_total}:
+          the proportion of ME variance (\eqn{\lambda}{lambda} in Schuurman et
+          al., 2015);
+    \item \eqn{rel = 1 - pme = \sigma^2_{state} / \sigma^2_{total}}{rel = 1 - pme = sigma2_state / sigma2_total}:
+          the reliability.
   }
-  These are unconstrained estimates: \code{r} and \code{pme} can be negative
-  (when \eqn{\theta\phi > 0}), and \code{s2} can be negative (when
-  \eqn{|\theta| > |\phi|}). This is needed to evaluate, for example, the
-  complement of \code{r > 0}. Support for a negative ME variance indicates that
-  the AR(1) model with ME does not describe the data well (e.g., omitted
-  dynamics).
 
-  When the model is ignoring the ME, the autoregressive parameter is
-  attenuated: the lag-1 autocorrelation of y is \code{lambda} \eqn{\phi}
-  \eqn{= (1 -} \code{pme}\eqn{) \phi}. Hence, \code{pme} < \code{delta} means
-  that ignoring the ME biases \eqn{\phi} by less than \code{100 * delta}
+  \bold{Link with the ARMA(1,1) model.} The AR(1)+WN model is an ARMA(1,1)
+  model,
+  \deqn{y_t - \mu = \phi (y_{t-1} - \mu) + \theta \epsilon^*_{t-1} + \epsilon^*_t,
+        \qquad \epsilon^*_t \sim N(0, \sigma^2_{\epsilon^*}),}{y_t - mu = phi
+        (y_{t-1} - mu) + theta epsstar_{t-1} + epsstar_t, epsstar_t ~ N(0, sigma2_epsstar),}
+  with the same \eqn{\phi}{phi}, a moving-average parameter
+  \eqn{\theta}{theta} and innovations \eqn{\epsilon^*_t}{epsstar_t}, which
+  combine the DE and the ME. In \code{arima}, \eqn{\phi}{phi} = \code{ar1},
+  \eqn{\theta}{theta} = \code{ma1}, \eqn{\sigma^2_{\epsilon^*}}{sigma2_epsstar}
+  = \code{sigma2} and \eqn{\mu}{mu} = \code{intercept} (\code{arima} uses
+  the same sign convention for \eqn{\theta}{theta}). Equating the
+  autocovariances of both models gives (Schuurman et al., 2015, Eq. 8 and 9)
+  \deqn{\sigma^2_{ME} = -\theta \sigma^2_{\epsilon^*} / \phi,}{sigma2_ME = -theta sigma2_epsstar / phi,}
+  \deqn{\sigma^2_{DE} = (1 + \theta^2) \sigma^2_{\epsilon^*} - (1 + \phi^2) \sigma^2_{ME}
+        = \sigma^2_{\epsilon^*} (\phi + \theta)(1 + \phi\theta) / \phi,}{sigma2_DE
+        = (1 + theta^2) sigma2_epsstar - (1 + phi^2) sigma2_ME
+        = sigma2_epsstar (phi + theta)(1 + phi theta) / phi,}
+  and \eqn{\sigma^2_{total} = \sigma^2_{\epsilon^*} (1 + 2\phi\theta + \theta^2) / (1 - \phi^2)}{sigma2_total
+  = sigma2_epsstar (1 + 2 phi theta + theta^2) / (1 - phi^2)}, such that
+  \deqn{pme = \frac{-\theta (1 - \phi^2)}{\phi (1 + 2\phi\theta + \theta^2)},}{pme
+        = -theta (1 - phi^2) / (phi (1 + 2 phi theta + theta^2)),}
+  which only depends on \eqn{\phi}{phi} and \eqn{\theta}{theta}. The
+  mapping requires \eqn{\phi \neq 0}{phi != 0}: for \eqn{\phi = 0}{phi = 0},
+  the DE and ME cannot be separated (the AR(1)+WN model is then not
+  identified).
+
+  \bold{Conditions (Schuurman et al., 2015, Eq. 10).} The ARMA(1,1)
+  parameters correspond to an AR(1)+WN model with nonnegative variances
+  (\eqn{\sigma^2_{ME} \ge 0}{sigma2_ME >= 0} and \eqn{\sigma^2_{DE} > 0}{sigma2_DE > 0})
+  if and only if
+  \deqn{\frac{1}{1 + \phi^2} > \frac{\theta}{1 + \theta^2} (-\phi)^{-1} \ge 0.}{1 / (1 + phi^2)
+        > theta / (1 + theta^2) (-phi)^(-1) >= 0.}
+  Rewritten: the right-hand inequality is \eqn{\sigma^2_{ME} \ge 0}{sigma2_ME >= 0},
+  i.e., \eqn{\phi\theta \le 0}{phi theta <= 0}; the left-hand one is
+  \eqn{\sigma^2_{DE} > 0}{sigma2_DE > 0}, i.e., \eqn{(\phi + \theta)(1 +
+  \phi\theta) / \phi > 0}{(phi + theta)(1 + phi theta) / phi > 0}, which (for
+  invertible \eqn{|\theta| < 1}{|theta| < 1}) is \eqn{(\phi + \theta) / \phi
+  > 0}{(phi + theta) / phi > 0}. Together, for \eqn{\phi > 0}{phi > 0}:
+  \eqn{-\phi < \theta \le 0}{-phi < theta <= 0}, and for \eqn{\phi < 0}{phi < 0}:
+  \eqn{0 \le \theta < -\phi}{0 <= theta < -phi} (a triangle in the
+  (\eqn{\phi, \theta}{phi, theta}) plane). Equivalently,
+  \eqn{0 \le pme < 1}{0 <= pme < 1}.
+
+  \bold{Parameters for an ARMA(1,1) model.} For an ARMA(1,1) model
+  (\code{arima(y, order = c(1, 0, 1))}), next to the arima coefficients, the
+  following parameters can be used in the hypotheses: \code{phi} (=
+  \code{ar1}), \code{theta} (= \code{ma1}), \code{mu} (= \code{intercept}),
+  \code{sigma2_ME}, \code{sigma2_DE}, \code{sigma2_state},
+  \code{sigma2_total}, \code{pme} and \code{rel}. These are unconstrained
+  estimates, i.e., the conditions of Eq. 10 are not imposed:
+  \code{sigma2_ME} and \code{pme} can be negative (when
+  \eqn{\phi\theta > 0}{phi theta > 0}), and \code{sigma2_DE} can be negative
+  (when \eqn{\theta}{theta} lies beyond \eqn{-\phi}{-phi}). This (extended
+  parameter space) is needed to evaluate, for example, the complement of
+  \code{sigma2_ME > 0}, and it prevents the estimates from piling up at the
+  boundary 0 when there is no ME. Support for a negative ME variance
+  indicates that the AR(1)+WN model does not describe the data well (e.g.,
+  omitted dynamics).
+
+  When the ME is ignored, the autoregressive parameter is attenuated: the
+  lag-1 autocorrelation of y is \code{rel} \eqn{\phi}{phi} \eqn{= (1 -}
+  \code{pme}\eqn{) \phi}{) phi}. Hence, \code{pme} < \code{delta} means that
+  ignoring the ME biases \eqn{\phi}{phi} by less than \code{100 * delta}
   percent. The value of \code{delta} should be chosen before seeing the data,
   based on what is considered negligible in the field (e.g., 0.1).
+
+  A Bayesian analysis (e.g., in JAGS) of the AR(1)+WN model as a state-space
+  model with priors on the (positive) variances, as in Schuurman et al.
+  (2015), restricts the posterior to \eqn{\sigma^2_{ME} \ge 0}{sigma2_ME >= 0};
+  without ME, it piles up at 0. Its counterpart of the estimates used here
+  is obtained by fitting the ARMA(1,1) model with priors on
+  \eqn{(\phi, \theta)}{(phi, theta)} (e.g., uniform on (-1, 1)) and deriving
+  the parameters above per draw.
 
   \bold{Default hypotheses} (for an ARMA(1,1) model):
   \itemize{
@@ -132,17 +208,17 @@
           \code{H_neg: pme < -delta} (negative ME variance; misfit), with
           \code{comparison = "none"} (together, these cover all possible
           values). Since \code{H_negl} is a range and not a point, it can
-          receive (very) strong support, unlike \code{r = 0}.
+          receive (very) strong support, unlike \code{sigma2_ME = 0}.
     \item \code{"minimum"}: \code{H_ME: pme > delta} (at least relevant ME)
           versus its complement (\code{pme < delta}: negligible or negative
-          ME variance). This is the same as \code{r > delta * gamma0} versus
+          ME variance). This is the same as \code{sigma2_ME > delta * sigma2_total} versus
           its complement, that is, a minimum ME variance relative to the
           variance of y.
-    \item \code{"zero"}: \code{H0: r = 0}, \code{Hpos: r > 0} and
-          \code{Hneg: r < 0}, with \code{comparison = "none"}. Note that the
+    \item \code{"zero"}: \code{H0: sigma2_ME = 0}, \code{Hpos: sigma2_ME > 0} and
+          \code{Hneg: sigma2_ME < 0}, with \code{comparison = "none"}. Note that the
           support for \code{H0} is bounded, since it lies on the boundary of
           \code{Hpos} (and \code{Hneg}).
-    \item \code{"sign"}: \code{Hpos: r > 0} versus its complement. Without
+    \item \code{"sign"}: \code{Hpos: sigma2_ME > 0} versus its complement. Without
           ME, \code{Hpos} is preferred in about half of the samples, so this
           set cannot show that there is no (relevant) ME; use it with a cut-off
           (e.g., via \code{\link{benchmark_tsme}}).
@@ -164,7 +240,7 @@
 
   \bold{Covariance matrix.} With \code{VCOV_method = "delta"}, the covariance
   matrix of the coefficients is \code{var.coef} of the arima object (based on
-  the observed information), with \eqn{Var(\sigma^2_a) = 2\sigma^4_a / n}
+  the observed information), with \eqn{Var(\hat\sigma^2_{\epsilon^*}) = 2\sigma^4_{\epsilon^*} / n}{Var(sigma2) = 2 sigma2^2 / n}
   (asymptotically independent of the coefficients); for the derived
   parameters, the delta method is used. With \code{VCOV_method =
   "bootstrap"}, \code{B} series are simulated from the fitted model, the model
@@ -175,15 +251,15 @@
   assume normally distributed estimates, see \code{\link{benchmark_tsme}}.
 
   \bold{Identification.} The ME parameters are only identified via the
-  autocorrelations of y, i.e., via the dynamics: when \eqn{\phi} is close to 0
-  (or when \eqn{\phi + \theta} is close to 0, i.e., y is close to white noise),
-  the signal and the ME are hardly separable. Their estimates are then far
+  autocorrelations of y, i.e., via the dynamics: when \eqn{\phi}{phi} is close to 0
+  (or when \eqn{\phi + \theta}{phi + theta} is close to 0, i.e., y is close to white noise),
+  the DE and the ME are hardly separable. Their estimates are then far
   from normally distributed and the GORICA (which approximates the likelihood
   by a normal distribution) can be overconfident. A message is given when
-  \eqn{|\hat\phi| / SE < 2} or \eqn{|\hat\phi + \hat\theta| / SE < 2}. Then
+  \eqn{|\hat\phi| / SE < 2}{|phi| / SE < 2} or \eqn{|\hat\phi + \hat\theta| / SE < 2}{|phi + theta| / SE < 2}. Then
   consider \code{type = "goric"} and/or \code{\link{benchmark_tsme}}, more
   time points, or a shorter time interval between the measurements (which
-  increases \eqn{\phi} for a continuous-time process). For AR(p) and VAR(1)
+  increases \eqn{\phi}{phi} for a continuous-time process). For AR(p) and VAR(1)
   models with ME, see \code{\link{arme}}.
 }
 \value{
@@ -215,27 +291,33 @@
   \item{fit, mi}{the arima object and the internal model description (used by
   \code{\link{benchmark_tsme}}).}
 }
+\references{
+  Schuurman, N. K., Houtveen, J. H., and Hamaker, E. L. (2015). Incorporating
+  measurement error in n = 1 psychological autoregressive modeling.
+  \emph{Frontiers in Psychology, 6}, 1038. \doi{10.3389/fpsyg.2015.01038}
+}
 \seealso{\code{\link{goric}}, \code{\link{arme}}, \code{\link{benchmark_tsme}},
 \code{\link{benchmark}},
 \code{\link[stats]{arima}}}
 \author{Rebecca M. Kuiper and Leonard Vanbrabant}
 \examples{
-## Simulate an AR(1) process with measurement error (reliability 0.7)
+## Simulate an AR(1) process with measurement error (AR(1)+WN; reliability 0.7)
 set.seed(123)
-n      <- 300
-phi    <- 0.6
-lambda <- 0.7                                  # reliability
-sx2    <- 1 / (1 - phi^2)                      # variance of the signal
-r      <- sx2 * (1 - lambda) / lambda          # ME variance
-x <- arima.sim(model = list(ar = phi), n = n)  # signal
-y <- 5 + as.numeric(x) + rnorm(n, sd = sqrt(r))
+n         <- 300
+phi       <- 0.6
+rel       <- 0.7                                    # reliability = 1 - pme
+sigma2_DE <- 1                                      # dynamic-error variance
+sigma2_state <- sigma2_DE / (1 - phi^2)             # variance latent process
+sigma2_ME <- sigma2_state * (1 - rel) / rel         # ME variance
+ytilde <- arima.sim(model = list(ar = phi), n = n, sd = sqrt(sigma2_DE))
+y <- 5 + as.numeric(ytilde) + rnorm(n, sd = sqrt(sigma2_ME))
 
-## Fit the AR(1) model with ME as an ARMA(1,1) model
+## Fit the AR(1)+WN model as an ARMA(1,1) model
 fit <- arima(y, order = c(1, 0, 1), method = "ML")
-coef(fit)
+coef(fit)                # ar1 = phi, ma1 = theta, intercept = mu
 
 ## Default: is the ME negligible (pme < 0.1), relevant or negative? (GORICA)
-out <- goric(fit)
+out <- goric_arima(fit)  # the same as goric(fit)
 out
 out$tsme$estimates       # all parameters, incl. the derived ME parameters
 
@@ -253,18 +335,18 @@ goric(fit, default_hypotheses = "sign")
 
 ## Own hypotheses (may contain 'delta'), e.g., about the reliability and
 ## the autoregressive parameter
-H <- list(H1 = "lambda > 1 - delta; ar1 > 0",
-          H2 = "lambda < 1 - delta; ar1 > 0")
+H <- list(H1 = "rel > 1 - delta; phi > 0",
+          H2 = "rel < 1 - delta; phi > 0")
 goric(fit, hypotheses = H, delta = 0.2)
 
-## The same 'relevance' hypotheses, but linear in r and gamma0
-H_lin <- list(H_negl = "r - delta*gamma0 < 0; r + delta*gamma0 > 0",
-              H_ME   = "r - delta*gamma0 > 0",
-              H_neg  = "r + delta*gamma0 < 0")
+## The same 'relevance' hypotheses, but linear in sigma2_ME and sigma2_total
+H_lin <- list(H_negl = "sigma2_ME - delta*sigma2_total < 0; sigma2_ME + delta*sigma2_total > 0",
+              H_ME   = "sigma2_ME - delta*sigma2_total > 0",
+              H_neg  = "sigma2_ME + delta*sigma2_total < 0")
 goric(fit, hypotheses = H_lin, comparison = "none")
 
 \donttest{
-## Parametric-bootstrap covariance matrix (e.g., when ar1 is small)
+## Parametric-bootstrap covariance matrix (e.g., when phi is small)
 goric(fit, VCOV_method = "bootstrap", B = 500, seed = 1)
 
 ## Benchmark: what would the weights look like without ME (pme = 0)?

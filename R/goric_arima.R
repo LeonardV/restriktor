@@ -1,32 +1,55 @@
 # object of class Arima (stats::arima) --------------------------------------
 #
-# goric.Arima() evaluates hypotheses about the parameters of an (AR)(I)MA
-# model fitted with stats::arima(), using the GORICA or (for non-seasonal
-# models without differencing) the GORIC.
+# goric_arima() / goric.Arima() evaluate hypotheses about the parameters of an
+# (AR)(I)MA model fitted with stats::arima(), using the GORICA or (for
+# non-seasonal models without differencing) the GORIC. goric.Arima() is the S3
+# method of goric() (the class of an arima fit is 'Arima', with a capital A, so
+# that is the name the dispatch needs); goric_arima() is the same function under
+# a name that does not depend on that.
 #
 # - Coefficients can be used by their arima names: ar1, ar2, ..., ma1, ...,
 #   sar1, ..., sma1, ..., intercept and the names of the xreg columns; and
 #   'sigma2' (the innovation variance).
-# - For an ARMA(1,1) model (order = c(1, 0, 1), no seasonal part), which is
-#   equivalent to an AR(1) model with measurement error (ME),
-#     x_t = phi x_{t-1} + e_t,  e_t ~ N(0, s2),
-#     y_t = mu + x_t + u_t,     u_t ~ N(0, r),
-#   the following parameters are derived (back-transformation; the sign
-#   convention of arima, (1 + ma1 L) a_t, is used):
-#     r      = -ma1 sigma2 / ar1                       (ME variance)
-#     s2     = sigma2 (ar1 + ma1)(1 + ar1 ma1) / ar1   (innovation variance signal)
-#     sx2    = s2 / (1 - ar1^2)                        (variance signal)
-#     gamma0 = sx2 + r                                 (variance y)
-#     lambda = sx2 / gamma0                            (reliability)
-#     pme    = r / gamma0 = 1 - lambda                 (proportion ME variance)
-#   These are 'unconstrained' estimates: r (and pme) can be negative, which
-#   is needed to evaluate, e.g., the complement of r > 0.
+# - Notation of Schuurman, Houtveen & Hamaker (2015, Frontiers in Psychology,
+#   6:1038). An ARMA(1,1) model (order = c(1, 0, 1), no seasonal part),
+#     ytilde_t = phi ytilde_{t-1} + theta epsstar_{t-1} + epsstar_t,
+#     epsstar_t ~ N(0, sigma2_epsstar)                 (arima: ar1, ma1, sigma2)
+#   is equivalent to an AR(1) model with measurement error (AR(1)+WN),
+#     y_t      = mu + ytilde_t + omega_t,   omega_t ~ N(0, sigma2_ME)   (ME)
+#     ytilde_t = phi ytilde_{t-1} + eps_t,  eps_t   ~ N(0, sigma2_DE)   (dynamic error)
+#   with (Schuurman et al., Eq. 8 and 9; arima's sign convention (1 + theta L)
+#   is the same as theirs):
+#     sigma2_ME    = -theta sigma2 / phi
+#     sigma2_DE    = (1 + theta^2) sigma2 - (1 + phi^2) sigma2_ME
+#                  = sigma2 (phi + theta)(1 + phi theta) / phi
+#     sigma2_state = sigma2_DE / (1 - phi^2)            (variance of ytilde_t)
+#     sigma2_total = sigma2_state + sigma2_ME           (variance of y_t)
+#     pme          = sigma2_ME / sigma2_total           (proportion of ME variance;
+#                                                        lambda in Schuurman et al.)
+#     rel          = sigma2_state / sigma2_total = 1 - pme   (reliability)
+#   Also phi (= ar1), theta (= ma1) and mu (= intercept) can be used.
+#   These are 'unconstrained' estimates: sigma2_ME (and pme) can be negative,
+#   which is needed to evaluate, e.g., the complement of sigma2_ME > 0. The
+#   ARMA(1,1) parameters correspond to an AR(1)+WN model with nonnegative
+#   variances only if (Schuurman et al., Eq. 10)
+#     1 / (1 + phi^2) > theta / (1 + theta^2) * (-phi)^-1 >= 0,
+#   i.e., for phi > 0: -phi < theta <= 0 (sigma2_ME >= 0 <=> phi theta <= 0;
+#   sigma2_DE > 0 <=> (phi + theta)(1 + phi theta) / phi > 0).
 # - The word 'delta' in a hypothesis is replaced by the value of the argument
 #   'delta' (e.g., "pme < delta"); with sensitivity = TRUE, the hypotheses are
 #   evaluated for all values in 'delta_values'.
 # - The general machinery (covariance matrix, GORIC via order-restricted
 #   maximum likelihood, sensitivity analysis, bootstrap benchmark) is in
 #   goric_tsme.R.
+
+
+goric_arima <- function(object, ...) {
+  if (!inherits(object, "Arima")) {
+    stop("\nrestriktor ERROR: the object must be of class 'Arima' (from stats::arima()).",
+         call. = FALSE)
+  }
+  goric.Arima(object, ...)
+}
 
 
 goric.Arima <- function(object, ..., hypotheses = NULL,
@@ -64,23 +87,26 @@ goric.Arima <- function(object, ..., hypotheses = NULL,
 }
 
 
-# Names of the derived measurement-error parameters
-arima_me_names <- function() c("r", "s2", "sx2", "gamma0", "lambda", "pme")
+# Names of the measurement-error parameters (Schuurman et al. notation)
+arima_me_names <- function() c("phi", "theta", "mu", "sigma2_ME", "sigma2_DE",
+                               "sigma2_state", "sigma2_total", "pme", "rel")
 
 
 # Back-transformation ARMA(1,1) -> AR(1) + ME; par = c(ar1, ma1, sigma2)
+# (Schuurman et al., 2015, Eq. 8 and 9)
 arima_me_transform <- function(par) {
-  phi <- par[1]; theta <- par[2]; sa2 <- par[3]
-  r      <- -theta * sa2 / phi
-  s2     <- sa2 * (phi + theta) * (1 + theta * phi) / phi
-  sx2    <- s2 / (1 - phi^2)
-  gamma0 <- sa2 * (1 + 2 * phi * theta + theta^2) / (1 - phi^2)
-  c(r = r, s2 = s2, sx2 = sx2, gamma0 = gamma0,
-    lambda = sx2 / gamma0, pme = r / gamma0)
+  phi <- par[1]; theta <- par[2]; s2_star <- par[3]
+  sigma2_ME    <- -theta * s2_star / phi
+  sigma2_DE    <- s2_star * (phi + theta) * (1 + theta * phi) / phi
+  sigma2_state <- sigma2_DE / (1 - phi^2)
+  sigma2_total <- s2_star * (1 + 2 * phi * theta + theta^2) / (1 - phi^2)
+  c(sigma2_ME = sigma2_ME, sigma2_DE = sigma2_DE, sigma2_state = sigma2_state,
+    sigma2_total = sigma2_total, pme = sigma2_ME / sigma2_total,
+    rel = sigma2_state / sigma2_total)
 }
 
 
-# Default hypothesis sets for one measurement-error variance (r, pme)
+# Default hypothesis sets for one measurement-error variance (sigma2_ME, pme)
 tsme_defaults_univariate <- function(set) {
   switch(set,
     # Is the ME negligible, relevant, or (implausibly) negative?
@@ -95,11 +121,11 @@ tsme_defaults_univariate <- function(set) {
       comparison = "complement"),
     # Is the ME variance zero, positive or negative?
     zero = list(
-      hypotheses = list(H0 = "r = 0", Hpos = "r > 0", Hneg = "r < 0"),
+      hypotheses = list(H0 = "sigma2_ME = 0", Hpos = "sigma2_ME > 0", Hneg = "sigma2_ME < 0"),
       comparison = "none"),
     # Is the ME variance positive (versus negative)?
     sign = list(
-      hypotheses = list(Hpos = "r > 0"),
+      hypotheses = list(Hpos = "sigma2_ME > 0"),
       comparison = "complement")
   )
 }
@@ -148,7 +174,11 @@ arima_estimates <- function(object) {
         all(c("ar1", "ma1") %in% free)
 
   map <- if (me) {
-    function(theta) c(theta, arima_me_transform(unname(theta[c("ar1", "ma1", "sigma2")])))
+    function(theta) {
+      al <- c(phi = theta[["ar1"]], theta = theta[["ma1"]],
+              if ("intercept" %in% names(theta)) c(mu = theta[["intercept"]]))
+      c(theta, al, arima_me_transform(unname(theta[c("ar1", "ma1", "sigma2")])))
+    }
   } else {
     function(theta) theta
   }

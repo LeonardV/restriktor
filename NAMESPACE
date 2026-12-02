@@ -136,6 +136,7 @@ export(goric_posthoc)
 export(group_means) 
 export(benchmark_tsme)
 export(arme)
+export(goric_arima)
 
 S3method(coef, restriktor)
 S3method(model.matrix, restriktor)

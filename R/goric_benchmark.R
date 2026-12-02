@@ -64,6 +64,7 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   # looks adequate -- see run_benchmark_simulation(). A user-supplied numeric
   # 'iter' is used as-is (single fixed-size run, as before).
   check_benchmark_iter(iter)
+  check_benchmark_iter_args(iter_min, iter_step, iter_max, iter_stability_tol, iter_adequacy_band)
   user_iter <- iter
 
   # (an empty control list: use the control options of the goric object)
@@ -474,6 +475,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   # looks adequate -- see run_benchmark_simulation(). A user-supplied numeric
   # 'iter' is used as-is (single fixed-size run, as before).
   check_benchmark_iter(iter)
+  check_benchmark_iter_args(iter_min, iter_step, iter_max, iter_stability_tol, iter_adequacy_band)
   user_iter <- iter
 
   # 'group_size' and 'alt_group_size' are arguments for model_type = "means"

@@ -165,7 +165,12 @@ xlab_unordered = NULL, angle_x = 30, \dots)
     \item{\code{"gorica"}}{Indicates that the input is of class goric from the \code{goric} function. Invokes the \code{evSyn_gorica()} function.}
     \item{\code{"escalc"}}{Indicates that the input is of class escalc from the \pkg{metafor} package (or a regular data.frame using the same labelling). Invokes the \code{evSyn_escalc()} function.}
   }
-  If \code{input_type} is \code{NULL}, the function attempts to infer the input type based on the structure of the \code{object} and other arguments.
+  If \code{input_type} is \code{NULL}, the function attempts to infer the input type based on the structure of the \code{object} and other arguments. 
+  For a list of numeric vectors without \code{VCOV} or \code{PT}: the input is treated as IC weights when the values 
+  of each study sum to 1; as ratios of IC weights when each study contains a value of exactly 1 (the reference 
+  hypothesis) and no negative values; and as IC values otherwise. Since IC values (and differences in IC values) 
+  can contain a 1 as well, and rounded IC weights do not sum to exactly 1, a message is given when the type rests 
+  on such an assumption; specify \code{input_type} to avoid a wrong guess.
 }
   
   \item{VCOV}{a list of covariance matrices of the (standardized) parameter estimates 
@@ -213,6 +218,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
 
   \item{priorICweights}{vector of prior IC weights, which represent the prior belief for the specified hypotheses. 
   By default, equal prior IC weights are used (i.e., 1/(#hypotheses)). 
+  (This argument was called \code{priorWeights} before; that name is still accepted, with a warning.) 
   The values are used in the order of the hypotheses; if the vector is named, e.g., 
   \code{c(H2 = .9, H1 = .1)}, the names determine to which hypothesis each value belongs 
   (the names should then be exactly the names of the hypotheses). 

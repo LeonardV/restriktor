@@ -2611,3 +2611,34 @@ rescale_VCOV_sample_size <- function(VCOV, N, N_alt) {
   dimnames(out) <- dimnames(VCOV)
   list(VCOV = out, N = N_new)
 }
+
+
+# Check of the arguments of benchmark() that steer the automatic number of
+# draws (iter = NULL) and the check on the adequacy of the number of draws.
+check_benchmark_iter_args <- function(iter_min, iter_step, iter_max, 
+                                      iter_stability_tol, iter_adequacy_band) {
+  whole <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x) && is.finite(x) &&
+    x >= 1 && x == round(x)
+  for (nm in c("iter_min", "iter_step", "iter_max")) {
+    if (!whole(get(nm))) {
+      stop("\nrestriktor ERROR: The argument '", nm, "' should be a single whole number >= 1.",
+           call. = FALSE)
+    }
+  }
+  if (iter_max < iter_min) {
+    stop("\nrestriktor ERROR: The argument 'iter_max' (", iter_max, ") should not be smaller ",
+         "than 'iter_min' (", iter_min, ").", call. = FALSE)
+  }
+  if (!is.numeric(iter_stability_tol) || length(iter_stability_tol) != 1L || 
+      is.na(iter_stability_tol) || !is.finite(iter_stability_tol) || iter_stability_tol <= 0) {
+    stop("\nrestriktor ERROR: The argument 'iter_stability_tol' should be a single number > 0 ",
+         "(a number of percentage points).", call. = FALSE)
+  }
+  b <- iter_adequacy_band
+  if (!is.numeric(b) || length(b) != 2L || anyNA(b) || b[1] < 0 || b[2] > 1 || b[1] >= b[2]) {
+    stop("\nrestriktor ERROR: The argument 'iter_adequacy_band' should consist of two numbers ",
+         "between 0 and 1, with the first one smaller than the second one (e.g., c(0.495, 0.505)).",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}

@@ -183,8 +183,8 @@ summary.con_goric <- function(object, brief = TRUE,
     # the complement is then referred to as 'the complement of <hypothesis>'.
     compl_txt <- if (with_Heq) paste("the complement of", sQuote(models[i_h])) else "its complement"
     cat("The order-restricted hypothesis", sQuote(models[i_h]), "has", 
-        sprintf("%.2f", as.numeric(x$ratio.gw[i_h, i_c])), 
-        paste0("times more support than ", compl_txt, ci_c, ".\n\n"))
+        times_more_support(sprintf("%.2f", as.numeric(x$ratio.gw[i_h, i_c]))), 
+        paste0("than ", compl_txt, ci_c, ".\n\n"))
   } 
   
   
@@ -312,7 +312,8 @@ summary.con_goric <- function(object, brief = TRUE,
     names(conMat) <- x$objectNames
     
     if (comparison == "complement") {
-      conMat$complement <- paste("not", x$objectNames) 
+      # the complement belongs to the order-restricted hypothesis (not to Heq)
+      conMat$complement <- paste("not", setdiff(x$objectNames, if (isTRUE(x$Heq)) "Heq")) 
     }
     
     cat("\nRestriction matrices:\n")

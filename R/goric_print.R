@@ -262,7 +262,12 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   overlap_unique_combinations <- unique(overlap_sorted_vector)
   
   # remove all combinations involving unconstrained. They overlap by definition
-  overlap_unique_combinations <- overlap_unique_combinations[!grepl("unconstrained", overlap_unique_combinations)]
+  # (the name itself, not every name that contains 'unconstrained', such as 'unconstrained1')
+  involves_unc <- vapply(as.character(unlist(overlap_unique_combinations)), function(cmb) {
+    members <- trimws(sub(" \\(best\\)$", "", trimws(strsplit(cmb, " vs. ", fixed = TRUE)[[1]])))
+    "unconstrained" %in% members
+  }, logical(1))
+  overlap_unique_combinations <- overlap_unique_combinations[!involves_unc]
   
   # names of the overlapping hypotheses; split on " vs. " (not on spaces) and
   # without the " (best)" that is added to the row name of the best 
@@ -434,7 +439,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
         support_ratio <- sprintf("%.2f", x$ratio.gw[1, 2])
       }
       cat(paste0("The order-restricted hypothesis ", sQuote(objectnames[1]), 
-                 " has ", support_ratio, " times more support than its complement",
+                 " has ", times_more_support(support_ratio), " than its complement",
                  ci_txt(objectnames[1], objectnames[2]), ".\n"))
     } else if (as.numeric(numbers[1]) / as.numeric(numbers[2]) < 1) {
       result <- paste(numbers[1], "/", numbers[2], "< 1", sep = " ")
@@ -447,7 +452,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
       cat("The order-restricted hypothesis", sQuote(objectnames[1]), 
           "has less support (namely,", result, 
           "times more support) than its complement.",
-      "That is, the complement has", support_ratio_c, "times more support than", 
+      "That is, the complement has", times_more_support(support_ratio_c), "than", 
       paste0(sQuote(objectnames[1]), ci_txt(objectnames[2], objectnames[1]), ".\n"))      
     } else {
       result <- paste(numbers[1], "/", numbers[2], "= 1", sep = " ")
@@ -521,7 +526,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
                  ci_txt(objectnames[1], objectnames[2]), ".\n\n"))
     } else {
       cat(paste0("The order-restricted hypothesis ", sQuote(objectnames[i_b]), 
-                 " has ", support_ratio, " times more support than ", sQuote(objectnames[i_o]),
+                 " has ", times_more_support(support_ratio), " than ", sQuote(objectnames[i_o]),
                  ci_txt(objectnames[i_b], objectnames[i_o]), ".\n\n"))
     }
   } else if (comparison == "unconstrained" && length(overlap_unique_combinations) == 0 && length(df$model) == 2) { 
@@ -816,6 +821,22 @@ support_bullet <- function(best, other, ratio_txt, ci = "", note = "") {
     paste0(sQuote(best), " and ", sQuote(other), " have (rounded to ", decimals, 
            " decimals) equal support", ci, note)
   } else {
+    if (isTRUE(is.infinite(ratio_num))) {
+      # e.g., when the other hypothesis has a prior (and thus IC) weight of 0
+      return(paste0(sQuote(best), " is infinitely more supported than ", sQuote(other), ci, note))
+    }
     paste0(sQuote(best), " is ", ratio_txt, " times more supported than ", sQuote(other), ci, note)
+  }
+}
+
+# '<x> times more support', or 'infinitely more support' when the (formatted)
+# ratio of weights is infinite (e.g., when the other hypothesis has a prior,
+# and thus IC, weight of 0).
+times_more_support <- function(ratio_txt) {
+  ratio_num <- suppressWarnings(as.numeric(ratio_txt))
+  if (length(ratio_num) == 1L && isTRUE(is.infinite(ratio_num))) {
+    "infinitely more support"
+  } else {
+    paste(ratio_txt, "times more support")
   }
 }

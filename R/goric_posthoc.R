@@ -196,8 +196,8 @@ print.goric_posthoc <- function(x, digits = max(3, getOption("digits") - 4), ...
     cat(paste0("The best hypothesis in the set, ", sQuote(x$best), ", and ", compl_lab, 
                " have (rounded to 2 decimals) equal support.\n"))
   } else if (ratio >= 1) {
-    cat(paste0("The best hypothesis in the set, ", sQuote(x$best), ", has ", ratio_txt,
-               " times more support than ", compl_lab, ".\n"))
+    cat(paste0("The best hypothesis in the set, ", sQuote(x$best), ", has ", 
+               times_more_support(ratio_txt), " than ", compl_lab, ".\n"))
   } else {
     inv <- 1 / ratio
     inv_txt <- if (inv > 10000) sprintf("%.2e", inv) else sprintf("%.2f", inv)

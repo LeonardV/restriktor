@@ -641,9 +641,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
         cat("\nRatio GORICAC-weights:\n") 
       }
       
-      ratio.gw <- apply(x$ratio.gw, 2, sprintf, fmt = dig)
-      rownames(ratio.gw) <- rownames(x$ratio.gw)
-      class(ratio.gw) <- "numeric"
+      ratio.gw <- fmt_ratio_matrix(x$ratio.gw, dig)
       
       if (max(ratio.gw, na.rm = TRUE) >= 1e4) {
         print(format(ratio.gw, digits = digits, scientific = TRUE, trim = TRUE), 

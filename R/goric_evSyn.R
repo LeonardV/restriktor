@@ -319,6 +319,58 @@
 
 
 # -------------------------------------------------------------------------
+# Helper: re-order the hypotheses in a goric object, such that its results are
+# in the order 'model_names' (the names in object$result$model). Used when
+# goric objects with the same hypotheses in a different order are synthesized
+# (evSyn_gorica()): everything that is stored per hypothesis is re-ordered
+# consistently, such that the functions that use the stored goric objects
+# (e.g., evSyn_CI() and evSyn_forest()) use the same order.
+.goric_reorder_models <- function(object, model_names) {
+  models <- as.character(object$result$model)
+  idx <- match(model_names, models)
+  if (anyNA(idx) || length(idx) != length(models)) {
+    stop("\nrestriktor ERROR: The hypotheses cannot be re-ordered: the names do not match.",
+         call. = FALSE)
+  }
+  if (identical(idx, seq_along(models))) return(object)
+  
+  object$result <- object$result[idx, , drop = FALSE]
+  rownames(object$result) <- NULL
+  M <- length(models)
+  for (nm in c("ratio.gw", "ratio.pw", "ratio.lw", "ratio.gw.lower", "ratio.gw.upper")) {
+    m <- object[[nm]]
+    if (is.matrix(m) && all(dim(m) == M)) object[[nm]] <- as_goric_ratio(unclass(m)[idx, idx, drop = FALSE])
+  }
+  for (nm in c("IC.CI", "weights.CI")) {
+    m <- object[[nm]]
+    if (is.matrix(m) && nrow(m) == M) object[[nm]] <- m[idx, , drop = FALSE]
+  }
+  if (length(object$priorICweights) == M) object$priorICweights <- object$priorICweights[idx]
+  if (!is.null(object$best_hypo)) object$best_hypo <- match(object$best_hypo, idx)
+  b_restr <- object$ormle$b.restr
+  if (!is.null(b_restr) && NROW(b_restr) == M) object$ormle$b.restr <- b_restr[idx, , drop = FALSE]
+  
+  # stored per specified hypothesis (so, without the failsafe hypothesis)
+  hyp_names <- object$objectNames
+  if (!is.null(hyp_names)) {
+    idx_h <- match(model_names[model_names %in% hyp_names], hyp_names)
+    if (length(idx_h) == length(hyp_names) && !anyNA(idx_h)) {
+      for (nm in c("objectList", "constraints", "rhs", "neq", "hypotheses_usr")) {
+        if (length(object[[nm]]) == length(hyp_names)) object[[nm]] <- object[[nm]][idx_h]
+      }
+      object$objectNames <- hyp_names[idx_h]
+      # the hypotheses as specified (Heq, if any, is not part of these)
+      h_usr <- object$rerun_args$hypotheses
+      hyp_usr_names <- setdiff(hyp_names[idx_h], if (isTRUE(object$Heq)) "Heq")
+      if (!is.null(names(h_usr)) && setequal(names(h_usr), hyp_usr_names)) {
+        object$rerun_args$hypotheses <- h_usr[hyp_usr_names]
+      }
+    }
+  }
+  object
+}
+
+# -------------------------------------------------------------------------
 # Helper: check the input (list with one numeric vector per study; e.g., IC 
 # values, IC weights, or log-likelihood values) and line up the hypotheses 
 # of the studies by name.
@@ -2414,6 +2466,25 @@ evSyn_gorica <- function(object, ..., type_ev = c("added", "equal", "average"),
          call. = FALSE)
   }
   hypo_names_objects <- lapply(object, function(x) as.character(x$result$model))
+  # If all goric objects contain the same (unique) hypothesis names, but in a
+  # different order, the names determine which hypotheses belong together:
+  # the hypotheses of each object are re-ordered to the order of the first
+  # object (see .goric_reorder_models()). If the names differ, the evidence
+  # is synthesized per position (with a message; see below).
+  names_ref <- hypo_names_objects[[1]]
+  same_set <- !anyDuplicated(names_ref) &&
+    all(vapply(hypo_names_objects, function(nm) !anyDuplicated(nm) && setequal(nm, names_ref),
+               logical(1)))
+  other_order <- which(!vapply(hypo_names_objects, identical, logical(1), names_ref))
+  if (same_set && length(other_order) > 0L) {
+    message("\nrestriktor Message: The hypotheses are not in the same order in every goric object ",
+            "(study ", paste(other_order, collapse = ", "), "). They are combined by name; the order ",
+            "of the first goric object is used: ", paste(names_ref, collapse = ", "), ".")
+    for (s in other_order) {
+      object[[s]] <- .goric_reorder_models(object[[s]], names_ref)
+    }
+    hypo_names_objects <- lapply(object, function(x) as.character(x$result$model))
+  }
   # Hypotheses with the same name (e.g., the default names H1, H2, ... of 
   # unnamed hypotheses) can be specified differently across the studies; 
   # this is possible (e.g., when the studies use other variables), but then 

@@ -142,6 +142,8 @@ goric.default <- function(object, ..., hypotheses = NULL,
   priorICweights_add_Hc <- NULL
   if (!is.null(add_Hc)) {
     if (!is.null(priorICweights)) {
+      # a matrix with one row or one column is used as a vector
+      priorICweights <- priorICweights_as_vector(priorICweights)
       # check the values already here, so before the (possibly long) runs below
       check_priorICweights_values(priorICweights)
     }
@@ -226,6 +228,8 @@ goric.default <- function(object, ..., hypotheses = NULL,
   if (is.null(priorICweights)) {
     priorICweights <- rep(1/(NrHypos_incl), (NrHypos_incl))
   } else {
+    # a matrix with one row or one column is used as a vector
+    priorICweights <- priorICweights_as_vector(priorICweights)
     # Check the values: numeric, finite, non-negative, and a positive sum.
     # The values do not need to lie in between 0 and 1 or to sum to 1, since
     # they are rescaled below; this allows users to specify the weights in a
@@ -923,9 +927,11 @@ goric.default <- function(object, ..., hypotheses = NULL,
   #
   best_hypo <- which.max(df[, 7])
   ans$best_hypo <- best_hypo
-  rownames(ans$ratio.gw)[best_hypo] <- paste0(rownames(ans$ratio.gw)[best_hypo], " (best)")
-  rownames(ans$ratio.pw)[best_hypo] <- paste0(rownames(ans$ratio.pw)[best_hypo], " (best)")
-  rownames(ans$ratio.lw)[best_hypo] <- paste0(rownames(ans$ratio.lw)[best_hypo], " (best)")
+  # The row of the best hypothesis is labelled with " (best)"; the rows can be
+  # selected by the plain hypothesis name as well (see mark_best_ratio()).
+  ans$ratio.gw <- mark_best_ratio(ans$ratio.gw, best_hypo)
+  ans$ratio.pw <- mark_best_ratio(ans$ratio.pw, best_hypo)
+  ans$ratio.lw <- mark_best_ratio(ans$ratio.lw, best_hypo)
  
   
   # list all object estimates
@@ -1113,8 +1119,8 @@ goric.default <- function(object, ..., hypotheses = NULL,
         m <- match(rd$model[j], models); k <- match(rd$vs[j], models)
         lo[m, k] <- rd$lower[j]; up[m, k] <- rd$upper[j]
       }
-      ans$ratio.gw.lower <- lo
-      ans$ratio.gw.upper <- up
+      ans$ratio.gw.lower <- as_goric_ratio(lo)
+      ans$ratio.gw.upper <- as_goric_ratio(up)
       # description of the CI methods used (per quantity; see goric_CI())
       # (named character vector: IC values, IC weights, ratios of IC weights)
       txt <- sub("^  - ", "", goric_CI_method_text(ci)[-1])

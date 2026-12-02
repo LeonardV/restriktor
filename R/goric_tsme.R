@@ -1,6 +1,6 @@
 # Engine for GORIC(A) on time-series models with measurement error ----------
 #
-# Used by goric.Arima() (goric_arima.R) and goric.arme() (arme.R). A model is
+# Used by goric_arima() / goric.Arima() (goric_arima.R) and goric.arme() (arme.R). A model is
 # described by a 'model interface' (mi), a list with:
 #   theta_hat : named vector of the free base parameters (the ML estimates)
 #   V_base    : covariance matrix of theta_hat
@@ -258,7 +258,7 @@ tsme_check_vcov <- function(V, nms) {
     stop(paste0("\nrestriktor ERROR: the covariance matrix of the parameters involved in ",
                 "the hypotheses (", paste(nms, collapse = ", "), ") is singular. ",
                 "This happens when the hypotheses combine parameters that are functions of ",
-                "each other (e.g., lambda and pme), or when the model is (nearly) not ",
+                "each other (e.g., pme and rel), or when the model is (nearly) not ",
                 "identified."), call. = FALSE)
   }
   invisible(TRUE)
@@ -544,14 +544,25 @@ print.goric_tsme <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   cat("\nEstimates (", if (a$VCOV_method == "bootstrap") "bootstrap" else "delta-method",
       " standard errors); * = involved in the hypotheses:\n", sep = "")
   tab <- a$estimates
+  # aliases (Schuurman et al. notation) of arima coefficients are not printed twice
+  alias <- c(phi = "ar1", theta = "ma1", mu = "intercept")
+  alias <- alias[names(alias) %in% rownames(tab) & alias %in% rownames(tab)]
+  alias_note <- NULL
+  if (length(alias)) {
+    tab[alias, "involved"] <- tab[alias, "involved"] | tab[names(alias), "involved"]
+    tab <- tab[!rownames(tab) %in% names(alias), , drop = FALSE]
+    alias_note <- paste0(paste0(alias, " = ", names(alias), collapse = ", "), "; ")
+  }
   out <- data.frame(estimate = format(round(tab$estimate, digits), nsmall = digits),
                     se = format(round(tab$se, digits), nsmall = digits),
                     " " = ifelse(tab$involved, "*", ""), check.names = FALSE,
                     row.names = rownames(tab))
   print(out, quote = FALSE)
   if (a$me) {
-    cat("  (r = ME variance; s2 = innovation variance of the signal; sx2 = variance of the\n",
-        "  signal; gamma0 = variance of y; lambda = reliability; pme = r / gamma0)\n", sep = "")
+    cat("(Notation of Schuurman et al., 2015: ", alias_note,
+        "sigma2_ME = measurement-error (ME) variance; sigma2_DE = dynamic-error variance; ",
+        "sigma2_state = variance of the latent process; sigma2_total = variance of y; ",
+        "pme = sigma2_ME / sigma2_total; rel = reliability = 1 - pme)\n", sep = "")
   }
   if (!is.null(a$delta)) cat("\n'delta' in the hypotheses is set to ", a$delta, ".\n", sep = "")
   if (!is.null(a$identification)) {

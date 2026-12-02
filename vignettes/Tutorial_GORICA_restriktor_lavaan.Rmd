@@ -22,8 +22,8 @@ knitr::opts_chunk$set(
   # figuren: leesbaar + responsive
   fig.width  = 8,
   fig.height = 5,
-  dpi        = 150,
-  fig.retina = 2,
+  dpi        = 96,
+  fig.retina = 1,
   fig.align  = "center",
   out.width  = "100%",
   out.extra  = 'style="height:auto;"'

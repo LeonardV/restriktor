@@ -199,9 +199,7 @@ summary.con_goric <- function(object, brief = TRUE,
       cat("\nRatio GORICAC-weights:\n") 
     }
     
-    ratio.gw <- apply(x$ratio.gw, 2, sprintf, fmt = dig)
-    rownames(ratio.gw) <- rownames(x$ratio.gw)
-    class(ratio.gw) <- "numeric"
+    ratio.gw <- fmt_ratio_matrix(x$ratio.gw, dig)
     
     if (max(ratio.gw, na.rm = TRUE) >= 1e4) {
       print(format(ratio.gw, digits = digits, scientific = TRUE, trim = TRUE), 
@@ -225,9 +223,7 @@ summary.con_goric <- function(object, brief = TRUE,
   
   if (!is.null(x$ratio.lw)) {
     cat("\nRatio loglik-weights:\n")
-    ratio.lw <- apply(x$ratio.lw, 2, sprintf, fmt = dig)
-    rownames(ratio.lw) <- rownames(x$ratio.lw) 
-    class(ratio.lw) <- "numeric"
+    ratio.lw <- fmt_ratio_matrix(x$ratio.lw, dig)
     
     if (max(ratio.lw, na.rm = TRUE) >= 1e4) {
       print(format(ratio.lw, digits = digits, scientific = TRUE, trim = TRUE), 
@@ -241,12 +237,10 @@ summary.con_goric <- function(object, brief = TRUE,
   
   if (!is.null(x$ratio.pw)) {
     cat("\nRatio penalty-weights:\n")
-    ratio.pw <- apply(x$ratio.pw, 2, sprintf, fmt = dig)
-    rownames(ratio.pw) <- rownames(x$ratio.pw)
-    class(ratio.pw) <- "numeric"
+    ratio.pw <- fmt_ratio_matrix(x$ratio.pw, dig)
     
     if (max(ratio.pw, na.rm = TRUE) >= 1e4) {
-      print(format(x$ratio.pw, digits = digits, scientific = TRUE, trim = TRUE), 
+      print(format(ratio.pw, digits = digits, scientific = TRUE, trim = TRUE), 
             print.gap = 2, quote = FALSE, right = TRUE)
     } else {
       print(format(ratio.pw, digits = digits, scientific = FALSE, trim = TRUE), 
@@ -257,9 +251,11 @@ summary.con_goric <- function(object, brief = TRUE,
   
   if (!brief) {
     cat("\n\nOrder-restricted coefficients:\n")
-    coefs <- trimws(apply(x$ormle$b.restr, 2, sprintf, fmt = dig))
+    # (matrix(): apply() would drop the dimensions for a single hypothesis)
+    b_restr <- as.matrix(x$ormle$b.restr)
+    coefs <- matrix(trimws(sprintf(dig, b_restr)), nrow = nrow(b_restr), ncol = ncol(b_restr),
+                    dimnames = dimnames(b_restr))
     coefs[coefs == "NA"] <- ""
-    rownames(coefs) <- rownames(x$ormle$b.restr)
     # print(format(coefs, digits = digits, scientific = TRUE, trim = TRUE), 
     #       print.gap = 2, quote = FALSE, right = TRUE) 
     # 
@@ -340,4 +336,13 @@ summary.con_goric <- function(object, brief = TRUE,
   # post-hoc analysis (if performed; see goric()'s argument posthoc) can be 
   # found, and the warnings and messages given when running goric()
   print_goric_info(c(posthoc_info(object, obj_name), run_output_info(object, obj_name)))
+}
+
+
+# The ratios of weights rounded as they are shown (a numeric matrix). The
+# dimensions and names are kept, also when there is only one hypothesis in
+# the set (apply() would then return a vector without dimensions).
+fmt_ratio_matrix <- function(m, fmt) {
+  m <- unclass(as.matrix(m))
+  matrix(as.numeric(sprintf(fmt, m)), nrow = nrow(m), ncol = ncol(m), dimnames = dimnames(m))
 }

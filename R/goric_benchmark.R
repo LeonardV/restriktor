@@ -29,6 +29,16 @@ benchmark <- function(object, model_type = c("asymp", "means"), ...) {
 
 benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
                             group_size = NULL, alt_group_size = NULL,
+                            # The hypothesis benchmark() output (percentiles,
+                            # rates, overlap) is computed relative to: its
+                            # name (as it appears in object$result$model,
+                            # e.g. "H2"; a safeguard row such as
+                            # "unconstrained"/"complement" is also valid) or
+                            # its 1-based row index. NULL (default): the
+                            # best-supported hypothesis overall
+                            # (which.max(object$result[, 7])), as before.
+                            # See resolve_ref_hypo() (goric_benchmark_utilities.R).
+                            Href = NULL,
                             quant = NULL, iter = NULL,
                             control = list(),
                             ncpus = 1, seed = NULL,
@@ -98,7 +108,8 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   }
 
   # Hypotheses
-  hypos <- object$hypotheses_usr
+  # the hypotheses as text or, if specified as such, as constraint matrices
+  hypos <- benchmark_hypotheses(object)
   nr_hypos <- dim(object$result)[1]
   Heq <- object$Heq
   # Capture add_Hc *before* 'object' is reassigned below (object <- goric(...))
@@ -235,9 +246,17 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   means_pop_all <- est_pop_all %*% t(L)
   colnames(means_pop_all) <- names(group_means)
 
-  # preferred hypothesis
-  pref_hypo <- which.max(object$result[, 7])
+  # preferred (best-supported) hypothesis overall -- always computed, since
+  # it is shown alongside 'Href' in the output whenever the two differ (see
+  # print.benchmark()), regardless of whether 'Href' was supplied.
+  best_hypo <- which.max(object$result[, 7])
+  best_hypo_name <- object$result$model[best_hypo]
+  # The hypothesis benchmark() output is actually computed relative to:
+  # 'Href' if the user supplied one, the preferred/best-supported one
+  # otherwise (the original, only behavior).
+  pref_hypo <- if (is.null(Href)) best_hypo else resolve_ref_hypo(object, Href, "Href")
   pref_hypo_name <- object$result$model[pref_hypo]
+  href_is_custom <- !is.null(Href) && !identical(pref_hypo, best_hypo)
 
   if (is.null(quant)) {
     quant <- c(.05, .35, .50, .65, .95)
@@ -316,6 +335,8 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
     ratio_pop_means = ratio_pop_means,
     #res_var_pop = var_e,
     pref_hypo_name = pref_hypo_name,
+    best_hypo_name = best_hypo_name,
+    href_is_custom = href_is_custom,
     error_prob_pref_hypo = error_prob,
     # Grouped by family (rather than one flat field per output_type x family)
     # so the object doesn't sprawl into ~40 top-level names -- each family is
@@ -403,7 +424,32 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
 
 ## asymp
 benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
-                            alt_sample_size = NULL, quant = NULL, iter = NULL,
+                            alt_sample_size = NULL,
+                            # The hypothesis benchmark() output (percentiles,
+                            # rates, overlap) is computed relative to: its
+                            # name (as it appears in object$result$model,
+                            # e.g. "H2"; a safeguard row such as
+                            # "unconstrained"/"complement" is also valid) or
+                            # its 1-based row index. NULL (default): the
+                            # best-supported hypothesis overall
+                            # (which.max(object$result[, 7])), as before.
+                            # By default, 'Href' ALSO determines which
+                            # hypothesis the default "No inequalities"
+                            # population (when pop_est = NULL) is projected
+                            # from -- see 'H_NE' to use a different one for
+                            # just that. See resolve_ref_hypo()
+                            # (goric_benchmark_utilities.R).
+                            Href = NULL,
+                            # Which hypothesis the default "No inequalities"
+                            # population (pop_est = NULL) is projected from,
+                            # if this should differ from 'Href' (name or row
+                            # index, same as 'Href'). NULL (default): use
+                            # 'Href' itself (or, if that is also NULL, the
+                            # best-supported hypothesis overall) -- i.e. the
+                            # same hypothesis as the main output by default.
+                            # Ignored when 'pop_est' is supplied directly.
+                            H_NE = NULL,
+                            quant = NULL, iter = NULL,
                             control = list(),
                             ncpus = 1, seed = NULL,
                             iter_adequacy_band = c(0.495, 0.505),
@@ -484,7 +530,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   VCOV <- object$VCOV
   # Note that -- assuming an lm object was used -- VCOV is the unbiased cov.mx estimate.
   # It is also mentioned in tutorials, so if user specified it, they could have made this asjustment....
-  hypos <- object$hypotheses_usr
+  # the hypotheses as text or, if specified as such, as constraint matrices
+  hypos <- benchmark_hypotheses(object)
   
   nr_hypos <- dim(object$result)[1]
   Heq <- object$Heq
@@ -503,10 +550,18 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   
   if (is.null(pop_est)) {
     #NE <- theta_restricted(theta = est_sample, V = VCOV, R = object$constraints[[1]], rhs = object$rhs[[1]])
-    # TO determine pop_est, we need the constraint matrix for the preferred hypothesis.
-    # In that constraint matrix / hypothesis, the inequalities will be set to equalities.
-    # First determine the preferred hypothesis:
-    NE_hypo <- which.max(object$result[, 7])
+    # TO determine pop_est, we need the constraint matrix for the hypothesis
+    # the "No inequalities" population is projected from: 'H_NE' if supplied,
+    # else 'Href' (so the main output and the baseline population use the
+    # SAME hypothesis by default), else the preferred hypothesis overall
+    # (which.max(object$result[, 7])), exactly as before when neither is set.
+    NE_hypo <- if (!is.null(H_NE)) {
+      resolve_ref_hypo(object, H_NE, "H_NE")
+    } else if (!is.null(Href)) {
+      resolve_ref_hypo(object, Href, "Href")
+    } else {
+      which.max(object$result[, 7])
+    }
 
     # object$constraints/$rhs only have one entry per *specified* hypothesis
     # (one per name in object$objectNames) -- not one for an implicit
@@ -650,14 +705,19 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   # Controleer op alternatieve steekproefgrootte
   if (!is.null(alt_sample_size)) {
     # Controleer of de originele steekproefgrootte beschikbaar is
-    if (is.null(N) || N == 0) {
+    if (is.null(N) || all(N == 0)) {
       if (is.null(sample_size)) {
-        stop("\nrestriktor ERROR: Please provide the original sample size(s) using the argument `sample_size`.", .call = FALSE)
+        stop("\nrestriktor ERROR: Please provide the original sample size(s) using the argument `sample_size`.", call. = FALSE)
       }
       N <- sample_size
     }
-    VCOV <- VCOV * N / alt_sample_size
-    N <- alt_sample_size
+    # Rescale VCOV to the alternative sample size(s); see
+    # rescale_VCOV_sample_size() (goric_benchmark_utilities.R). With one value
+    # per parameter (e.g., group sizes when the parameters are group means),
+    # each parameter is rescaled with its own sample size.
+    rescaled <- rescale_VCOV_sample_size(VCOV, N, alt_sample_size)
+    VCOV <- rescaled$VCOV
+    N <- rescaled$N
   } 
 
   # Herbereken met goric-functie
@@ -666,10 +726,9 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     CI = FALSE, # no CIs needed for the re-calculated object
     posthoc = FALSE, # no post-hoc analysis needed for the re-calculated object
     VCOV = VCOV,
-    # Needed for type = "goricac": the total sample size, which is a single 
-    # number here (object$sample_nobs, sample_size, or alt_sample_size); for 
-    # model_type = "means", the sum of the group sizes is used instead.
-    sample_nobs = N[1],
+    # Needed for type = "goricac": the total sample size (the sum, when one 
+    # sample size per parameter, e.g., group sizes, is used).
+    sample_nobs = if (is.null(N)) NULL else sum(N),
     # number of nuisance parameters of the original model (type = "goricac")
     nr_nuis_param = nr_nuis_param_object(object),
     hypotheses = hypos,
@@ -703,14 +762,28 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     names_quant <- c("Sample", paste0(as.character(quant*100), "%"))
   }
   
-  pref_hypo <- which.max(object$result[, 7])
+  # Preferred (best-supported) hypothesis overall -- always computed, since
+  # it is shown alongside 'Href' in the output whenever the two differ (see
+  # print.benchmark()), regardless of whether 'Href' was supplied. Resolved
+  # against THIS (re-computed) 'object', not reused from the NE_hypo block
+  # above: 'object' was reassigned (object <- goric(...)) in between, and
+  # while its hypotheses/comparison are unchanged (so a name still resolves
+  # to the same hypothesis), re-resolving here rather than carrying over a
+  # raw row index is the more robust choice.
+  best_hypo <- which.max(object$result[, 7])
+  best_hypo_name <- object$result$model[best_hypo]
+  # The hypothesis benchmark() output is actually computed relative to:
+  # 'Href' if the user supplied one, the preferred/best-supported one
+  # otherwise (the original, only behavior).
+  pref_hypo <- if (is.null(Href)) best_hypo else resolve_ref_hypo(object, Href, "Href")
   pref_hypo_name <- object$result$model[pref_hypo]
-  
+  href_is_custom <- !is.null(Href) && !identical(pref_hypo, best_hypo)
+
   nr_es  <- nrow(pop_est)
 
   # The draws use the same type (gorica or goricac) as the sample value.
   sim <- run_benchmark_simulation(
-    type = type, sample_nobs = N[1],
+    type = type, sample_nobs = if (is.null(N)) NULL else sum(N),
     nr_nuis_param = nr_nuis_param_object(object),
     nr_es = nr_es, rnames = rnames, name_prefix = "pop_est = ",
     center_matrix = pop_est, colnames_vec = names(est_sample),
@@ -755,9 +828,11 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     n_coef = n_coef,
     sample_size = N,
     sample_size_note = sample_size_note,
-    pop_est = pop_est, 
+    pop_est = pop_est,
     pop_VCOV = VCOV,
-    pref_hypo_name = pref_hypo_name, 
+    pref_hypo_name = pref_hypo_name,
+    best_hypo_name = best_hypo_name,
+    href_is_custom = href_is_custom,
     error_prob_pref_hypo = error_prob,
     # Grouped by family (rather than one flat field per output_type x family)
     # so the object doesn't sprawl into ~40 top-level names -- each family is

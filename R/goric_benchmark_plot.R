@@ -36,6 +36,15 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
   goric_type <- toupper(x$type)
   comparison <- x$comparison
   pref_hypo_name <- x$pref_hypo_name
+  # Same "Reference Hypothesis" vs. "Preferred Hypothesis" distinction as
+  # print.benchmark() (see its comment for the full rationale): only switches
+  # when the user deliberately set 'Href'/'H_NE' to something other than the
+  # best-supported hypothesis. Unlike print.benchmark(), the plot title does
+  # NOT also name the best-supported hypothesis when they differ -- there is
+  # no good place for a parenthetical in a one-line title -- so a reader who
+  # needs that should check print(x) alongside the plot.
+  href_is_custom <- isTRUE(x$href_is_custom)
+  hypo_label <- if (href_is_custom) "Reference Hypothesis" else "Preferred Hypothesis"
 
   # x$benchmarks/x$pctl_Sample/x$pctl_medianRefPop/x$overlap are nested list
   # fields (each keyed by output_type, e.g. x$benchmarks$goric_weights) since
@@ -71,22 +80,22 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
     DATA <- x$combined_values$gw_combined
     sample_value <- x$benchmarks$goric_weights[[1]][1]
     xlabel <- paste(goric_type, "Weights")
-    title <- paste0("Benchmark: ", goric_type, "-Weights Distribution for Preferred Hypothesis ", pref_hypo_name)
+    title <- paste0("Benchmark: ", goric_type, "-Weights Distribution for ", hypo_label, " ", pref_hypo_name)
   } else if (output_type == "rgw") {
     DATA <- x$combined_values$rgw_combined
     sample_value <- x$benchmarks$ratio_goric_weights[[1]][, 1, drop = FALSE]
     xlabel <- paste("Ratio", goric_type, "Weights")
-    title <- paste0("Benchmark: Ratio-", goric_type, "-Weights Distribution for Preferred Hypothesis ", pref_hypo_name)
+    title <- paste0("Benchmark: Ratio-", goric_type, "-Weights Distribution for ", hypo_label, " ", pref_hypo_name)
   } else if (output_type == "rlw") {
     DATA <- x$combined_values$rlw_combined  
     sample_value <- x$benchmarks$ratio_ll_weights[[1]][, 1, drop = FALSE]
     xlabel <- "Ratio Log-likelihood Weights"
-    title <- paste0("Benchmark: Ratio-Log-Likelihood-Weights Distribution for Preferred Hypothesis ", pref_hypo_name)
+    title <- paste0("Benchmark: Ratio-Log-Likelihood-Weights Distribution for ", hypo_label, " ", pref_hypo_name)
   } else if (output_type == "ld") {
     DATA <- x$combined_values$ld_combined
     sample_value <- x$benchmarks$difLL[[1]][, 1, drop = FALSE]
     xlabel <- "Log-likelihood Difference"
-    title <- paste0("Benchmark: Log-likelihood-Difference Distribution for Preferred Hypothesis ", pref_hypo_name)
+    title <- paste0("Benchmark: Log-likelihood-Difference Distribution for ", hypo_label, " ", pref_hypo_name)
   }
   
   # -------------------------------------------------------------------------

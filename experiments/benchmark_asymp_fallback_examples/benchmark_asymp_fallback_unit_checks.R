@@ -54,7 +54,12 @@ bm_lines <- readLines(file.path(pkg_root, "R", "goric_benchmark.R"))
 # after that point, which is the one inside the pop_est-derivation block.
 asymp_def_idx <- grep("^benchmark_asymp <- function\\(object, pop_est", bm_lines)[1]
 stopifnot(!is.na(asymp_def_idx))
-candidate_starts <- grep("NE_hypo <- which.max\\(object\\$result\\[, 7\\]\\)", bm_lines)
+# Anchor updated for the 'Href'/'H_NE' reference-hypothesis feature: NE_hypo
+# is now resolved via resolve_ref_hypo() when either argument is supplied,
+# falling back to the original which.max(...) only when neither is set (see
+# the surrounding comment in goric_benchmark.R) -- this is still the unique
+# start of the pop_est-derivation block within benchmark_asymp().
+candidate_starts <- grep("NE_hypo <- if \\(!is\\.null\\(H_NE\\)\\)", bm_lines)
 start_idx <- min(candidate_starts[candidate_starts > asymp_def_idx])
 candidate_ends <- grep("row.names\\(pop_est\\) <- c\\(\"No inequalities\", \"Observed\"\\)", bm_lines)
 end_idx <- min(candidate_ends[candidate_ends > start_idx])
@@ -70,7 +75,13 @@ stopifnot(any(grepl("best_among_specified", block)))
 stopifnot(any(grepl("identical\\(object\\$comparison, \"complement\"\\)", block)))
 
 fn_src <- c(
-  "derive_pop_est <- function(object, est_sample, VCOV, theta_restricted) {",
+  # 'H_NE'/'Href' default to NULL here, matching benchmark_asymp()'s own
+  # defaults -- the extracted block references them as bare names (they are
+  # ordinary arguments of the real function being sliced from), and every
+  # test case below exercises the original (neither supplied) fallback path,
+  # same as before the Href/H_NE feature was added. See repro scripts for
+  # end-to-end coverage of a user-supplied Href/H_NE actually resolving.
+  "derive_pop_est <- function(object, est_sample, VCOV, theta_restricted, H_NE = NULL, Href = NULL) {",
   block,
   "  pop_est",
   "}"
@@ -88,11 +99,28 @@ mock_theta_restricted <- function(theta, V, R, rhs) {
   theta - 1  # arbitrary, just needs to be distinguishable
 }
 
+# Real (not placeholder-string) one-row inequality constraint matrices, one
+# per specified hypothesis, each distinguishable from the others -- needed
+# because the pop_est-derivation block now runs its constraints/rhs through
+# the real ne_equalities() (added to the package after this script was
+# originally written, when constraints/rhs were still passed straight
+# through to theta_restricted() with no numeric processing in between), which
+# requires genuine numeric matrices/vectors plus a 'neq' (number of equality
+# rows) count -- not the plain placeholder strings ("R1", "rhs1", ...) this
+# script used before. With neq = 0 and a single non-redundant inequality row,
+# ne_equalities() is confirmed to pass R/rhs through unchanged (just
+# as.matrix()/as.numeric() coerced), so the identical() checks below still
+# directly verify which hypothesis's own constraint was used.
+R_H1 <- matrix(c(1, 0), nrow = 1); rhs_H1 <- 1  # e.g. "x1 >= 1"
+R_H2 <- matrix(c(0, 1), nrow = 1); rhs_H2 <- 2  # e.g. "x2 >= 2"
+R_H3 <- matrix(c(1, 1), nrow = 1); rhs_H3 <- 3  # e.g. "x1 + x2 >= 3"
+
 cat("=== Part 1: ordinary case -- NE_hypo within range, no fallback needed ===\n")
 object1 <- list(
   result = data.frame(goric.weights = c(0.6, 0.3, 0.1)),  # col 7 stand-in: see note below
-  constraints = list(H1 = "R1", H2 = "R2"),
-  rhs = list(H1 = "rhs1", H2 = "rhs2"),
+  constraints = list(H1 = R_H1, H2 = R_H2),
+  rhs = list(H1 = rhs_H1, H2 = rhs_H2),
+  neq = list(H1 = 0, H2 = 0),
   objectNames = c("H1", "H2"),
   comparison = "unconstrained",
   add_Hc = NULL
@@ -106,7 +134,7 @@ out1 <- withCallingHandlers(
   derive_pop_est(object1, est_sample = c(1, 2), VCOV = diag(2), theta_restricted = mock_theta_restricted),
   message = function(m) stop("unexpected message (no fallback should fire here): ", conditionMessage(m))
 )
-stopifnot(identical(last_used_constraints$R, "R2"), identical(last_used_constraints$rhs, "rhs2"))
+stopifnot(identical(last_used_constraints$R, R_H2), identical(last_used_constraints$rhs, as.numeric(rhs_H2)))
 cat("H2 preferred (in range): used H2's own constraints directly, no fallback message. OK.\n\n")
 
 cat("=== Part 2: comparison = 'unconstrained', 2+ hypotheses -- falls back to the BEST\n")
@@ -114,8 +142,9 @@ cat("    among the specified ones (here H2), not simply hypothesis 1, with a gen
 cat("    message that does NOT name which hypothesis was used ===\n")
 object2 <- list(
   result = as.data.frame(matrix(NA, nrow = 4, ncol = 7)),
-  constraints = list(H1 = "R1", H2 = "R2", H3 = "R3"),  # 3 entries -- no entry for "unconstrained"
-  rhs = list(H1 = "rhs1", H2 = "rhs2", H3 = "rhs3"),
+  constraints = list(H1 = R_H1, H2 = R_H2, H3 = R_H3),  # 3 entries -- no entry for "unconstrained"
+  rhs = list(H1 = rhs_H1, H2 = rhs_H2, H3 = rhs_H3),
+  neq = list(H1 = 0, H2 = 0, H3 = 0),
   objectNames = c("H1", "H2", "H3"),
   comparison = "unconstrained",
   add_Hc = NULL
@@ -130,13 +159,19 @@ out2 <- withCallingHandlers(
   derive_pop_est(object2, est_sample = c(1, 2), VCOV = diag(2), theta_restricted = mock_theta_restricted),
   message = function(m) { msgs2 <<- c(msgs2, conditionMessage(m)); invokeRestart("muffleMessage") }
 )
-stopifnot(identical(last_used_constraints$R, "R2"), identical(last_used_constraints$rhs, "rhs2"))
+stopifnot(identical(last_used_constraints$R, R_H2), identical(last_used_constraints$rhs, as.numeric(rhs_H2)))
 stopifnot(length(msgs2) == 1)
-stopifnot(grepl("preferred hypothesis is the unconstrained", msgs2[1]))
-stopifnot(grepl("'No inequalities' population is based on the best hypothesis of the specified ones", msgs2[1]))
+# restriktor's package-wide message()/cat() wrapping (output_wrap.R, added to
+# the package after this script was originally written) can insert real line
+# breaks inside a long message at whatever width restriktor.linewidth is set
+# to -- normalize whitespace before matching so this check doesn't depend on
+# exactly where that wrapping happens to land.
+msg2_flat <- gsub("\\s+", " ", msgs2[1])
+stopifnot(grepl("preferred hypothesis is the unconstrained", msg2_flat))
+stopifnot(grepl("'No inequalities' population is based on the best hypothesis of the specified ones", msg2_flat))
 # the message is deliberately generic: it never names which specified
 # hypothesis (H1/H2/H3) was actually used as the fallback
-stopifnot(!grepl("'H1'", msgs2[1]), !grepl("'H2'", msgs2[1]), !grepl("'H3'", msgs2[1]))
+stopifnot(!grepl("'H1'", msg2_flat), !grepl("'H2'", msg2_flat), !grepl("'H3'", msg2_flat))
 cat("Unconstrained preferred overall (NE_hypo=4, out of range): fell back to H2's\n")
 cat("constraints (the best-supported of H1/H2/H3, verified directly via the mock), with\n")
 cat("the generic message that does not name a specific hypothesis. OK.\n\n")
@@ -145,8 +180,9 @@ cat("=== Part 3: comparison = 'complement' (single hypothesis) -- falls back to 
 cat("    one hypothesis silently (no message) ===\n")
 object2b <- list(
   result = as.data.frame(matrix(NA, nrow = 2, ncol = 7)),
-  constraints = list(H1 = "R1"),  # exactly one entry -- no entry for "complement"
-  rhs = list(H1 = "rhs1"),
+  constraints = list(H1 = R_H1),  # exactly one entry -- no entry for "complement"
+  rhs = list(H1 = rhs_H1),
+  neq = list(H1 = 0),
   objectNames = c("H1"),
   comparison = "complement",
   add_Hc = NULL
@@ -158,7 +194,7 @@ out2b <- withCallingHandlers(
   derive_pop_est(object2b, est_sample = c(1, 2), VCOV = diag(2), theta_restricted = mock_theta_restricted),
   message = function(m) { msgs2b <<- c(msgs2b, conditionMessage(m)); invokeRestart("muffleMessage") }
 )
-stopifnot(identical(last_used_constraints$R, "R1"), identical(last_used_constraints$rhs, "rhs1"))
+stopifnot(identical(last_used_constraints$R, R_H1), identical(last_used_constraints$rhs, as.numeric(rhs_H1)))
 stopifnot(length(msgs2b) == 0)
 cat("Complement preferred (NE_hypo=2, out of range): fell back to H1 (the only\n")
 cat("specified hypothesis) silently, with no message. OK.\n\n")
@@ -167,8 +203,9 @@ cat("=== Part 4: add_Hc complement wins -- falls back to the add_Hc reference hy
 cat("    silently (no message) ===\n")
 object3 <- list(
   result = as.data.frame(matrix(NA, nrow = 4, ncol = 7)),
-  constraints = list(H1 = "R_H1", H2 = "R_H2", H3 = "R_H3"),  # 3 entries, no entry for the complement row
-  rhs = list(H1 = "rhs_H1", H2 = "rhs_H2", H3 = "rhs_H3"),
+  constraints = list(H1 = R_H1, H2 = R_H2, H3 = R_H3),  # 3 entries, no entry for the complement row
+  rhs = list(H1 = rhs_H1, H2 = rhs_H2, H3 = rhs_H3),
+  neq = list(H1 = 0, H2 = 0, H3 = 0),
   objectNames = c("H1", "H2", "H3"),
   comparison = "none",
   add_Hc = "H2"  # reference hypothesis is H2, not H1 -- exercises the non-default case too
@@ -182,7 +219,7 @@ out3 <- withCallingHandlers(
 )
 # must fall back to H2 (the add_Hc reference), NOT H1, and NOT "best among
 # specified" (that reasoning is for the plain 'unconstrained' case only)
-stopifnot(identical(last_used_constraints$R, "R_H2"), identical(last_used_constraints$rhs, "rhs_H2"))
+stopifnot(identical(last_used_constraints$R, R_H2), identical(last_used_constraints$rhs, as.numeric(rhs_H2)))
 stopifnot(length(msgs3) == 0)
 cat("add_Hc = 'H2' complement preferred (NE_hypo=4, out of range): fell back to H2's (the\n")
 cat("reference hypothesis's) own constraints -- not H1, not 'best among specified' --\n")

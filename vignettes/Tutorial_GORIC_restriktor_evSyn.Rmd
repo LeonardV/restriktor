@@ -1,34 +1,51 @@
 ---
 title: "Tutorial for GORIC(A) evidence aggregation"
 author: "Rebecca M. Kuiper"
-date: "`r format(Sys.Date(), '%Y-%m-%d')`"
+date: "`r format(Sys.time(), '%d %B %Y')`"
 output:
-  rmarkdown::html_vignette:
-    toc: true
-    toc_depth: 2
-    number_sections: true
-vignette: >
-  %\VignetteIndexEntry{Tutorial for GORIC(A) evidence aggregation}
-  %\VignetteEngine{knitr::rmarkdown}
-  %\VignetteEncoding{UTF-8}
+  #pdf_document:
+  #  toc: yes
+  html_document:
+    toc: yes
+    toc_float: yes
+    number_sections: yes
+fontsize: 14pt
+editor_options:
+  chunk_output_type: console
 ---
 
+<style>
+body {
+  width: 100%;
+  margin: 0 auto;
+}
+</style>
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(
-  warning = FALSE,
-  message = FALSE,
-  tidy = FALSE,
-  fig.width  = 8,
-  fig.height = 5,
-  dpi        = 150,
-  fig.retina = 2,
-  fig.align  = "center",
-  out.width  = "100%",
-  out.extra  = 'style="height:auto;"'
-)
 
-options(width = 200) 
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(tidy.opts = list(width.cutoff = 80), tidy = TRUE)
+knitr::opts_chunk$set(comment = NA, warning = FALSE)
+options(width = 1200) # width console output
+
+# restriktor package:
+#
+# If you want to use restriktor from github:
+#if (!require("devtools")) install.packages("devtools")
+#library(devtools) 
+#install_github("LeonardV/restriktor")
+#install_github("LeonardV/restriktor", force = TRUE)
+#library(restriktor) # for evSyn and goric function
+#
+# Or possibly:
+if (!require("remotes")) install.packages("remotes") 
+library(remotes) 
+#remotes::install_github("LeonardV/restriktor", ref = "Branch_Rebec", force = TRUE)
+#remotes::install_github("LeonardV/restriktor@Branch_Rebec") #, force = TRUE)
+#library(restriktor) # for evSyn and goric function
+#
+# If you want to use restriktor from CRAN:
+if (!require("restriktor")) install.packages("restriktor")
+library(restriktor) # for evSyn and goric function
 ```
 
 
@@ -36,145 +53,263 @@ options(width = 200)
 This is a tutorial for performing GORIC(A) evidence aggregation using the `evSyn` function from the `restriktor` package. 
 With GORIC(A) evidence aggregation, one aggregates / combines / synthesizes evidence / support for one or more central theories obtained from multiple (diverse / heterogeneous) studies using the GORIC(A).
 
-Two examples using real data are provided. The first example is a step-by-step guide that illustrates GORIC(A) evidence aggregation for a central theory regarding a single relationship, using multiple heterogeneous/diverse studies. 
-
-In the second example, GORIC(A) evidence aggregation is applied to several sets of multiple hypotheses that reflect central theories. 
+Two examples using real data are provided.  
+- The first example is a step-by-step guide that illustrates GORIC(A) evidence aggregation for a central theory regarding a single relationship, using multiple heterogeneous/diverse studies.
+- In the second example, GORIC(A) evidence aggregation is applied to several sets of multiple hypotheses that reflect central theories.  
 Here, data from the research by Berkey and colleagues (1998) is used, which is available in the `metafor` library. 
 
-In each primary study, a central theory is reflected by a (statistical) hypothesis. This hypothesis may differ per primary study, as long as it reflects the central theory. The last section gives an overview of how to specify (study-specific) sets of (study-specific) hypotheses in the `evSyn` function.  
+In both examples, we will show the input for and output of the `evSyn` function, together with the corresponding `evSyn` plot.
+The second example will also show `evSyn` plot options.
+In both examples, the function `leave1studyout` will be demonstrated as well. This function re-runs the evidence synthesis where each time omitting one study; it reports which hypothesis (or better: central theory) is preferred in each reduced set. 
+
+
+In each primary study, a central theory is reflected by a (statistical) hypothesis. This hypothesis may differ per primary study, as long as it reflects the central theory. Section 2 gives an overview of how to specify (study-specific) sets of (study-specific) hypotheses in the `evSyn` function.  
 
 The `evSyn` function currently accepts the following objects as input:  
+
 - a list of vectors with (standardized) parameter estimates;  
 - a list of vectors with log-likelihood values together with a list of vectors with penalty values;  
+- a list of vectors with GORIC(A) values; 
 - a list of vectors with GORIC(A) weights;  
-- a list of vectors with GORIC(A) values;  
-as will become clear in the second example.
+- a list of vectors with ratios of GORIC(A) weights (versus a reference hypothesis / central theory);  
+- a list of objects of class goric;  
+- a data.frame of class escalc from the metafor package or a regular data.frame using the same labeling.  
+
+In the first and last option, `evSyn` will calculate the GORICA first using `goric`.
+Some of the above options will be demonstrated below (in the examples and in Section 3).
  
 
-Three types of approaches to evidence aggregation are possible: "equal", "added", and "average". The latter should be used when doing a multiverse analysis and, thus, when the aim is to average results from multiple analysis on one data set (due to different operationalization choices). The other two can be used when aggregating results from multiple studies.  
-In the added-evidence approach (default), the evidence aggregated from N = 5 studies with n = 100 observations (with support for the central theory) is stronger than if the data came from a single study with n = 5 * 100 = 500 observations (with support for the central theory): it quantifies the support for the central theory being true in each of the studies. The equal-evidence approach takes a data-pooling perspective (the fit parts are summed, while the penalty parts are averaged). However, it only renders the same results as one study with n = 500 observations (i.e., as the GORIC(A) on the pooled data or on fixed-effect meta-analyzed estimates) when the studies render (nearly) the same estimates; otherwise, it is biased towards the failsafe hypothesis, and more so when more studies are combined, while this bias decreases when the sample size per study increases (Kuiper, submitted). Therefore, also inspect the study-specific and cumulative log-likelihood weights (via `summary`).  
-Therefore, the added-evidence approach is recommended for combining conceptual replications and, when the studies can be pooled, additionally the GORIC(A) on meta-analyzed estimates. This tutorial shows code for the added approach; one can adjust it to the equal approach by specifying "type_ev = 'equal'" in the `evSyn` function.
+Three types of approaches for evidence aggregation ('type_ev') are possible:  
+- "equal",  
+- "added", and  
+- "average".  
+The latter should be used when doing a *multiverse* analysis and, thus, when the aim is to average results from multiple analysis on one data set (due to different operationalization choices).
+The other two can be used when aggregating results from multiple studies:
+In case of an *equal-evidence* approach, evidence from N = 5 studies with n = 100 observations (with support for the central theory) is meant to be the same as obtaining evidence from 1 study with n = 5 * 100 = 500 observations (with support for the central theory) -- as in a meta-analysis. Note, however, that this only holds when the studies render (nearly) the same estimates. When the study-specific estimates differ, as is the case for independent samples, the misfit of a hypothesis adds up over the studies, while the complexity is averaged. Consequently, the equal-evidence approach then favors larger hypotheses (e.g., the failsafe), and more so when more studies are combined; with many (small) studies, it can even prefer the failsafe when the central theory is true (Kuiper, in preparation: 'Two types of overall evidence for a central theory using an AIC-type criterion'). When the studies can be pooled (i.e., have the same design and thus the same parameters), I recommend applying the GORICA to the meta-analyzed estimates instead (see the last part of Example 2).
+In the *added-evidence* approach, the evidence aggregated from N = 5 studies with n = 100 observations (with support for the central theory) is stronger than if the data came from a single study with n = 5 * 100 = 500 observations (with support for the central theory). This approach quantifies the support for the central theory being true in each of the studies, which is in line with the aim of conceptual replications (i.e., studies with different designs).  
+When combining (many) underpowered studies, the added-evidence approach can favor the smallest hypothesis, also when it is incorrect. One can detect this by checking the (study-specific and overall) log-likelihood (LL) weights (see the next note).  
+
+For ease, this tutorial only shows code for the added approach, but one can easily adjust it to the equal approach by specifying "type_ev = 'equal'" in the `evSyn` function.  
+However, when the input is a list of i) GORIC(A) values, ii) GORIC(A) weights, or iii) ratios of GORIC(A) weights, equal-evidence approach is not possible (the added-evidence approach is then used instead).
 
 
-Notes:  
+
+*Notes*  
 - In the examples, the evidence from 4 and 5 primary studies are aggregated. It is of course also possible to perform GORIC(A) evidence aggregation on many more studies.  
-- For (more) information regarding interpreting the GORIC(A) output, see 'Guidelines_output_GORIC' (https://github.com/rebeccakuiper/Tutorials).
+- For (more) information regarding interpreting the GORIC(A) output, see 'Guidelines_output_GORIC' (https://github.com/rebeccakuiper/Tutorials).  
+- Checking the log-likelihood (LL) weights: The `evSyn` output also reports the (study-specific and overall) LL weights. As for a single study (see 'Guidelines_output_GORIC'), these can be used for two purposes:  
+  1. *Is the sample size large enough to detect a more complex hypothesis?* When the preferred (central) hypothesis does not have the highest LL weight, the studies are probably underpowered (e.g., to detect a true failsafe). This is especially important for the added-evidence approach, since combining (many) underpowered studies can lead to support for the smallest but incorrect hypothesis. Note that a hypothesis with equality restrictions never has the highest fit, even when it is true.  
+  2. *Is there support for the boundary of hypotheses?* When the LL weights of hypotheses are (approximately) the same, there is support for their boundary/overlap. This check is only needed when the boundary is of interest (e.g., $\beta = 0$ when evaluating $\beta > 0$); not when non-zero bounds reflect a minimum meaningful effect (e.g., $\beta > 0.1$) or when range restrictions are used (e.g., $-0.07 < \mu_1 - \mu_2 < 0.07$). Then, a ratio of GORIC(A) weights of 1 or more is sufficient.  
+- The GORIC(A) weights reflect the (un)certainty about which hypothesis (or better: central theory) is the best, not the size of the effect(s). For example, when a hypothesis stating that an effect is at least medium receives (almost) full support, one can be (very) certain that the effect is at least medium; but it can just as well be (very certainly) just medium. This is illustrated for Set 2 of Example 2.  
 
+
+&nbsp;
+
+
+*Install and load package*
+Next, you find code to load the `evSyn` function from the `restriktor` package, which is needed to perform the analysis. You can find also code to show the documentation for the function in the help-tab.
+```{r, message=FALSE, warning=FALSE, eval = FALSE} 
+## First, install the package, if you have not done this already:
+if (!require("restriktor")) install.packages("restriktor")
+
+## Then, load the packages:
+library(restriktor) # for goric and evSyn function
+```
+```
+# If you want to use restriktor from github:
+#if (!require("devtools")) install.packages("devtools")
+#library(devtools) 
+#install_github("LeonardV/restriktor")
+#install_github("LeonardV/restriktor", force = TRUE)
+#
+# Or possibly:
+#if (!require("remotes")) install.packages("remotes") 
+#library(remotes) 
+##remotes::install_github("LeonardV/restriktor", ref = "Branch_Rebec", force = TRUE)
+#remotes::install_github("LeonardV/restriktor@Branch_Rebec", force = TRUE)
+#library(restriktor) # for evSyn and goric function
+
+# print docs in the help-tab to view arguments and explanations for the function
+#?evSyn
+```
+
+
+&nbsp;
+
+
+---
 
 # Examples with R code 
+
+
+&nbsp;
+
+
 ## Example 1: Relationship previous experience and trust
+
 This example uses data from four studies that investigate whether buyer's trust is affected by previous experiences between a buyer and a seller. The studies investigated this relationship with different statistical models; namely, with linear, probit, and three-level logistic regressions models (which make the parameter estimates incomparable). 
 
 The central theory is that previous experience is positively related to trust.
 The (study-specific) hypothesis that reflect this central theory is $H_{+}: \beta_{past} > 0$, in all four studies. 
 
-In each study, the GORICA weights denote the support for the hypothesis of interest and thus the study-specific support for the central theory. Using GORICA evidence aggregation, the combined/aggregated/synthesized support/evidence for the central theory over all four diverse studies is obtained. Next, the corresponding R code is given.
+In each study, the GORICA weights denote the support for the hypothesis of interest and thus the study-specific support for the central theory.
+Using GORICA evidence aggregation, the combined/aggregated/synthesized support/evidence for the central theory over all four diverse studies is obtained. 
+Next, the corresponding R code is given.
+
+
+&nbsp;
 
 
 ### Data preparation
+
 Load the data and inspect it.
 ```{r, message=FALSE, warning=FALSE}
-data(Kuiper2012estimates)
+dat_Ex1 <- read.table('data/Kuiper2012estimates.txt', 
+                  header = TRUE, sep = '\t')
+dat_Ex1
 ```
-The data consists of four rows and four columns. Each row represents a study. The columns are: `study`: the authors of the study, `year`: the year the study was published, `estimate`: the estimate of $\beta_{past}$, `se`: the standard error of the estimate.
 
-Only the estimates and their standard errors (or better, their variances) are needed to perform GORICA evidence aggregation. Below, you find code to load the `evSyn` function from the `restriktor` package, which is needed to perform the analysis. You can find also code to show the documentation for the function in the help-tab.
-```{r, results='hide', message=FALSE, warning=FALSE}
-## First, install the package, if you have not done this already:
-if (!require("restriktor")) install.packages("restriktor")
+The data consists of four rows and four columns. Each row represents a study. The columns are:  
+`study`: the authors of the study,  
+`year`: the year the study was published,  
+`estimate`: the estimate of $\beta_{past}$,  
+`se`: the standard error of the estimate.  
+Only the estimates and their standard errors (or better, their variances) are needed to perform GORICA evidence aggregation.  
 
-## Then, load the packages:
-library(restriktor) # for the goric function
 
-# If you want to use restriktor from github:
-#if (!require("devtools")) install.packages("devtools")
-#library(devtools) 
-#install_github("LeonardV/restriktor")
-#library(restriktor) # for goric function
+&nbsp;
 
-# print docs in the help-tab to view arguments and explanations for the function
-#?evSyn
-```
 
 ### Data for `evSyn`
-The `evSyn` function requires some pre-processing of the data. Namely, it needs the estimates and their variances as a list of named vectors and as a list of (unnamed) covariance matrices, respectively. Each element in the list must represent a single study.
+
+In this case, the `evSyn` function requires some pre-processing of the data: it needs the estimates and their variances as a list of named vectors and as a list of (unnamed) covariance matrices, respectively. Each element in the list must represent a single study.
 ```{r, message=FALSE, warning=FALSE}
 # set estimates as named vectors and store in list.
-estimates <- lapply(Kuiper2012estimates$estimate, setNames, "beta_past")
+estimates <- lapply(dat_Ex1$estimate, setNames, "beta_past")
 
 # store variances (i.e., the square of the standard errors) 
 # in list of matrices.
-covmats <- lapply(Kuiper2012estimates$se^2, as.matrix)
+covmats <- lapply(dat_Ex1$se^2, as.matrix)
 ```
 
+
+&nbsp;
+
+
 ### Hypotheses
+
 One also needs to specify the (study-specific) theory-based hypothesis to be evaluated, using the name/label of the parameters. The expectation is that positive experiences with the seller in the past will have a positive effect on the buyer's trust. In this example, the same theory-based hypothesis can be used for all studies:
 ```{r, message=FALSE, warning=FALSE}
 Hpos <- 'beta_past > 0'
 ```
-This hypothesis is evaluated against its complement; which equals $'beta\_past < 0'$, in this case. Notably, when the hypothesis and its complement obtain equal support, then this would indicate support for the boundary, that is, the equality-constrained hypothesis $'beta\_past = 0'$.
+
+This hypothesis is evaluated against its complement; which equals $'beta\_past < 0'$ in this case. Notably, when the hypothesis and its complement obtain equal support, then this would indicate support for the boundary, that is, the equality-constrained hypothesis $'beta\_past = 0'$.
+
+
+&nbsp;
+
 
 ### GORICA Evidence Synthesis
+
 Using the created lists and hypothesis, run `evSyn` and obtain the results for GORICA Evidence Synthesis:
 ```{r, message=FALSE, warning=FALSE}
+# Evidence-synthesis (the added-evidence approach)
 evSyn_trust <- evSyn(estimates, VCOV = covmats, 
-                     hypotheses = list(Hpos = Hpos),
-                     # type_ev = 'added', # default
-                     comparison = 'complement')
+                     hypotheses = list(Hpos = Hpos) 
+                     #comparison = 'complement', # default
+                     # type_ev = 'added' # default
+                     )
 
+# Show output
 evSyn_trust
-#summary(evSyn_trust)
-plot(evSyn_trust)
+# Final ratios of GORICA weights:
 #round(evSyn_trust$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(evSyn_trust)
+# Study-specific GORICA weights:
+#evSyn_trust$GORICA_weight_m
+# evSyn plot:
+plot(evSyn_trust)
 ```
-Here, one can see that the final/overall aggregated GORICA weights imply that $H_{+}$ (Hpos) has full support.
-Often a ratio of GORICA weights helps in interpreting the results. Such a ratio represents the relative aggregated support for one hypothesis (or better: central theory) over the other. It is presented in a $M \times M$ matrix, where $M$ is the number of hypotheses in the set, where the diagonals represent the aggregated support of a hypothesis with itself, which is always one.
+
+Here, one can see that the final/overall aggregated GORICA weights imply that $H_{+}$ (Hpos) has full support.  
+
+Often a ratio of GORICA weights helps in interpreting the results. Such a ratio represents the relative aggregated support for one hypothesis (or better: central theory) over the other. It is presented in a $M \times M$ matrix, where $M$ is the number of hypotheses in the set, where the diagonals represent the aggregated support of a hypothesis with itself, which is always one.  
 To quantify the support for the central theory: The central theory $H_{+}$ has 
-7.5e+54 
-<!-- `r round(evSyn_trust$Final_ratio_GORICA_weights[1,2], 0)` -->
-(infinite) times more support that its complement, that is, all other possible theories.
+`r signif(evSyn_trust$Final_ratio_GORICA_weights[1,2], 2)` 
+(i.e., practically infinite) times more support than its complement, that is, all other possible theories.  
+
 The conclusion, thus, would be that positive past experiences with a seller have a positive effect on the buyer's trust in that seller.
 
 
+&nbsp;
 
+
+### Sensitivity/Outlier analysis: Leave one study out
+
+The function `leave1studyout` can be used to obtain insight into possible outlier or influential studies; or stated otherwise: to do a sensitivity analysis on the GORICA Evidence Synthesis. This function re-runs the evidence synthesis where each time omitting one study. It reports which hypothesis is preferred in each reduced set. 
+```{r, message=FALSE, warning=FALSE}
+leave1out <- leave1studyout(evSyn_trust)
+#leave1out 
+leave1out$OverallGoricaWeights
+```
+
+In this example, the conclusion will not change when one of the studies is left out. In all configurations, 'Hpos' is the overall preferred hypothesis (receiving full support).
+
+
+&nbsp;
+
+
+---
 
 ## Example 2: Comparing surgical and non-surgical treatments for periodontal disease
 
+
+&nbsp;
+
+
 ### Background Information \& Data
+
 In the study by Berkey and colleagues (1998), surgical and non-surgical treatments for medium-severity periodontal disease are compared in five trials (i.e., 5 studies). Two outcomes reflect severity: attachment level (AL) and probing depth (PD) one year after the treatment. Higher attachment levels and lower probing depth are indicators of less severity, and are thus preferred.
 
 The effect sizes to be aggregated are the (raw) mean differences, where non-surgical treatment is the reference category. The outcomes are calculated such that a positive value indicates that surgery was more effective in reducing severity than non-surgical treatment. In summary, a positive estimate indicates effectiveness of surgery in either increasing the attachment level or decreasing the probing depth.
+<!-- calculated in such a way that positive values indicate that surgery was more effective than non-surgical treatment in decreasing the probing depth and increasing the attachment level.  -->
 
-First, install and call the `metafor` library to load data from Berkey (1998) and the `restriktor` library to load the `evSyn` function. If needed, it is possible to view the description of the data set and function with the `?` operator or the `help` command. 
+First, install and call the `metafor` library to load data from Berkey et al. (1998) and the `restriktor` library to load the `evSyn` function. If needed, it is possible to view the description of the data set and function with the `?` operator or the `help` command. 
 
-```{r, echo=FALSE, message=FALSE, warning=FALSE}
+```{r, results='hide', message=FALSE, warning=FALSE}
 # To install the packages in R:
 #if (!require("restriktor")) install.packages("restriktor")
-
-# To install restriktor from github:
-# if (!require("devtools")) install.packages("devtools")
-# library(devtools) 
-# install_github("LeonardV/restriktor")
-library(restriktor)
+#
+# If you want to use restriktor from github:
+#| if (!require("pak")) install.packages("pak")
+#| library(pak)
+#| pak::pak("LeonardV/restriktor")
+#| #pak::pkg_install("LeonardV/restriktor")
+#
+library(restriktor) # for goric and evSyn function
 #
 # print docs in the help-tab to view arguments and explanations for the function
 #?evSyn
 
 # Data
-library(metadat)
+#if (!require("metafor")) install.packages("metafor")
+library(metafor)
 dat <- dat.berkey1998
 #
 # print docs in the help-tab to view explanations for the data set
 #?dat.berkey1998
 ```
 
-Let us inspect the `data.frame`.
+Let us inspect the `data.frame`:
 ```{r, message=FALSE, warning=FALSE, eval=FALSE}
 View(dat)
 ```
+
 Each `trial` is one study into the comparison of surgical and non-surgical treatments for severity of periodontal disease one year after treatment. Every study contains two rows in the `dat` data.frame, one for probing depth (PD) and one for attachment level (AL).
 
-To prepare the data in such a way that it can be used as input for `evSyn`, store the estimates and covariance matrices in a list where each element of the list represents a single study.
+We can use the data.frame as input, but we could also use a list of vectors with (standardized) parameter estimates.
+For the latter, we need to prepare the data in such a way that it can be used as input for `evSyn`: store the estimates and covariance matrices in a list where each element of the list represents a single study.
 ```{r, message=FALSE, warning=FALSE}
 # Store estimates in list of named vectors
 estimates <- lapply(seq(1, nrow(dat), 2), function(i)
@@ -189,128 +324,566 @@ covmats <- lapply(seq(1, nrow(dat), 2), function(i)
 ```
 
 
+&nbsp;
+
+
 ### Hypotheses
-Below, you can find three possible (hypothetical) sets of central theories (and the corresponding hypotheses that reflect those).
+
+Below, you can find three possible (hypothetical) sets of central theories and the corresponding hypotheses that reflect those.
 
 *Set 1*  
-One may hypothesize from theory that surgery has a positive effect on probing depth, but a negative effect on attachment level. In each study, this can be reflected by: 
+One may hypothesize from theory that surgery has  
+- a negative effect on attachment level, but  
+- a positive effect on probing depth.  
+In each study, this can be reflected by: 
 <!-- $H1.1: AL < 0; PD > 0$. -->
-$H_{1.1}: \delta_{AL} < 0; \ \delta_{PD} > 0$,
-where $\delta$ denotes the difference in means between surgical and non-surgical treatments.  
+$H_{-+}: \theta_{AL} < 0; \ \theta_{PD} > 0$,
+where $\theta$ denotes the difference in means between surgical and non-surgical treatments.  
 There may also be reason to believe that surgery is too invasive, and thus non-surgery decreases severity on both outcomes compared to surgery: 
 <!-- $H1.2: AL < 0; PD < 0$. -->
-$H_{1.2}: \delta_{AL} < 0; \ \delta_{PD} < 0$.
+$H_{--}: \theta_{AL} < 0; \ \theta_{PD} < 0$.
+<!-- Metafor result: -->
+<!-- On average, surgery is estimated to lead to significantly greater decreases in probing depth (>0),  -->
+<!-- but non-surgery is more effective in increasing the attachment level (<0). -->
 
 *Set 2*  
 Alternatively, it can be the case that there is theory regarding the magnitude of the effect size and one wants to compare it to some cut-off value for that specific effect size type (e.g., when using Cohen’s d or Hedges’ g). In this example, there might be theory regarding the size of the mean differences stating: 
 <!-- $H2: abs(AL) > 0.2; abs(PD) > 0.2$. -->
-$H_{2}: |\delta_{AL}| > 0.2; \ |\delta_{PD}| > 0.2$.
-This states that the difference between the treatments on both outcomes is larger than 0.2.
+$H_{minAbsES}: |\theta_{AL}| > 0.2; \ |\theta_{PD}| > 0.2$.
+This states that the absolute difference between the treatments on both outcomes is larger than 0.2.
 
 *Set 3*  
 As a final example, it might be expected from theory that the absolute size of the effect for $AL$ is smaller than for $PD$. In this example, the comparison of effect sizes can be represented by:
 <!-- $H3: abs(AL) < abs(PD)$. -->
-$H_{3}: |\delta_{AL}| < |\delta_{PD}|$.
+$H_{absComp}: |\theta_{AL}| < |\theta_{PD}|$.
 This states that the absolute effect of surgery on attachment level is smaller than its absolute effect on probing depth.
 
-Next, you can specify the (study-specific) hypotheses, where you now need the variables names or assigned names/labels of the estimates instead of the (Greek) parameter names:
+Next, you can specify the (study-specific) hypotheses, where you now need the variable names or assigned names/labels of the estimates instead of the (Greek) parameter names:
 ```{r, message=FALSE, warning=FALSE}
 # Set 1
 H1.1 <- "AL < 0; PD > 0"
 H1.2 <- "AL < 0; PD < 0"
-#
+
 # Set 2
 H2 <- "abs(AL) > 0.2; abs(PD) > 0.2"
-#
+
 # Set 3
 H3 <- "abs(AL) < abs(PD)"
 ```
 
 
+&nbsp;
+
+
 ### GORICA Evidence Synthesis
+
+
+&nbsp;
+
 
 #### Set 1
 
 In the first set, H1.1 and H1.2 are investigated together, as if these are the hypotheses of interest (and each study uses the same specification, that is, the same set of hypotheses is applied to each study). 
 
+Next, two `evSyn` input specifications are shown.
+Both specification of course lead to same results, which are discussed subsequently.
+
+
+&nbsp;
+
+
+##### Input: list of vectors with parameter estimates
+
 ```{r, message=FALSE, warning=FALSE}
-results_Set1 <- evSyn(object = estimates, VCOV = covmats,
-                      hypotheses = list(H1.1 = H1.1, H1.2 = H1.2)
-                      #comparison = "unconstrained" # default
+# Study names #
+# Instead of using numbers for the studies, one can also attach names to them.
+# Here, the author names will be used, listed in the variable author in the data.frame:
+study_names <- dat[dat$outcome=="AL",]$author
+
+# GORICA evidence synthesis (the added-evidence approach) #
+results_Set1_est <- evSyn(object = estimates, VCOV = covmats,
+                      hypotheses = list(H_neg_pos = H1.1, H_neg_neg = H1.2), # here, you can (re-)label hypotheses
+                      #comparison = "unconstrained" # default (if multiple hypotheses)
                       #type_ev = "added" # default
+                      study_names = study_names
                       )
 
+# Show output
+results_Set1_est
+# Final ratios of GORICA weights:
+#round(results_Set1_est$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_est)
+# Study-specific GORICA weights:
+#results_Set1_est$GORICA_weight_m
+# evSyn plot:
+plot(results_Set1_est)
+```
+
+
+&nbsp;
+
+
+##### Input: data.frame
+
+If there would be only one (effect size) estimate, one can specify the data.frame as the input without an extra data-argument. When not specifying the data-argument 'outcome_col', the function assumes that the parameter of interest is called 'theta'; as it will also mention. The hypotheses should then also use that labeling.  
+When not specifying this argument and having a variable/column called 'outcome', then it assumes you will use the names/labels/levels used there.
+
+In this case, we have two parameters of interest.
+Since we have the variable 'outcome' in our data set (cf. 'dat\$outcome'), we do not need to use the data-argument 'outcome_col'. Next, I will show code in which we do specify the data-argument 'outcome_col'. This argument needs the name of the column that contains the outcome names, which then denotes the labels of our parameters of interest. The hypotheses should then be specified using those outcome names (cf. 'unique(dat\$outcome)'.
+Here, the column is called 'outcome', which contains the names/labels 'AL' and 'PD' (which should then be used in the hypothesis specification, as we did above).
+
+
+```{r, message=FALSE, warning=FALSE}
+# To see the parameter labels/names to be used in the hypotheses:
+unique(dat$outcome)
+
+# Evidence-synthesis (the added-evidence approach)
+results_Set1 <- evSyn(object = dat, 
+                      outcome_col = "outcome", # column with 'AL' & 'PD'; default
+                      hypotheses = list(H_neg_pos = H1.1, H_neg_neg = H1.2),
+                      #comparison = "unconstrained" # default (if multiple hypotheses)
+                      #type_ev = "added" # default
+                      study_names = study_names
+                      )
+
+# Show output
 results_Set1
-# summary(results_Set1)
+# Final ratios of GORICA weights:
+#round(results_Set1$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1)
+# Study-specific GORICA weights:
+#results_Set1$GORICA_weight_m
+# evSyn plot:
 plot(results_Set1)
 ```
 
-Note that the hypotheses are passed as strings within the `list` function, where you can also denote hypothesis names. Note further that the complement cannot be used yet as a safeguard hypothesis; for now, this option is restricted to single order-restricted / theory-based / informative hypothesis. However, if the goal is to compare informative hypotheses, one could just as well use the unconstrained.
 
-When inspecting the Final ratios of GORICA weights:
+&nbsp;
+
+
+##### Intermezzo: Plot options
+
+The evSyn plot is a 'ggplot' and can be changed as such.  
+
+As an example, one could change the x-axis colors based on the value(s) of another variable (in a way, looking at subgroups):
 ```{r}
-round(results_Set1$Final_ratio_GORICA_weights, 2)
+# Change x-axis color #
+# Next, we set the colors based on two subgroups of studies,
+# those published before 1983 (dark-gray) and those published that year or later (black):
+evSynplot <- plot(results_Set1)
+cols_subgroup <- ifelse(dat$year < 1983, "darkgray", "black")
+library(ggplot2)
+evSynplot_subgroup <- evSynplot + theme(axis.text.x = element_text(colour = cols_subgroup))
+evSynplot_subgroup
 ```
-one can see that $H_{1.1}$ is not weak, since the GORICA weights ratio with the unconstrained is larger than 1. Furthermore, that it is convincingly preferred over its alternative $H_{1.2}$: $H_{1.1}$ is practically an infinite amount of times more likely than $H_{1.2}$, given the data. Therefore, it can be concluded that surgical performance has a positive effect on probing depth, but a negative effect on attachment level.
 
-Now, you may also want to investigate $H_{1.1}$ against its complement, which may be helpful for future research:
+As another example, one can overwrite the subtitle:
+```{r}
+# Change subtitle #
+evSynplot_subgroup_subtitle <- evSynplot_subgroup + labs(subtitle = 'For studies published < and >= 1983')
+evSynplot_subgroup_subtitle
+```
+
+
+&nbsp;
+
+
+##### Result
+
+<!-- Note that the hypotheses are passed as strings within the `list` function, where you can also denote hypothesis names. Note further that the complement cannot be used yet as a safeguard hypothesis; for now, this option is restricted to single order-restricted / theory-based / informative hypothesis. However, if the goal is to compare informative hypotheses, one could just as well use the unconstrained. -->
+
+When inspecting the (ratios of) final GORICA weights, one can see that $H_{-+}$ ('H_neg_pos') is not weak, since its final GORICA weight is higher than that of the unconstrained (or: their ratio is larger than 1).
+Furthermore, $H_{-+}$ is convincingly preferred over its alternative $H_{--}$ ('H_neg_neg'): $H_{-+}$ is practically an infinite amount of times more likely than $H_{--}$, given the data. Therefore, it can be concluded that surgical performance has a positive effect on probing depth, but a negative effect on attachment level.
+
+&nbsp;
+
+*Follow-up analysis*
+
+Now, you may also want to investigate $H_{-+}$ ('H_neg_pos') against its complement, which may be helpful for future research:
 
 ```{r}
-results_Set1_H1c <- evSyn(estimates, VCOV = covmats,
-                     hypotheses = list(H1.1 = H1.1),
-                     comparison = 'complement')
+# Evidence-synthesis (the added-evidence approach)
+results_Set1_H1c <- evSyn(#estimates, VCOV = covmats,
+                          object = dat, 
+                          outcome_col = "outcome", # default
+                          hypotheses = list(H_neg_pos = H1.1),
+                          #comparison = 'complement', # default
+                          #type_ev = "added", # default
+                          study_names = study_names
+                          )
 
+# Show output
 results_Set1_H1c
-# summary(results_Set1_H1c)
-plot(results_Set1_H1c)
+# Final ratios of GORICA weights:
 #round(results_Set1_H1c$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_H1c)
+# Study-specific GORICA weights:
+#results_Set1_H1c$GORICA_weight_m
+# evSyn plot:
+plot(results_Set1_H1c)
 ```
-One can see that $H1.1$ is also much more likely than its complement, that is, all other possible hypotheses / theories.
+
+One can see that $H_{-+}$ is also much more likely than its complement, that is, all other possible hypotheses / theories.
+
+
+&nbsp;
+
 
 #### Set 2
 
-In the second set, $H_2$ is the supposed central theory / hypothesis of interest, which will be denoted as H1 because that would be what you probably use in practice when evaluating this set. H1 states that the mean difference between surgery and non-surgery is larger than 0.2 for both outcomes.
+In the second set, $H_{minAbsES}$ is the supposed central theory / hypothesis of interest, which will be denoted as H1 because that would be what you probably use in practice when evaluating this set. Notably, when not specifying a hypothesis label, H1 will also be, by default, the name of this hypothesis.  
+
+H1 states that the mean difference between surgery and non-surgery is larger than 0.2 for both outcomes.
 Note that the same hypothesis specification can be used for all studies.
 
 ```{r}
-results_Set2 <- evSyn(estimates, VCOV = covmats,
-                    hypotheses = list(H1 = H2),
-                    comparison = 'complement')
+# Evidence-synthesis (the added-evidence approach)
+results_Set2 <- evSyn(object = dat, 
+                      outcome_col = "outcome", # default
+                      hypotheses = list(H1 = H2),
+                      #comparison = 'complement', # default
+                      study_names = study_names
+                      )
 
+# Show output
 results_Set2
-# summary(results_Set2)
-plot(results_Set2)
+# Final ratios of GORICA weights:
 #round(results_Set2$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set2)
+# Study-specific GORICA weights:
+#results_Set2$GORICA_weight_m
+# evSyn plot:
+plot(results_Set2)
 ```
-It can be concluded that H1 (i.e., $H_2$) is the best hypothesis (or better: central theory) as it is ($>$ 1 times) more likely than its complement. Hence, it is very likely that the absolute difference between the groups on both outcomes is larger than 0.2.  
+
+It can be concluded that H1 (i.e., $H_{minAbsES}$) is the best hypothesis (or better: central theory) as it is 
+`r round(results_Set2$Final_ratio_GORICA_weights[1,2], 2)`
+($>$ 1) times more likely than its complement. Hence, it is very likely that the absolute difference between the treatments on both outcomes is larger than 0.2.  
+Note that this does not mean that the differences are large: The GORICA weights reflect how certain one can be that the absolute differences are larger than 0.2, not how much larger they are. The differences may very well be just above 0.2; the fixed-effect meta-analyzed estimates (see the last part of this example), for instance, are about $-0.39$ for AL and $0.31$ for PD. To learn more about the size, one could evaluate hypotheses that specify ranges of values (e.g., $0.2 < |\theta| < 0.5$ versus $|\theta| > 0.5$).  
+
 From the Study-specific results (available via the `summary` function) and the plot, it can be seen that the studies show somewhat mixed results: most preferring H1, while Study 3 clearly prefers the complement of H1. When aggregating the evidence, this results (in this case) in support for H1.
+Especially when there are many studies, it can be helpful to order the studies based on study-specific support for the overall best hypothesis (order_studies = "ascending" or "descending"). This way, it is more clear which studies do not find support for the overall best hypothesis, and one can look at study characteristics to find a possible alternative explanation. This of course does not affect the overall evidence/support.
+```{r}
+# Evidence-synthesis (the added-evidence approach)
+# Ordering studies based on ascending support for the overall best central theory
+results_Set2_asc <- evSyn(object = dat, 
+                          outcome_col = "outcome", # default
+                          #hypotheses = list(H2), # default name will be H1 
+                          hypotheses = list(H1 = H2), # this way you can label yourself
+                          order_studies = "ascending",
+                          study_names = study_names)
+
+# Show output
+results_Set2_asc
+# Final ratios of GORICA weights:
+#round(results_Set2_asc$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set2_asc)
+# Study-specific GORICA weights:
+#results_Set2_asc$GORICA_weight_m
+# evSyn plot:
+plot(results_Set2_asc)
+```
+
+If of interest, one can also specify their own order perhaps based on one of the study characteristics:
+```{r}
+# Evidence-synthesis (the added-evidence approach)
+# Ordering studies based on (ascending) year of publication
+order_ascYear <- order(dat[dat$outcome=="AL",]$year)
+results_Set2_ascYear <- evSyn(object = dat, 
+                              outcome_col = "outcome", # default
+                              hypotheses = list(H1 = H2),
+                              study_names = study_names,
+                              order_studies = order_ascYear)
+
+# Show output
+results_Set2_ascYear
+# Final ratios of GORICA weights:
+#round(results_Set2_ascYear$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set2_ascYear)
+# Study-specific GORICA weights:
+#results_Set2_ascYear$GORICA_weight_m
+# evSyn plot:
+plot(results_Set2_ascYear)
+```
+
+
+&nbsp;
+
+
+##### Intermezzo: Study weights
+
+If you want to assign study weights to each of the studies, you can do that with the 'study\_weights' argument:
+
+```{r, message=FALSE, warning=FALSE}
+results_Set2_ascYear_stw <- evSyn(object = dat, 
+                         outcome_col = "outcome", # column with 'AL' & 'PD'; default
+                         hypotheses = list(H1 = H2),
+                         #type = "added", # Default
+                         #comparison = "complement", # default (if one hypothesis)
+                         study_names = study_names, 
+                         order_studies = order_ascYear,
+                         study_weights = c(1/10, 2/10, 3/10, 2/10, 2/10)
+) 
+#
+# Show output
+results_Set2_ascYear_stw
+# Final ratios of GORICA weights:
+#round(results_Set2_ascYear_stw$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set2_ascYear_stw)
+# evSyn plot:
+plot(results_Set2_ascYear_stw)
+```
+
+This most probably changes the results, since studies are weighted differently (no longer equally).
+
+
+&nbsp;
+
+
+
+##### Sensitivity/Outlier analysis: Leave one study out
+
+The function `leave1studyout` can be used to obtain insight into possible outlier or influential studies; or stated otherwise: to do a sensitivity analysis on the GORICA Evidence Synthesis: 
+```{r, message=FALSE, warning=FALSE}
+# Sensitivity / Outlier / Leave-one-study-out analysis
+leave1out_Set2 <- leave1studyout(results_Set2)
+
+# Show output
+#leave1out_Set2 
+leave1out_Set2$OverallGoricaWeights
+```
+
+In this example, the results are not sensitive to the choice of set of studies:
+For all configurations, H1 (i.e., $H_{minAbsES}$) is the best hypothesis (or better: central theory), and it receives full support.
+
+
+&nbsp;
+
 
 #### Set 3
 
-In the final set, the hypothesis of interest is $H_3$, H1 in this set, which states that the negative effect of surgery on attachment level is smaller than the positive effect on probing depth.
+In the third set, the hypothesis (or better: central theory) of interest is $H_{absComp}$, H1 in this set, which states that the negative effect of surgery on attachment level is smaller than the positive effect on probing depth.
 Also here, the same hypothesis specification can be used for all studies.
 
 ```{r}
-results_Set3 <- evSyn(estimates, VCOV = covmats,
-                    hypotheses = list(H1 = H3),
-                    comparison = 'complement')
+# Evidence-synthesis (the added-evidence approach)
+results_Set3 <- evSyn(object = dat, 
+                      outcome_col = "outcome", # default
+                      hypotheses = list(H1 = H3),
+                      study_names = study_names)
 
+# Show output
 results_Set3
-# summary(results_Set3)
-plot(results_Set3)
+# Final ratios of GORICA weights:
 #round(results_Set3$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set3)
+# Study-specific GORICA weights:
+#results_Set3$GORICA_weight_m
+# evSyn plot:
+plot(results_Set3)
 ```
-The output shows that the complement of H1 is 
+
+The output shows that H1 (i.e., $H_{absComp}$) is 
+`r round(results_Set3$Final_ratio_GORICA_weights[1,2], 2)`
+times more likely than its complement. 
+Hence, the complement of H1 is 
 `r round(results_Set3$Final_ratio_GORICA_weights[2,1], 2)`
-times more likely than H1 (i.e., $H_3$) itself.  
+times more likely than H1 (i.e., $H_{absComp}$) itself.  
+
 From the Study-specific results (available via the `summary` function) and the plot, it can be seen that the studies show mixed results. When aggregating the evidence, this results (in this case) in support for the complement of H1.
 
 
+&nbsp;
+
+
+##### Sensitivity/Outlier analysis: Leave one study out
+
+The function `leave1studyout` can be used to obtain insight into possible outlier or influential studies; or stated otherwise: to do a sensitivity analysis on the GORICA Evidence Synthesis: 
+```{r, message=FALSE, warning=FALSE}
+leave1out_Set3 <- leave1studyout(results_Set3)
+leave1out_Set3 
+#leave1out_Set3$OverallGoricaWeights
+```
+
+In this example, the results are sensitive to the choice of set of studies.
+The conclusion even changes when study nr. 2 called 'Lindhe et al.' is left out. 
+When one would leave that study out, H1 (i.e., $H_{absComp}$) is the overall best hypothesis (or better: central theory), receiving almost full support.
+When one of the other studies would be left out, then the overall GORICA weight for the complement varies between 
+`r round(min(leave1out_Set3$OverallGoricaWeights[-2,2]), digits = 3)`
+and
+`r round(max(leave1out_Set3$OverallGoricaWeights[-2,2]), digits = 3)`;
+where the overall support based on all studies was
+`r round(results_Set3$Cumulative_GORICA_weights[5,2], digits = 3)`.  
+
+When ordering the studies based on study-specific support for the overall best hypothesis (central theory), it also becomes more clear that the second study is an influential study:
+<!-- It can be helpful to order the studies based on study-specific support for the overall best hypothesis (which can be helpful for exploring possible alternative explanations via study characteristics):  -->
+```{r}
+# Evidence-synthesis (the added-evidence approach)
+results_Set3_asc <- evSyn(object = dat, 
+                          outcome_col = "outcome", # default
+                          hypotheses = list(H1 = H3), 
+                          order_studies = "ascending",
+                          study_names = study_names)
+
+# Show output
+results_Set3_asc
+# Final ratios of GORICA weights:
+#round(results_Set3_asc$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set3_asc)
+# Study-specific GORICA weights:
+#results_Set3_asc$GORICA_weight_m
+# evSyn plot:
+plot(results_Set3_asc)
+```
+
+When you would perform GORICA evidence synthesis for the set of studies leaving the second one out, then this results in:
+```{r, message=FALSE, warning=FALSE}
+dat_subset <- dat[dat$trial!=2,]
+study_names_subset <- study_names[-2]
+results_Set3_asc_subset <- evSyn(object = dat_subset, 
+                                 outcome_col = "outcome", # default
+                                 hypotheses = list(H1 = H3), 
+                                 order_studies = "ascending",
+                                 study_names = study_names_subset)
+
+# Show output
+results_Set3_asc_subset
+# Final ratios of GORICA weights:
+#round(results_Set3_asc_subset$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set3_asc_subset)
+# Study-specific GORICA weights:
+#results_Set3_asc_subset$GORICA_weight_m
+# evSyn plot:
+plot(results_Set3_asc_subset)
+```
+
+
+&nbsp;
+
+
+###  Alternative: GORICA on meta-analysis estimates
+
+Above, GORICA evidence synthesis was applied to results of studies with homogeneous designs / comparable estimates. In such a case, one can also perform a meta-analysis and subsequently evaluate the central theories using the GORICA.  
+
+More information can be found in:  
+Kuiper, R. M. (2022). How to Evaluate Theory-Based Hypotheses in Meta-Analysis Using an AIC-Type Criterion. Entropy, 24(11), Article 1525. https://doi.org/10.3390/e24111525 
+
+
+When doing this, first conduct a meta-analysis (using 'rma.mv' from 'metafor').
+<!-- (using 'rma.mv' from 'metafor'; cf. https://www.metafor-project.org/doku.php/analyses:berkey1998).  -->
+Then, evaluate the central theories using the `goric` function (from the `restriktor` package).  
+Notably, you can use the `metafor` object as input (but you could also extract the estimates of interest and their covariance matrix from the `metafor` object and use those, where you possibly want to re-label the estimate names).
+
+Notably, the GORICA can be applied to fixed-effects, random-effects, and mixed-effects models. Next, the fixed-effects model is used:
+
+```{r, message=FALSE, warning=FALSE}
+# 1. Meta-analysis 
+
+# Install and load metafor package
+#if (!require("metafor")) install.packages("metafor")
+library(metafor)
+
+#Construct the full (block-diagonal) variance-covariance for all studies:
+V <- vcalc(vi=1, cluster=author, rvars=c(v1i, v2i), data=dat)
+
+# Run a multivariate model to meta-analyze the two outcomes simultaneously: 
+res_metaan <- rma.mv(yi, V, mods = ~ 0 + outcome,
+                     data = dat, method = "ML")
+print(res_metaan, digits=3)
+
+# Note
+# When looking at the forest plot, you can also see the mixed results from these studies:
+#forest(res_metaan)
+
+
+# 2. Apply GORICA on meta-analysis estimates 
+
+# Check names of the overall estimates,
+# these need to be used in the hypothesis specification:
+names(coef(res_metaan))
+
+# Hypotheses
+H_neg_pos <- "outcomeAL < 0; outcomePD > 0"
+H_neg_neg <- "outcomeAL < 0; outcomePD < 0"
+
+# GORICA on meta-analyzed, overall estimates
+results_metaan_GORICA <- goric(res_metaan,
+                               hypotheses = list(H_neg_pos = H_neg_pos,
+                                                 H_neg_neg = H_neg_neg)
+                               #comparison = "unconstrained" # default (if multiple hypotheses)
+                               #type = "gorica" # default
+                               )
+
+# Show output
+results_metaan_GORICA
+round(results_metaan_GORICA$ratio.gw, 2)
+#sprintf("%.2e", results_metaan_GORICA$ratio.gw)
+#summary(results_metaan_GORICA)
+```
+
+
+&nbsp;
+
+
+*Conclusion:*  
+
+When inspecting the (ratios of) GORICA weights, one can see that $H_{-+}$ ('H_neg\_pos') is not weak, since its GORICA weight is higher than that of the unconstrained (or: their ratio is larger than 1).
+Furthermore, that it is convincingly preferred over its alternative $H_{--}$ ('H_neg\_neg'). 
+
+More precise, based on the overall, meta-analyzed estimates, it is most likely that $H_{-+}$ is correct.
+
+Therefore, it can be concluded that surgical performance has a positive effect on probing depth, but a negative effect on attachment level.
+
+Note: The results for the GORICA on the meta-analysis (cf. GORICA weights) closely resemble those of the equal-evidence synthesis. This is the case here, because all study-specific estimates are in agreement with $H_{-+}$. It does not hold in general: When the study-specific estimates differ, for instance, when some studies are not in agreement with the preferred hypothesis (like Study 3 for $H_{minAbsES}$ in Set 2), the equal-evidence approach can render (much) less support for the preferred hypothesis than the GORICA on the (fixed-effect) meta-analyzed estimates; since the misfit of a hypothesis adds up over the studies, while the complexity is averaged (Kuiper, in preparation).
+<!-- Additionally, the results for the GORICA on the RE meta-analysis (cf. GORICA weights) resemble that of the equal-evidence synthesis less closely but quite close; they do lead to the same preferred central theory. -->
+
+
+&nbsp;
+
+
+*Possible follow-up analysis:* 
+
+Now, you may also want to investigate $H_{-+}$ ('H_neg\_pos') against its complement, which may be helpful for future research:
+
+```{r}
+# GORICA on meta-analyzed, overall estimates
+results_metaan_GORICA_H1c <- goric(res_metaan,
+                                   hypotheses = list(H_neg_pos = H_neg_pos)
+                                   #comparison = "complement" # default (if one hypothesis)
+                                   #type = "gorica" # default
+                                   )
+
+# Show output
+results_metaan_GORICA_H1c
+# summary(results_metaan_GORICA_H1c)
+```
+
+One can see that $H_{-+}$ is also much more likely than its complement, that is, all other possible hypotheses / theories.
+
+
+&nbsp;
+
+
+---
+
 # Specifying sets of hypotheses in `evSyn`
+
 In the examples above, the set of hypotheses (reflecting the central theories) are the same for all studies. This does not need to be the case. Note: The number of hypotheses per study-specific set is always the same, but the specification of the (study-specific) hypotheses does not need to be the same for all studies.
 
 If the specification of hypotheses differ per study, then one needs to specify the sets of hypotheses per study. Below, one can find examples of code to specify sets of hypotheses in the `evSyn` function in the case of having (for ease) 3 primary studies; for both the cases where there are two or 1 central theories (excluding the failsafe).  
-Below, you can find the following three blocks of examples:  
+
+Below, you can find the following three blocks of examples: 
+
 - for having one set of 2 hypotheses for all 3 studies;  
 - for having 3 study-specific sets (containing 2 study-specific hypotheses);  
   including some incorrect specification;  
@@ -335,6 +908,7 @@ Hypo_studies <- list(Hpos = H1, Hneg = H2)
 # Note that, in each study, 
 # the parameter estimate names should be the same.
 ```
+
 ```{verbatim}
 # If you have study-specific sets for your 3 studies,
 # then you should specify 3 lists in one list.
@@ -396,33 +970,122 @@ Hypo_studies <- list(list(Hpos = H1_St1),
 ```
 
 
+&nbsp;
+
+
+---
+
 # Types of input for `evSyn`
 
-Estimates and their variance-covariance matrices are not necessary the perform evidence synthesis. The `evSyn` function also works with GORIC(A) values or GORIC(A) weights, as well as with log-likelihood and penalty values. This is shown, suing Set 1 of Example 2, in the next subsections.
+Estimates and their variance-covariance matrices are not necessary to perform evidence synthesis. The `evSyn` function also works with GORIC(A) values or GORIC(A) weights, as well as with log-likelihood and penalty values. This is shown, using Set 1 of Example 2, in the next subsections.
 
 Notably, when using GORIC(A) values, GORIC(A) weights, or log-likelihood and penalty values as input, you do not need to specify the hypotheses in `evSyn`. That is because the hypotheses were provided previously when calculating the values/weights with `goric`. Nevertheless, to avoid confusion, `hypo_names` can be used for a better labeling in the output, as will be demonstrated below.
 
 
+&nbsp;
+
+
 ## using Estimates and Covariance Matrix
 
-As show above, one can use estimates and their variance-covariance matrices as input for GORIC(A) evidence synthesis:
+As shown above, one can use estimates and their variance-covariance matrices as input for GORIC(A) evidence synthesis:
 
 ```{r, message=FALSE, warning=FALSE}
+# Evidence-synthesis (the added-evidence approach)
 results_Set1 <- evSyn(object = estimates, VCOV = covmats,
                       hypotheses = list(H1.1 = H1.1, H1.2 = H1.2)
-                      #comparison = "unconstrained" # default
+                      #comparison = "unconstrained" # default (if multiple hypotheses)
                       #type_ev = "added" # default
                       )
 
+# Show output
 results_Set1
-# summary(results_Set1)
+# Final ratios of GORICA weights:
+#round(results_Set1$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1)
+# Study-specific GORICA weights:
+#results_Set1$GORICA_weight_m
+# evSyn plot:
 plot(results_Set1)
+```
+
+
+&nbsp;
+
+
+## using Log-likelihood and Penalty Values
+
+One can also perform evidence aggregation using log-likelihood and penalty values.
+
+Here, these values (as vectors) are retrieved from `goric` functions. It is also possible to concatenate numerical values using `c()` and create two vectors: one containing the log-likelihood values of each study and one containing the penalties of each study. 
+Then, you should make two lists of the study-specific vectors, which then should be fed into `evSyn`, in the `object` and `PT` arguments, respectively.
+
+```{r}
+# goric objects needed to obtain the GORICA values from
+gorica_Study1 <- goric(estimates[[1]], VCOV = covmats[[1]], hypotheses = list(H1.1 = H1.1,
+    H1.2 = H1.2))
+gorica_Study2 <- goric(estimates[[2]], VCOV = covmats[[2]], hypotheses = list(H1.1 = H1.1,
+    H1.2 = H1.2))
+gorica_Study3 <- goric(estimates[[3]], VCOV = covmats[[3]], hypotheses = list(H1.1 = H1.1,
+    H1.2 = H1.2))
+gorica_Study4 <- goric(estimates[[4]], VCOV = covmats[[4]], hypotheses = list(H1.1 = H1.1,
+    H1.2 = H1.2))
+gorica_Study5 <- goric(estimates[[5]], VCOV = covmats[[5]], hypotheses = list(H1.1 = H1.1,
+    H1.2 = H1.2))
+
+# Log-likelihood (LL) values: list of LL values for each of the five studies
+LL_Set1 <- list(gorica_Study1$result[,2], gorica_Study2$result[,2],
+                gorica_Study3$result[,2], gorica_Study4$result[,2],
+                gorica_Study5$result[,2])
+#
+# Penalty (PT) values: list of PT values for each of the five studies
+PT_Set1  <- list(gorica_Study1$result[,3], gorica_Study2$result[,3],
+                 gorica_Study3$result[,3], gorica_Study4$result[,3],
+                 gorica_Study5$result[,3])
+
+# GORICA evidence synthesis (the added-evidence approach)
+results_Set1_LLandPT <- evSyn(LL_Set1, PT = PT_Set1
+                              #type_ev = "added" # Default)
+                              )
+
+# Show output
+results_Set1_LLandPT
+# Final ratios of GORICA weights:
+#round(results_Set1_LLandPT$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_LLandPT)
+# Study-specific GORICA weights:
+#results_Set1_LLandPT$GORICA_weight_m
+# evSyn plot:
+plot(results_Set1_LLandPT)
+```
+
+The results lead us to the same output as above of course. 
+
+In cases where hypotheses names may be confusing, as it is here, it is recommended to use the `hypo_names` function argument to make the results more accessible. In this example, the function would be:
+
+```{r}
+# Evidence-synthesis (the added-evidence approach)
+# Here, with specifying your own names/labeling for the central theories / hypotheses
+results_Set1_LLandPT <- evSyn(LL_Set1, PT = PT_Set1, 
+                              hypo_names = c("H1.1", "H1.2", "Hu"))
+
+# Show output
+results_Set1_LLandPT
+# Final ratios of GORICA weights:
+#round(results_Set1_LLandPT$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_LLandPT)
+# Study-specific GORICA weights:
+#results_Set1_LLandPT$GORICA_weight_m
+# evSyn plot:
+plot(results_Set1_LLandPT)
 ```
 
 ## using GORIC(A) Values
 
-The GORIC(A) values can be used as input by creating a vector with the `c()` command; e.g., c(gorica_H1, gorica_H2, gorica_Hu).  
-Below, the GORICA values are subtracted from a goric object.
+The GORIC(A) values can be used as input by creating a vector with the `c()` command; e.g., c(gorica\_H1, gorica\_H2, gorica\_Hu).  
+Below, the GORICA values are extracted from a goric object.
 
 ```{r}
 # goric objects needed to obtain the GORICA values from
@@ -441,95 +1104,216 @@ gorica_Study5 <- goric(estimates[[5]], VCOV = covmats[[5]],
 GORICA <- list(gorica_Study1$result[,4], gorica_Study2$result[,4],
                gorica_Study3$result[,4], gorica_Study4$result[,4],
                gorica_Study5$result[,4])
-# GORICA
+#GORICA
 
-# GORICA evidence synthesis
-results_Set1_gorica <- evSyn(GORICA)
-#
+# GORICA evidence synthesis (the added-evidence approach)
+results_Set1_gorica <- evSyn(GORICA,
+                            #type_ev = "added", # default. Btw "equal" not possible here.
+                            hypo_names = c("H1.1", "H1.2", "Hu"))
+
+# Show output
 results_Set1_gorica
-# summary(results_Set1_gorica)
-#plot(results_Set1_gorica)
+# Final ratios of GORICA weights:
 #round(results_Set1_gorica$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_gorica)
+# Study-specific GORICA weights:
+#results_Set1_gorica$GORICA_weight_m
+# evSyn plot:
+plot(results_Set1_gorica)
 ```
 
 The results lead us to the same output as above of course. 
 
-In cases where hypotheses names may be confusing, as it is here, it is recommendable that the user utilize the `hypo_names` function argument to make the results more accessible. In this example, the function would be:
+Bear in mind that equal-evidence approach is not possible; the added-evidence approach is then used instead.
 
-```{r}
-results_Set1_gorica <- evSyn(GORICA, 
-                             hypo_names = c("H1.1", "H1.2", "Hu"))
-#
-results_Set1_gorica
-# summary(results_Set1_gorica)
-#plot(results_Set1_gorica)
-#round(results_Set1_gorica$Final_ratio_GORICA_weights, 2)
-```
+
+&nbsp;
 
 
 ## using GORIC(A) Weights
-Similarly, the GORIC(A) weights can be used:
+
+Similarly, the GORIC(A) weights can be used (or posterior model probabilities, rendered from Bayesian model selection): 
 ```{r}
 # list of GORICA weights for each of the five studies
 GORICAweights <- list(gorica_Study1$result[,7], gorica_Study2$result[,7],
-               gorica_Study3$result[,7], gorica_Study4$result[,7],
-               gorica_Study5$result[,7])
-# GORICAweights
+                      gorica_Study3$result[,7], gorica_Study4$result[,7],
+                      gorica_Study5$result[,7])
+#GORICAweights
 
-# GORICA evidence synthesis
-results_Set1_gw <- evSyn(GORICAweights, 
-                         hypo_names = c("H1.1", "H1.2", "Hu"))
-#
-results_Set1_gw
-#summary(results_Set1_gw)
-#plot(results_Set1_gw)
-#round(results_Set1_gw$Final_ratio_GORICA_weights, 2)
-```
-
-### Note
-Instead of using GORIC(A) weights, one could also use posterior model probabilities (rendered from Bayesian model selection).
-
-
-<!-- TO DO -->
-<!-- txt ook ratio of GORIC(A) weights. -->
-<!-- Dan iets als: -->
-<!-- ### Note -->
-<!-- Instead of using the ratios of GORIC(A) weights, one could also use Bayes factors (rendered from Bayesian model selection). -->
-
-
-## using Log-likelihood and Penalty Values
-
-One can also perform evidence aggregation using log-likelihood and penalty values.
-
-Here, these values (as vectors) are retrieved from the `goric` functions ran before. It is also possible to concatenate numerical values using `c()` and create two vectors: one containing the log-likelihood values of each study and one containing the penalties of each study. 
-Then, you should make two lists of the study-specific vectors, which then should be fed into `evSyn`, in the `object` and `PT` arguments, respectively.
-
-```{r}
-# Log-likelihood values
-LL_Set1 <- list(gorica_Study1$result[,2], gorica_Study2$result[,2],
-                gorica_Study3$result[,2], gorica_Study4$result[,2],
-                gorica_Study5$result[,2])
-# Penalty values
-PT_Set1  <- list(gorica_Study1$result[,3], gorica_Study2$result[,3],
-                 gorica_Study3$result[,3], gorica_Study4$result[,3],
-                 gorica_Study5$result[,3])
-
-# GORICA evidence synthesis
-results_Set1_LLandPT <- evSyn(LL_Set1, PT = PT_Set1,
-                            #type_ev = "added", # Default
+# GORICA evidence synthesis (the added-evidence approach)
+results_Set1_gw <- evSyn(GORICAweights,
+                            #type_ev = "added", # default. Btw "equal" not possible here.
                             hypo_names = c("H1.1", "H1.2", "Hu"))
-#
-results_Set1_LLandPT
-# summary(results_Set1_LLandPT)
-#plot(results_Set1_LLandPT)
-#round(results_Set1_LLandPT$Final_ratio_GORICA_weights, 2)
+
+# Show output
+results_Set1_gw
+# Final ratios of GORICA weights:
+#round(results_Set1_gw$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_gw)
+# Study-specific GORICA weights:
+#results_Set1_gw$GORICA_weight_m
+# evSyn plot:
+#plot(results_Set1_gorica)
 ```
+
 Once more, one can see that the results do not change when the function arguments changed (as it denotes the same input). Any of these methods is suitable for aggregating evidence over multiple studies.
 
-As in the previous sections, it is not necessary to specify the hypotheses in `evSyn`. However, to avoid confusion, `hypo_names` is used for a better labeling in the output.
+As in the previous sections, it is not necessary to specify the hypotheses in `evSyn`. However, to avoid confusion, `hypo_names` is used for a better labeling in the output.  
+
+Bear in mind that equal-evidence approach is not possible; the added-evidence approach is then used instead.
 
 
-<!-- TO DO goric objecten! -->
+&nbsp;
+
+
+## using ratio of GORIC(A) weights
+
+The ratios of GORIC(A) weights (rgw) can be used as input (or Bayes factors, rendered from Bayesian model selection). One can use it by creating a vector with the `c()` command; e.g., c(rgw\_H1\_vs\_H1, rgw\_H2\_vs\_H1, rgw\_Hu\_vs\_H1). You need to pick the ratios for all hypotheses versus one reference hypothesis.
+Below, the ratios of GORIC(A) weights are extracted from a goric object, where we pick 'H1.1' as the reference hypothesis.
+
+Then, you should make a list of these vectors, which then should be fed into `evSyn` (in the `object` input argument):
+
+```{r}
+# goric objects needed to obtain the GORICA values from
+gorica_Study1 <- goric(estimates[[1]], VCOV = covmats[[1]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study2 <- goric(estimates[[2]], VCOV = covmats[[2]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study3 <- goric(estimates[[3]], VCOV = covmats[[3]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study4 <- goric(estimates[[4]], VCOV = covmats[[4]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study5 <- goric(estimates[[5]], VCOV = covmats[[5]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+
+# list of ratio of GORICA weights (RGW) for each of the five studies
+# for all hypotheses versus H1.1; 
+# thus, use column 1 of the ratio of GORICA weights output ('ratio.gw'):
+RGW <- list(gorica_Study1$ratio.gw[,1], gorica_Study2$ratio.gw[,1],
+            gorica_Study3$ratio.gw[,1], gorica_Study4$ratio.gw[,1],
+            gorica_Study5$ratio.gw[,1])
+#RGW
+
+# GORICA evidence synthesis (the added-evidence approach)
+results_Set1_rgw <- evSyn(RGW, # or: object = RGW
+                          #type_ev = "added", # default. Btw "equal" not possible here.
+                          hypo_names = c("H1.1", "H1.2", "Hu"))
+
+# Show output
+results_Set1_rgw
+# Final ratios of GORICA weights:
+#round(results_Set1_rgw$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_rgw)
+# Study-specific GORICA weights:
+#results_Set1_rgw$GORICA_weight_m
+# evSyn plot:
+#plot(results_Set1_rgw) 
+```
+
+This leads to the same conclusions etcetera as for the other input types, but note that you obtain other and extra output as well:  
+
+- You additionally obtain 'Ratio of GORICA weights' (versus the reference hypothesis).  
+- You additionally obtain 'Difference in GORICA values' (versus the reference hypothesis).  
+- You do not obtain GORIC(A) values, since these are not available with this input. 
+
+Bear in mind that equal-evidence approach is not possible; the added-evidence approach is then used instead.
+
+
+&nbsp;
+
+
+## using goric objects
+
+The goric objects can be used as input.
+
+Then, you should make a list of these, which then should be fed into `evSyn` (in the `object` input argument).
+
+```{r}
+# goric objects needed to obtain the GORICA values from
+gorica_Study1 <- goric(estimates[[1]], VCOV = covmats[[1]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study2 <- goric(estimates[[2]], VCOV = covmats[[2]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study3 <- goric(estimates[[3]], VCOV = covmats[[3]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study4 <- goric(estimates[[4]], VCOV = covmats[[4]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+gorica_Study5 <- goric(estimates[[5]], VCOV = covmats[[5]],
+                       hypotheses = list(H1.1=H1.1, H1.2=H1.2))
+
+# list of goric objects for each of the five studies
+goric_obj <- list(gorica_Study1, gorica_Study2,
+                  gorica_Study3, gorica_Study4,
+                  gorica_Study5)
+#goric_obj
+
+# GORICA evidence synthesis (the added-evidence approach)
+results_Set1_goric_obj <- evSyn(goric_obj
+                                #type_ev = "added" # default
+                                )
+
+# Show output
+results_Set1_goric_obj
+# Final ratios of GORICA weights:
+#round(results_Set1_goric_obj$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_Set1_goric_obj)
+# Study-specific GORICA weights:
+#results_Set1_goric_obj$GORICA_weight_m
+# evSyn plot:
+#plot(results_Set1_goric_obj)
+```
+
+
+&nbsp;
+
+
+## using a data.frame
+
+One can also use a data.frame of class escalc from the metafor package or a regular data.frame using the same labeling.
+
+This is used in Example 2 above and is also demonstrated below.
+
+Notes:  
+
+- Like when the estimates and their covariance matrices are input, a list of hypotheses should be specified. Then, the evSyn function will run goric() on the input.  
+- In this case, we have two parameters of interest and, thus, we have to specify the data-argument ‘outcome_col’. This argument needs the name of the column that contains the outcome names. The hypotheses should then be specified using those outcome names. Here, the column is called ‘outcome’, which contains the names/labels ‘AL’ and ‘PD’ (which are also used in the hypothesis specification).
+
+
+```{r}
+# data.frame
+dat <- dat.berkey1998
+#dat
+
+# Hypotheses
+H1.1 <- "AL < 0; PD > 0"
+H1.2 <- "AL < 0; PD < 0"
+
+# GORICA evidence synthesis (the added-evidence approach)
+results_data.frame <- evSyn(dat, # the data.frame
+                      outcome_col = "outcome", # column with labels used for the hypotheses; default
+                      hypotheses = list(H_neg_pos = H1.1, H_neg_neg = H1.2), # set of hypotheses
+                      #comparison = "unconstrained" # default (if multiple hypotheses)
+                      #type_ev = "added" # default
+                      study_names = study_names # Optional, will be used in the output
+                      )
+
+# Show output
+results_data.frame
+# Final ratios of GORICA weights:
+#round(results_data.frame$Final_ratio_GORICA_weights, 2)
+# Study-specific and final/overall output:
+#summary(results_data.frame)
+# Study-specific GORICA weights:
+#results_data.frame$GORICA_weight_m
+# evSyn plot:
+#plot(results_data.frame)
+```
+
+
 
 
 [//]: #The following line is needed to prevent R Markdown from including a lot of white space below the last content.

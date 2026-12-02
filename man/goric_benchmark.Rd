@@ -12,10 +12,10 @@
 \usage{
   benchmark(object, model_type = c("asymp", "means"), \dots)
   
-  benchmark_means(object, pop_es = NULL, ratio_pop_means = NULL, 
-                  group_size = NULL, alt_group_size = NULL, 
-                  quant = NULL, iter = NULL, 
-                  control = list(), 
+  benchmark_means(object, pop_es = NULL, ratio_pop_means = NULL,
+                  group_size = NULL, alt_group_size = NULL, Href = NULL,
+                  quant = NULL, iter = NULL,
+                  control = list(),
                   ncpus = 1, seed = NULL,
                   iter_adequacy_band = c(0.495, 0.505),
                   iter_stability_tol = 1,
@@ -23,9 +23,10 @@
                   hypo_rate_threshold = 1,
                   threshold_rlw = 1, priorICweights = NULL, \dots)
 
-  benchmark_asymp(object, pop_est = NULL, sample_size = NULL, 
-                  alt_sample_size = NULL, quant = NULL, iter = NULL, 
-                  control = list(), 
+  benchmark_asymp(object, pop_est = NULL, sample_size = NULL,
+                  alt_sample_size = NULL, Href = NULL, H_NE = NULL,
+                  quant = NULL, iter = NULL,
+                  control = list(),
                   ncpus = 1, seed = NULL,
                   iter_adequacy_band = c(0.495, 0.505),
                   iter_stability_tol = 1,
@@ -104,6 +105,37 @@
   square roots of the ratios of the original and alternative sample sizes). 
   If \code{sample_size} contains one value per parameter and \code{alt_sample_size} 
   is a single number, that number is used for each parameter (e.g., each group).}
+  \item{Href}{The reference hypothesis the benchmark is computed relative to:
+  either its name (as it appears in \code{object$result$model}, e.g.
+  \code{"H1"}) or its 1-based row index in that same order. This includes the
+  safeguard rows \code{"unconstrained"} and \code{"complement"} (or
+  \code{"Complement of <add_Hc>"} for a \code{goric(..., add_Hc = ...)}
+  object). By default (\code{NULL}), the best-supported hypothesis overall is
+  used, exactly as before this argument existed. Setting \code{Href}
+  explicitly also determines the \code{"No inequalities"}/\code{"No effect"}
+  baseline population (see \code{pop_est}/\code{pop_es}), unless overridden by
+  \code{H_NE} (\code{benchmark_asymp} only; see below). Wherever the benchmark
+  output would otherwise say \dQuote{Preferred Hypothesis}, it says
+  \dQuote{Reference Hypothesis} instead whenever \code{Href} was set to a
+  hypothesis other than the best-supported one -- and in that case
+  \code{\link{print.benchmark}} reports both names, e.g.
+  \code{"Reference Hypothesis: H2 (best-supported overall: H1)"}, so neither
+  reading is left implicit. If \code{Href}/the best-supported hypothesis
+  points at the \code{"unconstrained"} safeguard row, the \code{"No
+  inequalities"} population falls back to the best-supported of the
+  \emph{specified} hypotheses, with a message (since this may not be obvious);
+  if it points at the \code{"complement"} (or \code{"Complement of
+  <add_Hc>"}) safeguard row, the fallback is the (single, or \code{add_Hc})
+  reference hypothesis itself, silently, since that is unambiguous.}
+  \item{H_NE}{\code{benchmark_asymp} only. Overrides, independently of
+  \code{Href}, which hypothesis the \code{"No inequalities"} baseline
+  population is projected from -- accepting the same name-or-index values and
+  safeguard-row eligibility as \code{Href}. Use this when you want the
+  benchmark output itself computed relative to one hypothesis (via
+  \code{Href}) while the \code{"No inequalities"} population is still built
+  from a different one. By default (\code{NULL}), the baseline follows
+  \code{Href} (or, if that is also \code{NULL}, the best-supported hypothesis
+  overall), exactly as before \code{Href}/\code{H_NE} existed.}
   \item{quant}{Quantiles for benchmarking results. Defaults 5\%, 35\%, 50\%, 65\%, 95\%.}
   \item{iter}{The number of iterations (draws) for benchmarking. By default
   (\code{NULL}), the number of draws is set automatically: the benchmark starts with
@@ -300,7 +332,16 @@
   class \code{benchmark_means}, \code{benchmark}, and \code{list} or 
   \code{benchmark_asymp}, \code{benchmark}, and \code{list} containing the 
   results of the benchmark analysis.
-  Among others, it contains \code{hypothesis_rate} and \code{rate_rlw} (per
+  Among others, it contains \code{pref_hypo_name} (the hypothesis the
+  benchmark output is actually computed relative to: \code{Href} if supplied,
+  else the best-supported hypothesis overall) and \code{best_hypo_name} (the
+  best-supported hypothesis overall, always computed regardless of whether
+  \code{Href} was supplied); \code{href_is_custom} is \code{TRUE} only when
+  \code{Href} was supplied and differs from \code{best_hypo_name} -- this is
+  what determines whether \code{print.benchmark}/\code{plot.benchmark} label
+  it "Reference Hypothesis" (and, for \code{print.benchmark}, also report
+  \code{best_hypo_name}) instead of "Preferred Hypothesis".
+  It also contains \code{hypothesis_rate} and \code{rate_rlw} (per
   population, the rates at the thresholds \code{hypo_rate_threshold} and
   \code{threshold_rlw}), and \code{hypothesis_rate_band} and \code{rate_rlw_band}
   (per population, a matrix with, per comparison, \code{nr_draws_above}: the number

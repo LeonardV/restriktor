@@ -20,7 +20,7 @@ benchmark_tsme(object, pop = NULL, B = 500L, seed = NULL,
 }
 \arguments{
   \item{object}{output of \code{goric()} for an object of class \code{Arima}
-  (\code{\link{goric.Arima}}) or \code{arme} (\code{\link{arme}}).}
+  (\code{\link{goric_arima}}) or \code{arme} (\code{\link{arme}}).}
   \item{pop}{the population restriction(s), in the syntax of the hypotheses,
   e.g., \code{"pme = 0"} or \code{"pme = 0.1"}. The model is fitted under these
   restrictions (order-restricted maximum likelihood) and the data are
@@ -55,14 +55,14 @@ benchmark_tsme(object, pop = NULL, B = 500L, seed = NULL,
   observed weights, their percentiles, the quantiles of the bootstrap
   distribution, and the bootstrap weights (\code{draws}).
 }
-\seealso{\code{\link{goric.Arima}}, \code{\link{arme}}, \code{\link{benchmark}}}
+\seealso{\code{\link{goric_arima}}, \code{\link{arme}}, \code{\link{benchmark}}}
 \author{Rebecca M. Kuiper and Leonard Vanbrabant}
 \examples{
 \donttest{
 set.seed(123)
-n <- 200; phi <- 0.3; lambda <- 0.7
-r <- (1 / (1 - phi^2)) * (1 - lambda) / lambda
-y <- as.numeric(arima.sim(model = list(ar = phi), n = n)) + rnorm(n, sd = sqrt(r))
+n <- 200; phi <- 0.3; rel <- 0.7
+sigma2_ME <- (1 / (1 - phi^2)) * (1 - rel) / rel
+y <- as.numeric(arima.sim(model = list(ar = phi), n = n)) + rnorm(n, sd = sqrt(sigma2_ME))
 fit <- arima(y, order = c(1, 0, 1), method = "ML")
 
 out <- goric(fit, default_hypotheses = "minimum")   # H_ME: pme > 0.1 vs complement

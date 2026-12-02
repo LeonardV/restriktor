@@ -433,7 +433,12 @@ test_that("B9, B10: infinite ratios of weights do not crash benchmark() and plot
   g_inf <- goric(c(a = 0, b = 20), VCOV = diag(2) * .01, hypotheses = list(H = "a < b"))
   expect_error(b <- quiet_bm(g_inf, iter = 10, seed = 2), NA)
   expect_error(out <- capture.output(suppressMessages(print(b))), NA)
-  expect_true(is.na(compute_overlap(c(1, 2, Inf), c(1, 2, 3))))
+  # infinite draws: no error (a few infinite draws are left out; samples that 
+  # are entirely infinite are a point mass)
+  ov <- compute_overlap(c(1, 2, Inf), c(1, 2, 3))
+  expect_true(is.numeric(ov) && length(ov) == 1L && (is.na(ov) || (ov >= 0 && ov <= 1)))
+  expect_equal(compute_overlap(c(Inf, Inf), c(1, 2, 3)), 0)
+  expect_equal(compute_overlap(c(Inf, Inf), c(Inf, Inf, Inf)), 1)
   e2 <- c(a = 0, b = 60); V2 <- diag(1e-4, 2); dimnames(V2) <- list(names(e2), names(e2))
   g <- goric(e2, VCOV = V2, hypotheses = list(H1 = "a < b"), comparison = "complement")
   b2 <- quiet_bm(g, iter = 10, seed = 1, pop_est = rbind(Big = e2, Null = c(30, 30)))

@@ -1,16 +1,19 @@
 # AR(p) and VAR(1) models with measurement error ---------------------------
 #
-# arme() fits, by exact Gaussian maximum likelihood (Kalman filter),
-#   univariate:   x_t = phi_1 x_{t-1} + ... + phi_p x_{t-p} + e_t,  e_t ~ N(0, s2)
-#                 y_t = mu + x_t + u_t,                             u_t ~ N(0, r)
-#   multivariate: x_t = Phi x_{t-1} + e_t,  e_t ~ N(0, Sigma)
-#                 y_t = mu + x_t + u_t,     u_t ~ N(0, diag(r_1, ..., r_k))
-# The measurement-error (ME) variances r are not restricted to be positive
-# (only the implied covariance matrix of y must be positive definite), such
-# that the complement of 'r > 0' can be evaluated with goric().
+# arme() fits, by exact Gaussian maximum likelihood (Kalman filter), in the
+# notation of Schuurman, Houtveen & Hamaker (2015):
+#   univariate:   y_t      = mu + ytilde_t + omega_t,          omega_t ~ N(0, sigma2_ME)
+#                 ytilde_t = phi_1 ytilde_{t-1} + ... + phi_p ytilde_{t-p} + eps_t,
+#                                                              eps_t   ~ N(0, sigma2_DE)
+#   multivariate: y_t      = mu + ytilde_t + omega_t,  omega_t ~ N(0, diag(sigma2_ME1, ...))
+#                 ytilde_t = Phi ytilde_{t-1} + eps_t,  eps_t  ~ N(0, Sigma_DE)
+# (omega = measurement error, ME; eps = dynamic error, DE.)
+# The ME variances are not restricted to be positive (only the implied
+# covariance matrix of y must be positive definite), such that the complement
+# of 'sigma2_ME > 0' can be evaluated with goric().
 #
 # goric.arme() evaluates hypotheses about the parameters (incl. the derived
-# reliabilities 'lambda' and proportions of ME variance 'pme'); see
+# proportions of ME variance 'pme' and reliabilities 'rel' = 1 - pme); see
 # goric_tsme.R for the general machinery.
 
 
@@ -75,7 +78,7 @@ arme <- function(y, p = 1L, start = NULL, control = list()) {
 # Specification: univariate AR(p) + ME ------------------------------------------------------
 arme_spec_uni <- function(p) {
   phin <- if (p == 1) "phi" else paste0("phi", seq_len(p))
-  nms  <- c("mu", phin, "s2", "r")
+  nms  <- c("mu", phin, "sigma2_DE", "sigma2_ME")
   unpack <- function(theta) {
     theta <- unname(theta)
     list(mu = theta[1], phi = theta[1 + seq_len(p)], s2 = theta[p + 2], r = theta[p + 3])
@@ -93,7 +96,7 @@ arme_spec_uni <- function(p) {
     u <- unpack(theta)
     if (!valid(u)) return(-Inf)
     st <- state(u$phi, u$s2)
-    # plausibility bound pme >= -1 (signal variance at most twice Var(y))
+    # plausibility bound pme >= -1 (variance of the latent process at most twice Var(y))
     if (u$r < -st$P0[1, 1] / 2) return(-Inf)
     mod <- list(phi = u$phi, theta = numeric(0), Delta = numeric(0),
                 Z = c(1, rep(0, p - 1)), a = rep(0, p), P = st$P0, T = st$T,
@@ -105,7 +108,7 @@ arme_spec_uni <- function(p) {
     sumlog <- n * (2 * kl$Lik - log(kl$s2))
     -0.5 * (n * log(2 * pi) + sumlog + kl$s2 * n)
   }
-  acov_x <- function(u, n) {      # autocovariances of the signal, lags 0..n-1
+  acov_x <- function(u, n) {      # autocovariances of the latent process, lags 0..n-1
     st <- state(u$phi, u$s2)
     g <- numeric(n); M <- st$P0
     for (h in seq_len(n)) { g[h] <- M[1, 1]; M <- st$T %*% M }
@@ -115,7 +118,7 @@ arme_spec_uni <- function(p) {
     u <- unpack(theta)
     sx2 <- if (valid(u)) state(u$phi, u$s2)$P0[1, 1] else NA_real_
     g0 <- sx2 + u$r
-    c(sx2 = sx2, gamma0 = g0, lambda = sx2 / g0, pme = u$r / g0)
+    c(sigma2_state = sx2, sigma2_total = g0, pme = u$r / g0, rel = sx2 / g0)
   }
   starts <- function(y) {
     v <- stats::var(y)
@@ -144,7 +147,7 @@ arme_spec_uni <- function(p) {
   }
   list(names = nms, k = 1L, p = p, loglik = loglik, derived = derived, starts = starts,
        simulate = simulate, id_check = id_check,
-       me_names = c("r", "sx2", "gamma0", "lambda", "pme"),
+       me_names = c("sigma2_ME", "sigma2_state", "sigma2_total", "pme", "rel"),
        pop_default = "pme = 0",
        defaults = tsme_defaults_univariate,
        label = sprintf("AR(%d) model with measurement error (ME), fitted with arme()", p))
@@ -157,8 +160,8 @@ arme_spec_var <- function(k) {
   phin <- paste0("Phi", rep(idx, each = k), rep(idx, times = k))   # Phi_ij: row i, column j
   lt <- which(lower.tri(diag(k), diag = TRUE), arr.ind = TRUE)
   lt <- lt[order(lt[, 2], lt[, 1]), , drop = FALSE]
-  sign <- paste0("Sigma", lt[, 1], lt[, 2])
-  nms <- c(paste0("mu", idx), phin, sign, paste0("r", idx))
+  sign <- paste0("Sigma_DE", lt[, 1], lt[, 2])
+  nms <- c(paste0("mu", idx), phin, sign, paste0("sigma2_ME", idx))
   np <- c(k, k * k, nrow(lt), k)
   unpack <- function(theta) {
     theta <- unname(theta)
@@ -182,7 +185,7 @@ arme_spec_var <- function(k) {
     n <- nrow(Y)
     Yc <- sweep(Y, 2, u$mu)
     P <- lyap(u$Phi, u$Q)
-    # plausibility bound pme_i >= -1 (signal variance at most twice Var(y_i))
+    # plausibility bound pme_i >= -1 (variance of the latent process at most twice Var(y_i))
     if (any(u$r < -diag(P) / 2)) return(-Inf)
     Rm <- diag(u$r, k)
     a <- rep(0, k); ll <- 0; c0 <- k * log(2 * pi)
@@ -209,9 +212,9 @@ arme_spec_var <- function(k) {
     u <- unpack(theta)
     sx2 <- if (valid(u)) diag(lyap(u$Phi, u$Q)) else rep(NA_real_, k)
     g0 <- sx2 + u$r
-    out <- c(sx2, g0, sx2 / g0, u$r / g0)
-    names(out) <- c(paste0("sx2_", idx), paste0("gamma0_", idx),
-                    paste0("lambda", idx), paste0("pme", idx))
+    out <- c(sx2, g0, u$r / g0, sx2 / g0)
+    names(out) <- c(paste0("sigma2_state", idx), paste0("sigma2_total", idx),
+                    paste0("pme", idx), paste0("rel", idx))
     out
   }
   starts <- function(Y) {
@@ -259,8 +262,8 @@ arme_spec_var <- function(k) {
   defaults <- function(set) tsme_defaults_var(k, set)
   list(names = nms, k = k, p = 1L, loglik = loglik, derived = derived, starts = starts,
        simulate = simulate, id_check = function(fit) NULL,
-       me_names = c(paste0("r", idx), paste0("sx2_", idx), paste0("gamma0_", idx),
-                     paste0("lambda", idx), paste0("pme", idx)),
+       me_names = c(paste0("sigma2_ME", idx), paste0("sigma2_state", idx),
+                    paste0("sigma2_total", idx), paste0("pme", idx), paste0("rel", idx)),
        pop_default = paste0("pme", idx, " = 0"),
        defaults = defaults,
        label = sprintf("VAR(1) model for %d variables with measurement error (ME), fitted with arme()", k))
@@ -285,10 +288,10 @@ tsme_defaults_var <- function(k, set) {
     },
     minimum = list(hypotheses = list(H_ME = paste(mep(idx), collapse = "; ")),
                    comparison = "complement"),
-    zero = list(hypotheses = list(H0 = paste(sprintf("r%d = 0", idx), collapse = "; "),
-                                  Hpos = paste(sprintf("r%d > 0", idx), collapse = "; ")),
+    zero = list(hypotheses = list(H0 = paste(sprintf("sigma2_ME%d = 0", idx), collapse = "; "),
+                                  Hpos = paste(sprintf("sigma2_ME%d > 0", idx), collapse = "; ")),
                 comparison = "unconstrained"),
-    sign = list(hypotheses = list(Hpos = paste(sprintf("r%d > 0", idx), collapse = "; ")),
+    sign = list(hypotheses = list(Hpos = paste(sprintf("sigma2_ME%d > 0", idx), collapse = "; ")),
                 comparison = "complement")
   )
 }
@@ -360,8 +363,9 @@ print.arme <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   print(round(tab, digits))
   cat("\nDerived: \n")
   print(round(x$derived, digits))
-  cat("  (sx2 = variance of the signal; gamma0 = variance of y; lambda = reliability;\n",
-      "  pme = proportion of ME variance = r / gamma0)\n", sep = "")
+  cat("(sigma2_state = variance of the latent process; sigma2_total = variance of y; ",
+      "pme = proportion of ME variance = sigma2_ME / sigma2_total; rel = reliability = 1 - pme)\n",
+      sep = "")
   cat("\nlog-likelihood:", format(round(x$loglik, 3)), " n =", x$nobs, "\n")
   invisible(x)
 }

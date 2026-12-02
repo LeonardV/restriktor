@@ -133,9 +133,11 @@ xlab_unordered = NULL, angle_x = 30, \dots)
       for example, when the studies are analysed with \code{goric()} on fitted models (e.g., \code{lm} 
       or \code{lavaan} objects). Then, the log-likelihood and penalty values (and the penalty factor) of 
       these objects are used (as with the input type \code{"ll_pt"}). All objects should contain the same 
-      hypotheses, in the same order, and the same safeguard hypothesis: it is checked that they 
-      contain the same number of hypotheses (an error otherwise), and a message is given if the names of 
-      the hypotheses differ (since the evidence is synthesized per position, that is, the first 
+      hypotheses and the same safeguard hypothesis: it is checked that they 
+      contain the same number of hypotheses (an error otherwise). If all objects contain the same 
+      hypothesis names, the hypotheses are combined by name (so, they do not need to be in the same order; 
+      the order of the first object is used). If the names of the hypotheses differ, a message is given 
+      and the evidence is synthesized per position (that is, the first 
       hypotheses of all studies, the second ones, etc.);
       \item a data.frame of class escalc from the \pkg{metafor} package or a regular data.frame using the same labelling;
     }
@@ -147,8 +149,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   (not the positions): the studies should then contain the same names, possibly in a 
   different order. Likewise, sets of hypotheses (argument \code{hypotheses}) with the same 
   names in a different order are lined up by name. For a list of goric objects, the 
-  objects should be based on the same \code{comparison}; the evidence is synthesized per 
-  position (the first hypotheses of all studies, the second ones, etc.).
+  objects should be based on the same \code{comparison}.
   With (standardized) parameter estimates as input, \code{Heq = TRUE} can be used when 
   there is one hypothesis which is compared to its complement (see \code{\link{goric}}).
   }

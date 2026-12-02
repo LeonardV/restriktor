@@ -86,7 +86,9 @@
   sizes from the data are used. The observed effect size (Cohen's f) in the output 
   is always based on the group sizes of the data; Cohen's f of the observed means 
   for the alternative group sizes is reported separately.}
-  \item{sample_size}{A scalar to denote the (total) sample sizes. Only used if 
+  \item{sample_size}{A scalar to denote the (total) sample size, or a vector with 
+  one sample size per parameter (e.g., the group sizes, when the parameters are 
+  group means). Only used if 
   the GORIC object is based on estimates and their covariance matrix (instead 
   of on a model/fit object) or \code{alt_sample_size} is not \code{NULL}. 
   If the sample size is available from the GORIC object (for a fitted model: the 
@@ -95,7 +97,13 @@
   \item{alt_sample_size}{A scalar to denote an alternative sample size if you 
   want to use a different sample size from the one in the data. This can be used, 
   for example, to see the values to which the GORIC(A) weights will converge 
-  (and thus to see the maximum value of the weights).}
+  (and thus to see the maximum value of the weights). 
+  Like \code{sample_size}, it can also be a vector with one value per parameter 
+  (e.g., alternative group sizes); then, the covariance matrix of the estimates is 
+  rescaled per parameter (\eqn{D V D}, with \eqn{D} the diagonal matrix with the 
+  square roots of the ratios of the original and alternative sample sizes). 
+  If \code{sample_size} contains one value per parameter and \code{alt_sample_size} 
+  is a single number, that number is used for each parameter (e.g., each group).}
   \item{quant}{Quantiles for benchmarking results. Defaults 5\%, 35\%, 50\%, 65\%, 95\%.}
   \item{iter}{The number of iterations (draws) for benchmarking. By default
   (\code{NULL}), the number of draws is set automatically: the benchmark starts with

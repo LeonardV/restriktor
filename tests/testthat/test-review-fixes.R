@@ -1,7 +1,7 @@
 # =============================================================================
 # Tests for the points of the review 'reproduceer_fouten_Branch_Rebec'
 # (A = silently wrong results, B = crashes / unclear errors, C = second round).
-# Not included (still open): A9, B1, B11, B13, C9, C12.
+# The points A9, B1, B11, B13, C9 and C12 are at the end of this file.
 # =============================================================================
 
 est_rf <- c(a = 1, b = 0.5, c = 0.1)
@@ -519,4 +519,262 @@ test_that("C16: pop_est can be a data frame", {
   expect_equal(b_d$benchmarks, b_m$benchmarks)
   expect_error(benchmark(g, model_type = "asymp", iter = 3, pop_est = data.frame(x = c("a", "b"))),
                "'pop_est' should be numeric")
+})
+
+
+# =============================================================================
+# Second round: A9, B1, B11, B13, C9, C12
+# =============================================================================
+
+# --- A9: goric objects with the hypotheses in another order ---------------------
+
+test_that("A9: goric objects with the same hypotheses in another order are combined by name", {
+  g1 <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf,      comparison = "unconstrained")
+  g2 <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf[2:1], comparison = "unconstrained")
+  expect_message(r_sw <- evSyn(list(g1, g2)), "combined by name")
+  r_eq <- evSyn(list(g1, g1))
+  expect_equal(final_gw(r_sw), final_gw(r_eq))
+  expect_equal(colnames(r_sw$Cumulative_GORICA_weights), c("H1", "H2", "unconstrained"))
+  expect_equal(r_sw$LL_m, r_eq$LL_m)
+  expect_equal(r_sw$PT_m, r_eq$PT_m)
+  # the stored goric objects are in the same order as well
+  expect_equal(as.character(r_sw$goric_studies[[2]]$result$model), c("H1", "H2", "unconstrained"))
+  # also with three hypotheses and comparison = "none", and the first study leading
+  h3 <- list(Ha = "a > b > c", Hb = "a < b < c", Hc = "a > b; b < c")
+  ga <- goric(est_rf, VCOV = V_rf, hypotheses = h3, comparison = "none")
+  gb <- goric(est_rf, VCOV = V_rf, hypotheses = h3[c(3, 1, 2)], comparison = "none")
+  r3 <- suppressMessages(evSyn(list(gb, ga)))
+  expect_equal(colnames(r3$Cumulative_GORICA_weights), c("Hc", "Ha", "Hb"))
+  expect_equal(final_gw(r3), final_gw(suppressMessages(evSyn(list(ga, ga))))[c(3, 1, 2)])
+})
+
+test_that("A9: a re-ordered goric object is internally consistent", {
+  h3 <- list(Ha = "a > b > c", Hb = "a < b < c", Hc = "a > b; b < c")
+  ga <- goric(est_rf, VCOV = V_rf, hypotheses = h3)
+  gb <- goric(est_rf, VCOV = V_rf, hypotheses = h3[c(3, 1, 2)])
+  gr <- .goric_reorder_models(gb, as.character(ga$result$model))
+  expect_equal(gr$result, ga$result, tolerance = 1e-6)
+  expect_equal(unclass(gr$ratio.gw), unclass(ga$ratio.gw), tolerance = 1e-6)
+  expect_equal(gr$objectNames, ga$objectNames)
+  expect_equal(names(gr$objectList), names(ga$objectList))
+  expect_equal(gr$constraints, ga$constraints)
+  expect_equal(gr$rhs, ga$rhs)
+  expect_equal(gr$best_hypo, ga$best_hypo)
+  expect_equal(rownames(gr$ormle$b.restr), rownames(ga$ormle$b.restr))
+  expect_equal(names(gr$rerun_args$hypotheses), names(h3))
+  # nothing changes when the order is already the same
+  expect_identical(.goric_reorder_models(ga, as.character(ga$result$model)), ga)
+})
+
+test_that("A9: CIs and the forest plot use the re-ordered objects", {
+  g1 <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf)
+  g2 <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf[2:1])
+  r_sw <- suppressMessages(evSyn(list(g1, g2)))
+  r_eq <- evSyn(list(g1, g1))
+  ci_sw <- evSyn_CI(r_sw, B = 50, seed = 1)
+  ci_eq <- evSyn_CI(r_eq, B = 50, seed = 1)
+  expect_equal(ci_sw$weights, ci_eq$weights, tolerance = 1e-6)
+})
+
+test_that("A9: different names are still combined per position, with a message", {
+  g1 <- goric(est_rf, VCOV = V_rf, hypotheses = list(H1 = "a > b > c"))
+  g3 <- goric(est_rf, VCOV = V_rf, hypotheses = list(Hx = "a > b > c"))
+  expect_message(r <- evSyn(list(g1, g3)), "names of the hypotheses")
+  expect_equal(colnames(r$Cumulative_GORICA_weights), c("H1", "complement"))
+})
+
+
+# --- B1: summary() for one hypothesis and comparison = "none" -------------------
+
+test_that("B1: summary() works for one hypothesis with comparison = 'none'", {
+  g <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf[1], comparison = "none")
+  expect_error(out <- capture.output(summary(g)), NA)
+  expect_true(any(grepl("Ratio GORICA-weights", out)))
+  expect_error(out2 <- capture.output(summary(g, brief = FALSE)), NA)
+  expect_true(any(grepl("Order-restricted coefficients", out2)))
+  expect_error(capture.output(print(g)), NA)
+  # goric with a fitted model
+  g_lm <- goric(fit_lm_rf, hypotheses = list(H1 = "x1 > 0"), comparison = "none")
+  expect_error(capture.output(summary(g_lm, brief = FALSE)), NA)
+})
+
+test_that("B1: fmt_ratio_matrix() keeps the dimensions and names", {
+  m <- matrix(2.34567, 1, 1, dimnames = list("H1 (best)", "vs. H1"))
+  expect_equal(fmt_ratio_matrix(m, "%.3f"), matrix(2.346, 1, 1, dimnames = dimnames(m)))
+  m2 <- matrix(c(1, 0.5, 2, 1), 2, 2, dimnames = list(c("a", "b"), c("x", "y")))
+  expect_equal(fmt_ratio_matrix(m2, "%.3f"), m2)
+})
+
+
+# --- B11: benchmark with one sample size per parameter --------------------------
+
+test_that("B11: VCOV is rescaled per parameter and stays symmetric", {
+  V3 <- diag(c(0.3, 0.2, 0.1)); V3[1, 2] <- V3[2, 1] <- 0.05
+  N <- c(20, 25, 30)
+  r <- rescale_VCOV_sample_size(V3, N, 150)
+  D <- diag(sqrt(N / 150))
+  expect_equal(r$VCOV, D %*% V3 %*% D)
+  expect_true(isSymmetric(r$VCOV))
+  expect_equal(r$N, c(150, 150, 150))
+  # the variances follow the usual rule (variance x N / N_alt)
+  expect_equal(diag(r$VCOV), diag(V3) * N / 150)
+  # vectors for both
+  r2 <- rescale_VCOV_sample_size(V3, N, c(40, 50, 60))
+  expect_equal(r2$VCOV, V3 / 2)
+  expect_equal(r2$N, c(40, 50, 60))
+  # single numbers: as before
+  r1 <- rescale_VCOV_sample_size(V3, 75, 150)
+  expect_equal(r1$VCOV, V3 / 2)
+  expect_equal(r1$N, 150)
+  # a length that does not match the number of parameters
+  expect_error(rescale_VCOV_sample_size(V3, c(20, 30), 150), "restriktor ERROR.*'sample_size'")
+  expect_error(rescale_VCOV_sample_size(V3, 75, c(100, 150)), "restriktor ERROR.*'alt_sample_size'")
+  expect_error(rescale_VCOV_sample_size(V3, 75, -1), "restriktor ERROR")
+})
+
+test_that("B11: benchmark() with a vector sample_size and alt_sample_size runs", {
+  V3 <- diag(c(0.3, 0.2, 0.1)); V3[1, 2] <- V3[2, 1] <- 0.05
+  g <- goric(c(a = 1, b = 2, c = 3), VCOV = V3, hypotheses = list(H = "a < b < c"),
+             comparison = "complement", type = "gorica")
+  expect_error(b <- quiet_bm(g, model_type = "asymp", iter = 5, seed = 1,
+                             sample_size = c(20, 25, 30), alt_sample_size = 150), NA)
+  D <- diag(sqrt(c(20, 25, 30) / 150))
+  expect_equal(unname(b$pop_VCOV), D %*% V3 %*% D)
+  expect_equal(b$sample_size, c(150, 150, 150))
+  # with scalars: the same as before
+  b1 <- quiet_bm(g, model_type = "asymp", iter = 5, seed = 1, sample_size = 75, alt_sample_size = 150)
+  expect_equal(unname(b1$pop_VCOV), V3 / 2)
+  # goricac: the total sample size is used
+  g_c <- suppressMessages(goric(c(a = 1, b = 2, c = 3), VCOV = V3, hypotheses = list(H = "a < b < c"),
+                                type = "goricac", sample_nobs = 75, nr_nuis_param = 1))
+  expect_error(quiet_bm(g_c, model_type = "asymp", iter = 3, seed = 1,
+                        alt_sample_size = c(40, 50, 60)), NA)
+})
+
+
+# --- B13: benchmark with hypotheses as constraint matrices ----------------------
+
+# the 'Sample' values (first column) of the benchmark tables of the weights 
+# and the ratios of weights (which rows are shown in the log-likelihood 
+# tables depends on the draws)
+sample_values <- function(b) {
+  lapply(b$benchmarks[c("goric_weights", "ratio_goric_weights")], 
+         function(fam) lapply(fam, function(m) m[, 1]))
+}
+
+test_that("B13: benchmark() works for hypotheses specified as constraint matrices", {
+  A <- rbind(c(-1, 1, 0), c(0, -1, 1))
+  g_mat <- goric(fit_bm_rf, hypotheses = list(H1 = list(constraints = A, rhs = c(0, 0), neq = 0)))
+  g_txt <- goric(fit_bm_rf, hypotheses = list(H1 = h_bm_rf))
+  b_mat <- quiet_bm(g_mat, iter = 5, seed = 1)
+  b_txt <- quiet_bm(g_txt, iter = 5, seed = 1)
+  expect_s3_class(b_mat, "benchmark")
+  # Everything that does not depend on the random draws is the same as for 
+  # the text version (the draws themselves differ, since parsing the text 
+  # uses random numbers): the sample values, populations, error probability.
+  expect_equal(sample_values(b_mat), sample_values(b_txt), tolerance = 1e-6)
+  expect_equal(names(b_mat$benchmarks), names(b_txt$benchmarks))
+  expect_equal(b_mat$error_prob_pref_hypo, b_txt$error_prob_pref_hypo, tolerance = 1e-6)
+  expect_equal(b_mat$pop_est, b_txt$pop_est, tolerance = 1e-6)
+  expect_equal(b_mat$pref_hypo_name, b_txt$pref_hypo_name)
+  expect_error(capture.output(suppressMessages(print(b_mat))), NA)
+  # model_type = "means"
+  b_mat_m <- quiet_bm(g_mat, model_type = "means", iter = 5, seed = 1)
+  b_txt_m <- quiet_bm(g_txt, model_type = "means", iter = 5, seed = 1)
+  expect_equal(sample_values(b_mat_m), sample_values(b_txt_m), tolerance = 1e-6)
+  expect_equal(b_mat_m$pop_es, b_txt_m$pop_es, tolerance = 1e-6)
+})
+
+test_that("B13: constraint matrices with estimates, two hypotheses, and Heq", {
+  h_mat <- list(H1 = list(constraints = rbind(c(1, -1, 0), c(0, 1, -1))),
+                H2 = list(constraints = rbind(c(-1, 1, 0), c(0, -1, 1))))
+  g2_mat <- goric(est_rf, VCOV = V_rf, hypotheses = h_mat)
+  g2_txt <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf)
+  b_mat <- quiet_bm(g2_mat, iter = 5, seed = 1)
+  b_txt <- quiet_bm(g2_txt, iter = 5, seed = 1)
+  expect_equal(sample_values(b_mat), sample_values(b_txt), tolerance = 1e-6)
+  expect_equal(b_mat$error_prob_pref_hypo, b_txt$error_prob_pref_hypo, tolerance = 1e-6)
+  expect_equal(b_mat$pop_est, b_txt$pop_est, tolerance = 1e-6)
+  # the hypotheses as passed on to goric()
+  h <- benchmark_hypotheses(g2_mat)
+  expect_equal(names(h), c("H1", "H2"))
+  expect_equal(names(h$H1), c("constraints", "rhs", "neq"))
+  expect_equal(benchmark_hypotheses(g2_txt), g2_txt$hypotheses_usr)
+  # Heq
+  gh_mat <- goric(est_rf, VCOV = V_rf, hypotheses = h_mat[1], Heq = TRUE)
+  expect_error(bh <- quiet_bm(gh_mat, iter = 5, seed = 1), NA)
+  expect_s3_class(bh, "benchmark")
+})
+
+
+# --- C9: rows of the ratio matrices by name, with and without ' (best)' ---------
+
+test_that("C9: ratio.gw can be indexed with and without ' (best)'", {
+  g <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf)
+  expect_equal(rownames(g$ratio.gw), c("H1 (best)", "H2", "unconstrained"))
+  expect_equal(g$ratio.gw["H1", ], g$ratio.gw["H1 (best)", ])
+  expect_equal(g$ratio.gw["H1", ], g$ratio.gw[1, ])
+  expect_equal(g$ratio.gw["H1", "vs. H2"], unclass(g$ratio.gw)[1, 2])
+  expect_equal(g$ratio.gw["H2", ], g$ratio.gw[2, ])
+  expect_equal(unname(g$ratio.gw[c("H2", "H1"), 2]), unclass(g$ratio.gw)[c(2, 1), 2], ignore_attr = TRUE)
+  expect_equal(g$ratio.lw["H1", ], g$ratio.lw[1, ])
+  expect_equal(g$ratio.pw["H1", ], g$ratio.pw[1, ])
+  # the same code works whichever hypothesis is the best one
+  g_r <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf[2:1])
+  expect_equal(rownames(g_r$ratio.gw), c("H2", "H1 (best)", "unconstrained"))
+  expect_equal(unname(g_r$ratio.gw["H1", "vs. H2"]), unname(g$ratio.gw["H1", "vs. H2"]))
+  # unknown names still give an error
+  expect_error(g$ratio.gw["Hx", ], "subscript out of bounds")
+})
+
+test_that("C9: the ratio matrices still behave as ordinary matrices", {
+  g <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf)
+  m <- g$ratio.gw
+  expect_true(is.matrix(m))
+  expect_true(is.numeric(m))
+  expect_equal(dim(m), c(3L, 3L))
+  expect_equal(m[2, 3], unclass(m)[2, 3])
+  expect_equal(m[, 2], unclass(m)[, 2])
+  expect_equal(m[4], unclass(m)[4])
+  expect_equal(dim(m[1, , drop = FALSE]), c(1L, 3L))
+  expect_equal(dim(m[-1, ]), c(2L, 3L))
+  expect_equal(unclass(m[, ]), unclass(m))
+  expect_equal(m * 2, unclass(m) * 2, ignore_attr = TRUE)
+  expect_equal(apply(m, 1, max), apply(unclass(m), 1, max))
+  # printed as a plain matrix (no class attribute shown)
+  out <- capture.output(print(m))
+  expect_false(any(grepl("attr\\(", out)))
+  expect_true(any(grepl("H1 \\(best\\)", out)))
+  # with add_Hc and with CIs
+  g_hc <- suppressMessages(goric(est_rf, VCOV = V_rf, add_Hc = "H1",
+                                 hypotheses = list(H1 = "a > b", H3 = "a > b > c")))
+  expect_equal(g_hc$ratio.gw["H1", ], g_hc$ratio.gw[1, ])
+  expect_equal(g_hc$ratio.gw["H3", ], g_hc$ratio.gw[2, ])
+})
+
+
+# --- C12: priorICweights as a matrix --------------------------------------------
+
+test_that("C12: priorICweights as a matrix with one row or column", {
+  w_vec <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf, comparison = "none",
+                 priorICweights = c(.3, .7))$result$gorica.weights
+  g_row <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf, comparison = "none",
+                 priorICweights = matrix(c(.3, .7), nrow = 1))
+  g_col <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf, comparison = "none",
+                 priorICweights = matrix(c(.3, .7), ncol = 1))
+  expect_equal(g_row$result$gorica.weights, w_vec)
+  expect_equal(g_col$result$gorica.weights, w_vec)
+  expect_null(dim(g_row$priorICweights))
+  # names of the matrix are used
+  g_nm <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf, comparison = "none",
+                priorICweights = matrix(c(.7, .3), nrow = 1, dimnames = list(NULL, c("H2", "H1"))))
+  expect_equal(g_nm$result$gorica.weights, w_vec)
+  # a data frame with one row
+  g_df <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf, comparison = "none",
+                priorICweights = data.frame(H1 = .3, H2 = .7))
+  expect_equal(g_df$result$gorica.weights, w_vec)
+  # other matrices are refused
+  expect_error(goric(est_rf, VCOV = V_rf, hypotheses = H2_rf, comparison = "none",
+                     priorICweights = matrix(.25, 2, 2)), "restriktor ERROR.*2 x 2 matrix")
+  expect_equal(priorICweights_as_vector(c(a = 1, b = 2)), c(a = 1, b = 2))
 })

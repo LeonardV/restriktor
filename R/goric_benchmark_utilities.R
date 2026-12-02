@@ -2443,3 +2443,64 @@ check_benchmark_iter <- function(iter) {
   }
   invisible(TRUE)
 }
+
+
+# The hypotheses of a goric object, in the form in which they can be passed on
+# to goric() again: as text (when specified as such) or, when the hypotheses
+# were specified as constraint matrices, as lists with the elements
+# 'constraints', 'rhs' and 'neq'.
+benchmark_hypotheses <- function(object) {
+  hypos <- object$hypotheses_usr
+  if (length(hypos) > 0L && all(vapply(hypos, is.character, logical(1)))) {
+    return(hypos)
+  }
+  if (length(object$constraints) == 0L) {
+    stop("\nrestriktor ERROR: The hypotheses cannot be obtained from the goric object.",
+         call. = FALSE)
+  }
+  hypos <- Map(function(Amat, bvec, meq) {
+    list(constraints = Amat, rhs = bvec, neq = meq)
+  }, object$constraints, object$rhs, object$neq)
+  names(hypos) <- names(object$constraints)
+  hypos
+}
+
+# Rescale the covariance matrix of the estimates from the sample size(s) N to
+# the alternative sample size(s) N_alt (argument alt_sample_size of
+# benchmark()). Both can be a single number (the total sample size) or
+# contain one value per parameter (e.g., the group sizes, when the parameters
+# are group means).
+# - Single numbers: VCOV * N / N_alt.
+# - One value per parameter: D VCOV D, with D = diag(sqrt(N / N_alt)); then,
+#   the variance of each parameter is rescaled with its own ratio (and the
+#   covariances accordingly), and the matrix stays symmetric. (Multiplying
+#   VCOV by the vector N / N_alt, as done before, rescales the rows
+#   differently, which gives a matrix that is not symmetric.)
+# A single number combined with one value per parameter is used for every
+# parameter (e.g., N = c(20, 25, 30) and N_alt = 150: each group gets 150).
+rescale_VCOV_sample_size <- function(VCOV, N, N_alt) {
+  VCOV <- as.matrix(VCOV)
+  k <- ncol(VCOV)
+  check <- function(x, name) {
+    if (!is.numeric(x) || anyNA(x) || any(!is.finite(x)) || any(x <= 0) ||
+        !(length(x) %in% c(1L, k))) {
+      stop("\nrestriktor ERROR: The argument '", name, "' should be a single positive number ",
+           "(the total sample size) or contain one positive number for each of the ", k, 
+           " parameters (e.g., the group sizes, when the parameters are group means). ",
+           "Now, it contains ", length(x), " value(s).", call. = FALSE)
+    }
+  }
+  check(N, "sample_size")
+  check(N_alt, "alt_sample_size")
+  ratio <- N / N_alt
+  if (length(ratio) == 1L) {
+    out <- VCOV * ratio
+    N_new <- N_alt
+  } else {
+    d <- sqrt(ratio)
+    out <- VCOV * outer(d, d)   # = diag(d) %*% VCOV %*% diag(d)
+    N_new <- rep_len(N_alt, k)
+  }
+  dimnames(out) <- dimnames(VCOV)
+  list(VCOV = out, N = N_new)
+}

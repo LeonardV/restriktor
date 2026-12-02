@@ -251,9 +251,11 @@ goric_add_complement <- function(ans, add_Hc, hypotheses, objectnames,
 
   best_hypo <- which.max(df[, 7])
   ans$best_hypo <- best_hypo
-  rownames(ans$ratio.gw)[best_hypo] <- paste0(rownames(ans$ratio.gw)[best_hypo], " (best)")
-  rownames(ans$ratio.pw)[best_hypo] <- paste0(rownames(ans$ratio.pw)[best_hypo], " (best)")
-  rownames(ans$ratio.lw)[best_hypo] <- paste0(rownames(ans$ratio.lw)[best_hypo], " (best)")
+  # The row of the best hypothesis is labelled with " (best)"; the rows can be
+  # selected by the plain hypothesis name as well (see mark_best_ratio()).
+  ans$ratio.gw <- mark_best_ratio(ans$ratio.gw, best_hypo)
+  ans$ratio.pw <- mark_best_ratio(ans$ratio.pw, best_hypo)
+  ans$ratio.lw <- mark_best_ratio(ans$ratio.lw, best_hypo)
 
   # append the complement's restricted-coefficient row (already computed
   # by the complement sub-call, including any def.function() columns)

@@ -799,3 +799,80 @@ match_named_weights <- function(w, ref, name = "priorICweights",
   names(w) <- w_names_m
   unname(w[ref])
 }
+
+# Prior IC weights specified as a matrix (or data frame) with one row or one
+# column are used as a vector (keeping the names, if any); a matrix with more
+# rows and columns gives an error.
+priorICweights_as_vector <- function(priorICweights) {
+  if (is.data.frame(priorICweights)) {
+    priorICweights <- as.matrix(priorICweights)
+  }
+  d <- dim(priorICweights)
+  if (is.null(d)) {
+    return(priorICweights)
+  }
+  if (length(d) != 2L || min(d) != 1L) {
+    stop("\nrestriktor ERROR: The argument 'priorICweights' should be a vector (or a matrix ",
+         "with one row or one column), with one value per hypothesis in the set. ",
+         "Now, it is a ", paste(d, collapse = " x "), " matrix.", call. = FALSE)
+  }
+  nms <- if (d[1] == 1L) colnames(priorICweights) else rownames(priorICweights)
+  out <- as.vector(priorICweights)
+  names(out) <- nms
+  out
+}
+
+# Matrices with ratios of weights (ratio.gw, ratio.pw, ratio.lw) --------------
+# The row of the best hypothesis is labelled with " (best)" (e.g., 'H1 (best)'),
+# which is informative when inspecting the matrix. To make sure that a row
+# can also be selected by the name of the hypothesis itself, whichever
+# hypothesis is the best one, these matrices have the class 'goric_ratio':
+# both x["H1 (best)", ] and x["H1", ] work. Apart from that, they behave as
+# ordinary matrices.
+as_goric_ratio <- function(m) {
+  if (is.matrix(m) && !inherits(m, "goric_ratio")) {
+    class(m) <- c("goric_ratio", "matrix", "array")
+  }
+  m
+}
+
+mark_best_ratio <- function(m, best_hypo) {
+  if (is.matrix(m) && length(best_hypo) == 1L && !is.na(best_hypo) && 
+      best_hypo >= 1L && best_hypo <= nrow(m)) {
+    rownames(m)[best_hypo] <- paste0(rownames(m)[best_hypo], " (best)")
+  }
+  as_goric_ratio(m)
+}
+
+"[.goric_ratio" <- function(x, i, j, ..., drop = TRUE) {
+  y <- unclass(x)
+  # x[i]: indexing as a vector (or with a matrix)
+  n_args <- nargs() - (if (missing(drop)) 0L else 1L)
+  if (n_args < 3L) {
+    return(if (missing(i)) y[] else y[i])
+  }
+  # row names without the label of the best hypothesis are accepted as well
+  if (!missing(i) && is.character(i) && !is.null(rownames(y))) {
+    rn <- rownames(y)
+    pos <- match(i, rn)
+    not_found <- is.na(pos)
+    pos[not_found] <- match(i[not_found], sub(" \\(best\\)$", "", rn))
+    if (!anyNA(pos)) i <- pos
+  }
+  out <- if (missing(i) && missing(j)) {
+    y[, , drop = drop]
+  } else if (missing(i)) {
+    y[, j, drop = drop]
+  } else if (missing(j)) {
+    y[i, , drop = drop]
+  } else {
+    y[i, j, drop = drop]
+  }
+  if (is.matrix(out)) out <- as_goric_ratio(out)
+  out
+}
+
+print.goric_ratio <- function(x, ...) {
+  print(unclass(x), ...)
+  invisible(x)
+}

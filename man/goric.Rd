@@ -287,7 +287,8 @@ comparable to the Akaike weights.
   can be used, e.g., \code{c(H2 = .9, H1 = .1)}; then, the names determine to which hypothesis each value 
   belongs (the names should be exactly those of the hypotheses in the set, where the failsafe 
   hypothesis can be called \code{complement} or \code{unconstrained}). 
-  A prior IC weight of 0 results in an IC weight of 0.
+  A prior IC weight of 0 results in an IC weight of 0. 
+  A matrix (or data frame) with one row or one column is used as a vector.
   In case the prior IC weights do not sum to 1, they will be rescaled such that they do;
   the prior IC weights thus reflect the relative a priori likeliness of the hypotheses, and can be seen as
   prior model 'probabilities'/likeliness.
@@ -451,8 +452,11 @@ comparable to the Akaike weights.
 \value{The function returns an object of class \code{con_goric}, for
 which print, summary and coef methods are available. The object contains,
 among other things, a dataframe (\code{$result}) with the log-likelihood,
-penalty term, GORIC(A) values and the GORIC(A) weights, and a dataframe
-(\code{$ratio.gw}) with the relative GORIC(A) weights.
+penalty term, GORIC(A) values and the GORIC(A) weights, and a matrix
+(\code{$ratio.gw}) with the relative GORIC(A) weights. In this matrix (and in 
+\code{$ratio.lw} and \code{$ratio.pw}), the row of the best hypothesis is labelled 
+with \code{" (best)"}; a row can be selected with or without that label, e.g., 
+both \code{$ratio.gw["H1 (best)", ]} and \code{$ratio.gw["H1", ]} work.
 If \code{CI = TRUE}, it also contains
 \code{$IC.CI} and \code{$weights.CI} (matrices with the lower and upper bound
 of the CIs for the GORIC(A) values and weights, one row per hypothesis),

@@ -98,7 +98,8 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   }
 
   # Hypotheses
-  hypos <- object$hypotheses_usr
+  # the hypotheses as text or, if specified as such, as constraint matrices
+  hypos <- benchmark_hypotheses(object)
   nr_hypos <- dim(object$result)[1]
   Heq <- object$Heq
   # Capture add_Hc *before* 'object' is reassigned below (object <- goric(...))
@@ -484,7 +485,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   VCOV <- object$VCOV
   # Note that -- assuming an lm object was used -- VCOV is the unbiased cov.mx estimate.
   # It is also mentioned in tutorials, so if user specified it, they could have made this asjustment....
-  hypos <- object$hypotheses_usr
+  # the hypotheses as text or, if specified as such, as constraint matrices
+  hypos <- benchmark_hypotheses(object)
   
   nr_hypos <- dim(object$result)[1]
   Heq <- object$Heq
@@ -650,14 +652,19 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   # Controleer op alternatieve steekproefgrootte
   if (!is.null(alt_sample_size)) {
     # Controleer of de originele steekproefgrootte beschikbaar is
-    if (is.null(N) || N == 0) {
+    if (is.null(N) || all(N == 0)) {
       if (is.null(sample_size)) {
-        stop("\nrestriktor ERROR: Please provide the original sample size(s) using the argument `sample_size`.", .call = FALSE)
+        stop("\nrestriktor ERROR: Please provide the original sample size(s) using the argument `sample_size`.", call. = FALSE)
       }
       N <- sample_size
     }
-    VCOV <- VCOV * N / alt_sample_size
-    N <- alt_sample_size
+    # Rescale VCOV to the alternative sample size(s); see
+    # rescale_VCOV_sample_size() (goric_benchmark_utilities.R). With one value
+    # per parameter (e.g., group sizes when the parameters are group means),
+    # each parameter is rescaled with its own sample size.
+    rescaled <- rescale_VCOV_sample_size(VCOV, N, alt_sample_size)
+    VCOV <- rescaled$VCOV
+    N <- rescaled$N
   } 
 
   # Herbereken met goric-functie
@@ -666,10 +673,9 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     CI = FALSE, # no CIs needed for the re-calculated object
     posthoc = FALSE, # no post-hoc analysis needed for the re-calculated object
     VCOV = VCOV,
-    # Needed for type = "goricac": the total sample size, which is a single 
-    # number here (object$sample_nobs, sample_size, or alt_sample_size); for 
-    # model_type = "means", the sum of the group sizes is used instead.
-    sample_nobs = N[1],
+    # Needed for type = "goricac": the total sample size (the sum, when one 
+    # sample size per parameter, e.g., group sizes, is used).
+    sample_nobs = if (is.null(N)) NULL else sum(N),
     # number of nuisance parameters of the original model (type = "goricac")
     nr_nuis_param = nr_nuis_param_object(object),
     hypotheses = hypos,
@@ -710,7 +716,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
 
   # The draws use the same type (gorica or goricac) as the sample value.
   sim <- run_benchmark_simulation(
-    type = type, sample_nobs = N[1],
+    type = type, sample_nobs = if (is.null(N)) NULL else sum(N),
     nr_nuis_param = nr_nuis_param_object(object),
     nr_es = nr_es, rnames = rnames, name_prefix = "pop_est = ",
     center_matrix = pop_est, colnames_vec = names(est_sample),

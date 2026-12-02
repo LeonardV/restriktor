@@ -21,8 +21,8 @@ knitr::opts_chunk$set(
   tidy = FALSE,
   fig.width  = 8,
   fig.height = 5,
-  dpi        = 150,
-  fig.retina = 2,
+  dpi        = 96,
+  fig.retina = 1,
   fig.align  = "center",
   out.width  = "100%",
   out.extra  = 'style="height:auto;"'
@@ -43,8 +43,10 @@ This is a tutorial for performing GORIC(A) evidence aggregation using the `evSyn
 With GORIC(A) evidence aggregation, one aggregates / combines / synthesizes evidence / support for one or more central theories obtained from multiple (diverse / heterogeneous) studies using the GORIC(A).
 
 Two examples using real data are provided.  
+
 - The first example is a step-by-step guide that illustrates GORIC(A) evidence aggregation for a central theory regarding a single relationship, using multiple heterogeneous/diverse studies.
 - In the second example, GORIC(A) evidence aggregation is applied to several sets of multiple hypotheses that reflect central theories.  
+
 Here, data from the research by Berkey and colleagues (1998) is used, which is available in the `metafor` library. 
 
 In both examples, we will show the input for and output of the `evSyn` function, together with the corresponding `evSyn` plot.
@@ -69,9 +71,11 @@ Some of the above options will be demonstrated below (in the examples and in Sec
  
 
 Three types of approaches for evidence aggregation ('type_ev') are possible:  
+
 - "equal",  
 - "added", and  
 - "average".  
+
 The latter should be used when doing a *multiverse* analysis and, thus, when the aim is to average results from multiple analysis on one data set (due to different operationalization choices).
 The other two can be used when aggregating results from multiple studies:
 In case of an *equal-evidence* approach, evidence from N = 5 studies with n = 100 observations (with support for the central theory) is meant to be the same as obtaining evidence from 1 study with n = 5 * 100 = 500 observations (with support for the central theory) -- as in a meta-analysis. Note, however, that this only holds when the studies render (nearly) the same estimates. When the study-specific estimates differ, as is the case for independent samples, the misfit of a hypothesis adds up over the studies, while the complexity is averaged. Consequently, the equal-evidence approach then favors larger hypotheses (e.g., the failsafe), and more so when more studies are combined; with many (small) studies, it can even prefer the failsafe when the central theory is true (Kuiper, in preparation: 'Two types of overall evidence for a central theory using an AIC-type criterion'). When the studies can be pooled (i.e., have the same design and thus the same parameters), I recommend applying the GORICA to the meta-analyzed estimates instead (see the last part of Example 2).
@@ -84,6 +88,7 @@ However, when the input is a list of i) GORIC(A) values, ii) GORIC(A) weights, o
 
 
 *Notes*  
+
 - In the examples, the evidence from 4 and 5 primary studies are aggregated. It is of course also possible to perform GORIC(A) evidence aggregation on many more studies.  
 - For (more) information regarding interpreting the GORIC(A) output, see 'Guidelines_output_GORIC' (https://github.com/rebeccakuiper/Tutorials).  
 - Checking the log-likelihood (LL) weights: The `evSyn` output also reports the (study-specific and overall) LL weights. As for a single study (see 'Guidelines_output_GORIC'), these can be used for two purposes:  
@@ -320,8 +325,10 @@ Below, you can find three possible (hypothetical) sets of central theories and t
 
 *Set 1*  
 One may hypothesize from theory that surgery has  
+
 - a negative effect on attachment level, but  
 - a positive effect on probing depth.  
+
 In each study, this can be reflected by: 
 <!-- $H1.1: AL < 0; PD > 0$. -->
 $H_{-+}: \theta_{AL} < 0; \ \theta_{PD} > 0$,

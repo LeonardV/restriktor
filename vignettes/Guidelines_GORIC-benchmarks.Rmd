@@ -22,8 +22,8 @@ knitr::opts_chunk$set(
   tidy = FALSE,
   fig.width  = 8,
   fig.height = 5,
-  dpi        = 150,
-  fig.retina = 2,
+  dpi        = 96,
+  fig.retina = 1,
   fig.align  = "center",
   out.width  = "100%",
   out.extra  = 'style="height:auto;"'
@@ -142,6 +142,7 @@ The benchmarks are based on drawing data (more specifically, estimates) from eac
 - **Stopping rule**: The percentile of the sample value (i.e., the value based on your data) within the benchmark distribution of the 'Observed' population has stabilized. That is, after adding the last `iter_step` draws, this percentile changed by less than `iter_stability_tol = 1` percentage point; and this holds both for the GORIC(A) weights and for the loglik weights.  
 A message tells you how many draws were used and what these percentiles are. If `iter_max` is reached before the percentile has stabilized, the message advises you to re-run with a larger (fixed) `iter`.  
 Notably, this percentile does not need to be close to 50: it is about whether the benchmarks have stabilized, not about where your sample value lies.  
+
 - If there is no population named 'Observed' (because you specified your own `pop_es` or `pop_est` without it), the stopping rule cannot be applied, and `iter_min` (i.e., 500) draws are used.  
 - **User-specified** `iter` (e.g., `iter = 1000`): exactly that many draws are used. A message is given when the percentile (see above) is not yet stable, that is, when it changed by `iter_stability_tol` (1 percentage point) or more over the last 20% of the draws (i.e., comparing the percentile based on the first 80% of the draws with that based on all draws).  
 - The arguments `iter_min`, `iter_step`, `iter_max`, and `iter_stability_tol` can be changed by the user.  
@@ -218,6 +219,7 @@ By default, the benchmarks use the same prior model probabilities as the GORIC(A
 ## Examples
 Next, we will discuss two ANOVA examples. More specifically, we will inspect the case-specific benchmarks values (using the ratio of means as in the data).
 We will look at  
+
 - an ANOVA example where we evaluate $H_1: \mu_1 > \mu_2 > \mu_3$ versus its complement, and $H_1$ is true;  
 - an ANOVA example where we evaluate two overlapping hypotheses, namely $H_1: \mu_1 > \mu_2 > \mu_3$ and $H_2: \mu_1 > \mu_2, \ \mu_3$, together with the unconstrained, and $H_1$ is true (and thus the others are as well, but they are not the most parsimonious one).
 
@@ -225,6 +227,7 @@ We will look at
 <!-- - a SEM example. -->
 <!-- TO DO pas aan als wel SEM example! -->
 Later on (in another section), we will also discuss the following example:  
+
 - an ANOVA example where we evaluate $H_1: \mu_1 > \mu_2 > \mu_3$ versus its complement, and the border $\mu_1 = \mu_2 > \mu_3$ is true. Notably, here, both hypotheses are true, $H_1$ is the most parsimonious one, and we want to conclude that the border is true. 
 
 
@@ -493,6 +496,7 @@ For now, we will use that the loglik values are said to be the same if the logli
 
 
 *Remarks*:  
+
 - The loglik benchmarks need to be more properly investigated.  
 <!-- - The benchmark function contains four types of loglik benchmarks:    -->
 - The benchmark function contains two types of loglik benchmarks:  

@@ -24,8 +24,8 @@ knitr::opts_chunk$set(
   tidy = FALSE,
   fig.width  = 8,
   fig.height = 5,
-  dpi        = 150,
-  fig.retina = 2,
+  dpi        = 96,
+  fig.retina = 1,
   fig.align  = "center",
   out.width  = "100%",
   out.extra  = 'style="height:auto;"'
@@ -1104,6 +1104,7 @@ In an about-equality restriction, one specifies that a (function of) parameter(s
 In theory, one could use the abs() function as well, but that is not advised. If you would use abs(b1 - b2) < .2, an inequality restriction is evaluated where the sign of the expression in abs() is made positive. That is, if b1 - b2 is positive, b1 - b2 < .2 is evaluated; if b1 - b2 is negative, then -(b1 - b2) < .2 is evaluated. In this case, the penalty is based on the inequality, not an equality restriction.  
 
 I would advise on  
+
 - expressing an about-equality via a range restriction, where you specify a range of values.  
 - using the abs() function when you are interested in an inequality restriction for the absolute value of one or more parameters / for the strength of one or more predictors (e.g., abs(b1) > abs(b2); or, when using bounds/thresholds, abs(b1) - abs(b2) > .1).
 

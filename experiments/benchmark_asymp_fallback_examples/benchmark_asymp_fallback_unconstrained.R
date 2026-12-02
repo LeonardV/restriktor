@@ -36,10 +36,16 @@ cat(paste(msgs, collapse = "\n---\n"), "\n")
 
 fallback_msg <- msgs[grepl("preferred hypothesis is the unconstrained", msgs)]
 stopifnot(length(fallback_msg) == 1)
-stopifnot(grepl("'No inequalities' population is based on the best hypothesis of the specified ones", fallback_msg))
+# restriktor's package-wide message()/cat() wrapping (output_wrap.R, added to
+# the package after this script was originally written) can insert real line
+# breaks inside a long message at whatever width restriktor.linewidth is set
+# to -- normalize whitespace before matching so this check doesn't depend on
+# exactly where that wrapping happens to land.
+fallback_msg_flat <- gsub("\\s+", " ", fallback_msg)
+stopifnot(grepl("'No inequalities' population is based on the best hypothesis of the specified ones", fallback_msg_flat))
 # the message is deliberately generic and does not name which specified
 # hypothesis (H1/H2/H3) was actually used as the fallback
-stopifnot(!grepl("'H1'", fallback_msg), !grepl("'H2'", fallback_msg), !grepl("'H3'", fallback_msg))
+stopifnot(!grepl("'H1'", fallback_msg_flat), !grepl("'H2'", fallback_msg_flat), !grepl("'H3'", fallback_msg_flat))
 cat("\nFallback message correctly reports that the preferred hypothesis is unconstrained\n")
 cat("and that the 'No inequalities' population is based on the best hypothesis of the\n")
 cat("specified ones (without naming it). OK.\n")

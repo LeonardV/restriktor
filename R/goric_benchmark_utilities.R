@@ -55,13 +55,80 @@ calculate_power <- function(density_h1, critical_value) {
 compute_overlap <- function(draws1, draws2, n = 512) {
   draws1 <- draws1[!is.na(draws1)]
   draws2 <- draws2[!is.na(draws2)]
-  if (length(draws1) < 2 || length(draws2) < 2 ||
-      sd(draws1) == 0 || sd(draws2) == 0) {
-    # Can't fit a (non-degenerate) density on too few draws, or on draws
-    # that are all identical (zero variance) -- not enough information for
-    # an overlap coefficient to be meaningful.
+  if (length(draws1) == 0 || length(draws2) == 0) {
+    # Not enough information at all for an overlap coefficient to be
+    # meaningful.
     return(NA_real_)
   }
+
+  # rgw/rlw (and their logs) are RATIOS of goric(a)/log-likelihood weights:
+  # under a population where one hypothesis is overwhelmingly favored, the
+  # losing hypothesis's weight can underflow to EXACTLY 0 in floating point
+  # for every single draw, making the ratio (or its log) exactly +-Inf for
+  # the WHOLE sample -- a genuine point mass "at infinity", not a numerical
+  # fluke or a lack of information. Detect that case before any filtering
+  # below would otherwise reduce such a sample to length 0 and make it look
+  # like "no information" (NA): an all-+-Inf sample is informative -- it is
+  # certain not to overlap with any sample that has even one finite value,
+  # and overlaps completely with another sample that is itself entirely at
+  # the same infinite extreme (same sign).
+  all_inf_sign <- function(d) {
+    if (length(d) > 0 && all(is.infinite(d)) && all(d == d[1])) sign(d[1]) else NA_integer_
+  }
+  inf_sign1 <- all_inf_sign(draws1)
+  inf_sign2 <- all_inf_sign(draws2)
+  if (!is.na(inf_sign1) || !is.na(inf_sign2)) {
+    if (!is.na(inf_sign1) && !is.na(inf_sign2)) {
+      return(if (inf_sign1 == inf_sign2) 1 else 0)
+    }
+    return(0)
+  }
+
+  # From here on, draws1/draws2 may still contain a MIX of finite values and
+  # occasional +-Inf (not ALL of one sign, handled above) -- e.g. most draws
+  # under "Observed" give a large-but-finite ratio while a few of the most
+  # extreme ones underflow to exactly Inf. Leaving those Inf values in would
+  # make sd() below silently return NaN (so `sd(draws1) == 0` would be NA,
+  # not TRUE/FALSE -- a hard error, not just a wrong answer) or make
+  # density() fail outright. Dropping just those draws only removes the most
+  # extreme tail of an already strongly one-sided distribution, so the
+  # retained, finite draws remain a (if anything conservative) stand-in for
+  # it.
+  draws1 <- draws1[is.finite(draws1)]
+  draws2 <- draws2[is.finite(draws2)]
+  if (length(draws1) < 2 || length(draws2) < 2) {
+    # Can't fit a (non-degenerate) density on too few (remaining, finite)
+    # draws -- not enough information for an overlap coefficient to be
+    # meaningful.
+    return(NA_real_)
+  }
+
+  sd1 <- sd(draws1)
+  sd2 <- sd(draws2)
+  if (sd1 == 0 || sd2 == 0) {
+    # A zero-variance ("degenerate") sample isn't necessarily a case of too
+    # little information either: with an extreme effect size/sample size, a
+    # population's draws can ALL saturate at exactly the same floating-point
+    # value (e.g. gw = 1 for every single draw), again a genuine point mass.
+    # Two point masses at the same value overlap completely (1); at
+    # different values, or a point mass clearly outside the other sample's
+    # observed range, they don't overlap at all (0). A degenerate value that
+    # falls INSIDE the other (non-degenerate) sample's range can't be
+    # meaningfully compared to a continuous density under the
+    # integral-of-minimum definition used below, so that one remaining
+    # genuinely ambiguous case still returns NA rather than guessing.
+    tol <- 1e-8
+    if (sd1 == 0 && sd2 == 0) {
+      return(if (isTRUE(all.equal(draws1[1], draws2[1], tolerance = tol))) 1 else 0)
+    }
+    if (sd1 == 0) {
+      c_val <- draws1[1]
+      return(if (c_val < min(draws2) - tol || c_val > max(draws2) + tol) 0 else NA_real_)
+    }
+    c_val <- draws2[1]
+    return(if (c_val < min(draws1) - tol || c_val > max(draws1) + tol) 0 else NA_real_)
+  }
+
   rng <- range(c(draws1, draws2))
   pad <- diff(rng) * 0.1
   from <- rng[1] - pad
@@ -176,6 +243,52 @@ remove_spaces_in_parentheses <- function(string) {
   string <- gsub("\\(\\s+", "(", string)
   string <- gsub("\\s+\\)", ")", string)
   return(string)
+}
+
+# Resolves a user-supplied 'Href'/'H_NE' argument (benchmark_means()/
+# benchmark_asymp()) -- a hypothesis's name, exactly as it appears in
+# object$result$model (including a safeguard row such as "unconstrained",
+# "complement", or "Complement of <H>"), or its 1-based row index -- to a row
+# index into object$result. This lets the hypothesis that benchmark()'s
+# output (percentiles/rates/overlap) is computed relative to, and (by
+# default, for benchmark_asymp()) the hypothesis the "No effect"/
+# "No inequalities" baseline population is projected from, be something
+# other than the best-supported one (which.max(object$result[, 7])) -- e.g.
+# a FIXED reference hypothesis across the replications of a simulation
+# study, or inspecting a specific hypothesis of interest regardless of which
+# one happens to win in this particular fit. A safeguard row is a valid
+#'Href' (it is then compared against the other rows just like any specified
+# hypothesis would be), but is handled specially when it ends up driving the
+# default baseline population -- see the 'NE_hypo'/'pop_est' derivation in
+# benchmark_asymp() for that fallback logic (unchanged by this function).
+resolve_ref_hypo <- function(object, ref, arg_name = "Href") {
+  model_names <- object$result$model
+  if (is.character(ref)) {
+    idx <- which(model_names == ref)
+    if (length(idx) == 0) {
+      stop("\nrestriktor ERROR: '", arg_name, " = \"", ref, "\"' does not match any hypothesis/row ",
+           "in this goric(a) object. Available options are: ",
+           paste(sQuote(model_names), collapse = ", "), ".", call. = FALSE)
+    }
+    if (length(idx) > 1) {
+      # Should not normally happen (model names are unique by construction),
+      # but guard against it rather than silently picking the first match.
+      stop("\nrestriktor ERROR: '", arg_name, " = \"", ref, "\"' matches more than one row ",
+           "in this goric(a) object; this should not happen -- please report this.", call. = FALSE)
+    }
+    return(idx)
+  }
+  if (is.numeric(ref) && length(ref) == 1 && isTRUE(ref == round(ref))) {
+    if (ref < 1 || ref > length(model_names)) {
+      stop("\nrestriktor ERROR: '", arg_name, " = ", ref, "' is out of range: this goric(a) object ",
+           "has ", length(model_names), " hypotheses/rows (", paste(sQuote(model_names), collapse = ", "),
+           ").", call. = FALSE)
+    }
+    return(as.integer(ref))
+  }
+  stop("\nrestriktor ERROR: '", arg_name, "' should be either the name of one of this goric(a) ",
+       "object's hypotheses (as it appears in its result, e.g. \"H2\"; available options are: ",
+       paste(sQuote(model_names), collapse = ", "), "), or its 1-based row index.", call. = FALSE)
 }
 
 construct_colnames <- function(list_name, colnames, pref_hypo_name) {

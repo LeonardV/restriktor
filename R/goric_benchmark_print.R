@@ -109,6 +109,19 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
   model_type <- class(x)[1]
   goric_type <- toupper(x$type)
   pref_hypo <- x$pref_hypo_name
+  # TRUE only when the user supplied 'Href'/'H_NE' AND it actually differs
+  # from the best-supported hypothesis overall (x$best_hypo_name) -- i.e.
+  # only then does the output need to distinguish "the hypothesis everything
+  # below is computed relative to" from "the hypothesis that actually won".
+  # best_hypo_name may be absent on an object saved by an older package
+  # version (Href/H_NE did not exist yet) -- isTRUE()/the NULL-coalescing
+  # below keep that case behaving exactly as before.
+  best_hypo <- x$best_hypo_name
+  href_is_custom <- isTRUE(x$href_is_custom)
+  # "Reference Hypothesis" when the user deliberately picked a hypothesis
+  # other than the best-supported one (so "Preferred" would be misleading);
+  # "Preferred Hypothesis" otherwise, exactly as before.
+  hypo_label <- if (href_is_custom) "Reference Hypothesis" else "Preferred Hypothesis"
   error_prob_pref_hypo <- x$error_prob_pref_hypo
   error_prob_pref_hypo <- 
     if (!is.numeric(error_prob_pref_hypo)) {
@@ -164,19 +177,19 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
     blue <- green <- orange <- reset <- ""
   }
   
-  text_gw  <- paste0("Benchmark: Percentiles of ", orange, goric_type, " Weights", blue, " for the Preferred Hypothesis '", pref_hypo, "'")
-  text_lw  <- paste0("Benchmark: Percentiles of ", orange, "Log-likelihood Weights", blue, " for the Preferred Hypothesis '", pref_hypo, "'")
+  text_gw  <- paste0("Benchmark: Percentiles of ", orange, goric_type, " Weights", blue, " for the ", hypo_label, " '", pref_hypo, "'")
+  text_lw  <- paste0("Benchmark: Percentiles of ", orange, "Log-likelihood Weights", blue, " for the ", hypo_label, " '", pref_hypo, "'")
   # "(rgw)" spells out the abbreviation used elsewhere for this same
   # quantity -- e.g. the "Hypothesis rate (rgw > <threshold>)" column header
   # further down this section -- so it's clear at a glance what 'rgw'
   # refers to. Kept inside the orange-colored span (same colors as before,
   # just extended slightly) since it's clarifying the highlighted weight
   # name, not a separate piece of the sentence.
-  text_rgw <- paste0("Benchmark: Percentiles of ", orange, "Ratio-of-", goric_type, "-weights (rgw)", blue, " for the Preferred Hypothesis '", pref_hypo, "'")
-  text_rlw <- paste0("Benchmark: Percentiles of ", orange, "Ratio-of-log-likelihood-weights", blue, " for the Preferred Hypothesis '", pref_hypo, "'")
-  text_ld  <- paste0("Benchmark: Percentiles of ", orange, "Differences in Log-likelihood Values", blue, " for the Preferred Hypothesis '", pref_hypo, "'")
-  text_rgw_log <- paste0("Benchmark: Percentiles of ", orange, "Log(Ratio-of-", goric_type, "-weights)", blue, " for the Preferred Hypothesis '", pref_hypo, "'")
-  text_rlw_log <- paste0("Benchmark: Percentiles of ", orange, "Log(Ratio-of-log-likelihood-weights)", blue, " for the Preferred Hypothesis '", pref_hypo, "'")
+  text_rgw <- paste0("Benchmark: Percentiles of ", orange, "Ratio-of-", goric_type, "-weights (rgw)", blue, " for the ", hypo_label, " '", pref_hypo, "'")
+  text_rlw <- paste0("Benchmark: Percentiles of ", orange, "Ratio-of-log-likelihood-weights", blue, " for the ", hypo_label, " '", pref_hypo, "'")
+  text_ld  <- paste0("Benchmark: Percentiles of ", orange, "Differences in Log-likelihood Values", blue, " for the ", hypo_label, " '", pref_hypo, "'")
+  text_rgw_log <- paste0("Benchmark: Percentiles of ", orange, "Log(Ratio-of-", goric_type, "-weights)", blue, " for the ", hypo_label, " '", pref_hypo, "'")
+  text_rlw_log <- paste0("Benchmark: Percentiles of ", orange, "Log(Ratio-of-log-likelihood-weights)", blue, " for the ", hypo_label, " '", pref_hypo, "'")
 
   # Sub-headers for the two blocks every output_type section below is split
   # into (see combine_population_tables()/print_block1_table()/
@@ -196,15 +209,25 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
   #cat(strrep("=", 70), "\n")
   cat(paste0(blue, "Benchmark Results", reset), "\n")
   cat(strrep("-", 70), "\n")
-  cat(sprintf("Preferred Hypothesis: %s%s%s\n", green, pref_hypo, reset))
+  # When the user picked a reference hypothesis ('Href') that is not the
+  # best-supported one, name both: the chosen reference (everything below is
+  # computed relative to it) and the one that actually won on this data, so
+  # neither reading is left implicit (per Rebecca: "perhaps better: mention
+  # both").
+  if (href_is_custom && !is.null(best_hypo)) {
+    cat(sprintf("%s: %s%s%s (best-supported overall: %s%s%s)\n",
+                hypo_label, green, pref_hypo, reset, green, best_hypo, reset))
+  } else {
+    cat(sprintf("%s: %s%s%s\n", hypo_label, green, pref_hypo, reset))
+  }
   # number of draws (iterations) used per benchmark population
   if (!is.null(x$iter)) {
     cat(sprintf("Number of iterations (draws) per benchmark: %s%s%s\n", green, x$iter, reset))
   }
   # (based on the GORICA(C), like the benchmarks: benchmark() re-computes the
   # GORICA(C) from the estimates and their covariance matrix)
-  cat(sprintf("Error probability Preferred Hypothesis vs. Complement (based on the %s): %s%s%s\n",
-              goric_type, green, error_prob_pref_hypo, reset))
+  cat(sprintf("Error probability %s vs. Complement (based on the %s): %s%s%s\n",
+              hypo_label, goric_type, green, error_prob_pref_hypo, reset))
   if (inherits(x, "benchmark_means")) {
     cat(sprintf("Number of Groups: %s%s%s\n", green, ngroups, reset))
   } else {

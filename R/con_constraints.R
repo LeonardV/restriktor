@@ -39,8 +39,8 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
         paste(
           "restriktor ERROR: error in constraint syntax.",
            "Only the operators \'<, >, ==, =, :=\' are allowed.",
-           "See ?restriktor for details or check the website:",
-           "https://restriktor.org/tutorial/syntax.html."
+           "See ?restriktor for details, or the website",
+           "https://restriktor.org/tutorial/syntax.html (syntax tutorial)."
         ), call. = FALSE) 
     }
     
@@ -113,8 +113,8 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     
     if (all(Amat == 0) || nsc_lhs.idx > 0 || nsc_rhs.idx > 0) {
       stop(paste("restriktor ERROR: I have no idea how to deal with this constraint syntax.",
-           "See ?restriktor for details on how to specify the constraint syntax or check the website", 
-            "https://restriktor.org/tutorial/syntax.html."), sep = "", call. = FALSE
+           "See ?restriktor for details on how to specify the constraint syntax, or the website", 
+            "https://restriktor.org/tutorial/syntax.html (syntax tutorial)."), sep = "", call. = FALSE
       )
     }
     

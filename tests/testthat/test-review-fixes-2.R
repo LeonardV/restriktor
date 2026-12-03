@@ -343,3 +343,31 @@ test_that("benchmark(): a draw with an error is discarded; a clear error when al
   # without the hook: runs as usual
   expect_s3_class(bm_msgs(g, iter = 4, seed = 1)$b, "benchmark")
 })
+
+
+# --- references in the messages -------------------------------------------------
+
+test_that("messages refer to the package vignettes and give web addresses in full", {
+  g <- goric(est_r2, VCOV = V_r2, hypotheses = list(H1 = "a > b > c", H2 = "a < b < c"))
+  out <- paste(capture.output(print(g), type = "output"), collapse = " ")
+  out <- gsub("\\s+", " ", out)
+  # the vignettes that come with the package (the files exist under these names)
+  expect_match(out, 'vignette("Guidelines_GORIC_output", package = "restriktor")', fixed = TRUE)
+  expect_match(out, 'vignette("Guidelines_GORIC-benchmarks", package = "restriktor")', fixed = TRUE)
+  vig_dir <- testthat::test_path("..", "..", "vignettes")
+  if (dir.exists(vig_dir)) {
+    expect_true(file.exists(file.path(vig_dir, "Guidelines_GORIC_output.Rmd")))
+    expect_true(file.exists(file.path(vig_dir, "Guidelines_GORIC-benchmarks.Rmd")))
+  }
+  # a web address is not directly followed by a punctuation mark (which a
+  # console could make part of the link)
+  urls <- regmatches(out, gregexpr("https?://[^ ]+", out))[[1]]
+  expect_true(length(urls) > 0)
+  expect_false(any(grepl("[.,;:)]$", urls)))
+  expect_false(grepl("Guidelines output GORIC.html", out, fixed = TRUE))
+  # the syntax error of restriktor()
+  set.seed(1); d <- data.frame(y = rnorm(20), x1 = rnorm(20))
+  err <- tryCatch(restriktor(lm(y ~ x1, d), constraints = "x1 >> 0"), error = function(e) conditionMessage(e))
+  err <- gsub("\\s+", " ", err)
+  expect_match(err, "https://restriktor.org/tutorial/syntax.html (syntax tutorial)", fixed = TRUE)
+})

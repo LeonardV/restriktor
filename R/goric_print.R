@@ -296,8 +296,9 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
              } else {
                " (for the best hypothesis, this can be done with goric_posthoc())."
              },
-             " Run vignette(\"Guidelines_GORIC_output\") in your console for more",
-             " information and an example.")
+             " For more information and an example, see the vignette",
+             " 'Guidelines_GORIC_output'; to open it, run",
+             " vignette(\"Guidelines_GORIC_output\", package = \"restriktor\").")
   }
 
   # Does the best hypothesis (by GORIC(A) weight, 'best_hypo') also have the
@@ -370,10 +371,23 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     NULL
   }
 
+  # Where to find more details on interpreting the output: the vignette that
+  # comes with the package (available without internet and belonging to the
+  # installed version) and the decision tree in the tutorial repository. The
+  # web address is written in full and is not directly followed by a
+  # punctuation mark, such that consoles that turn web addresses into links
+  # (e.g., RStudio) link to the right address.
+  more_details_output <- paste0(
+    "More details can be found in the vignette 'Guidelines_GORIC_output'",
+    " (to open it, run vignette(\"Guidelines_GORIC_output\", package = \"restriktor\"))",
+    " and in the decision tree on https://github.com/rebeccakuiper/Tutorials",
+    " (the file 'Decision tree - Interpretation.pdf').")
+
   # These two findings can co-occur (the best hypothesis need not have the
   # top loglik among the genuine hypotheses AND still be close in loglik to
   # one or more of them) -- printed as ONE combined message when they do,
   # rather than two separate ones repeating much of the same context.
+
   if (!best_hypo_has_max_loglik && !is.null(close_hypo_text)) {
     add_info("Note: Hypothesis ", sQuote(best_hypo_name),
             " is the best hypothesis but note that it does not have the highest",
@@ -382,26 +396,19 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
             " log-likelihood (loglik) value is close to the log-likelihood (loglik)",
             " value of ", close_hypo_text, ". You may want to use the benchmark()",
             " function to investigate whether this is the case. If so, then this",
-            " indicates that there is support for their boundary. More details can",
-            " be found in 'Decision tree - Interpretation.pdf' and/or 'Guidelines",
-            " output GORIC.html', available from",
-            " https://github.com/rebeccakuiper/Tutorials.")
+            " indicates that there is support for their boundary. ", more_details_output)
   } else if (!best_hypo_has_max_loglik) {
     add_info("Note: Hypothesis ", sQuote(best_hypo_name),
             " is the best hypothesis but note that it does not have the highest",
             " log-likelihood (loglik) value. This may indicate that the sample size",
-            " might be too low to base a conclusion on. More details can be found in",
-            " 'Decision tree - Interpretation.pdf' and/or 'Guidelines output GORIC.html',",
-            " available from https://github.com/rebeccakuiper/Tutorials.")
+            " might be too low to base a conclusion on. ", more_details_output)
   } else if (!is.null(close_hypo_text)) {
     add_info("Note: The log-likelihood (loglik) value of the best hypothesis",
             " Hypothesis ", sQuote(best_hypo_name), " is close to the",
             " log-likelihood (loglik) value of ", close_hypo_text, ". You may want to",
             " use the benchmark() function to investigate whether this is the case.",
-            " If so, then this indicates that there is support for their boundary.",
-            " More details can be found in 'Decision tree - Interpretation.pdf'",
-            " and/or 'Guidelines output GORIC.html', available from",
-            " https://github.com/rebeccakuiper/Tutorials.")
+            " If so, then this indicates that there is support for their boundary. ",
+            more_details_output)
   } else if (!overlap_note_printed && length(df$model) > 1) {
     # None of the loglik-related notes above fired (no exact tie, no
     # mismatch, no close ratio) -- so, unlike those cases, a general pointer
@@ -409,10 +416,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     # instead.
     add_info("It is advisable to compare the log-likelihood values",
             " (loglik) and/or weights (loglik.weights) of the best hypothesis",
-            " with that of the other specified/informative hypotheses. More",
-            " details can be found in 'Decision tree - Interpretation.pdf'",
-            " and/or 'Guidelines output GORIC.html', available from",
-            " https://github.com/rebeccakuiper/Tutorials.")
+            " with that of the other specified/informative hypotheses. ", more_details_output)
   }
 
   if (comparison == "unconstrained" && length(df$model) == 2 &&
@@ -671,9 +675,9 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     add_info("The benchmark() function can be used to label the height",
              " of the output, for example, the height of the ratio(s) of weights",
              " (e.g., to say whether that value denotes medium, high, or very",
-             " large evidence). More details can be found in",
-             " 'Guidelines_GORIC-benchmarks.html', available from",
-             " https://github.com/rebeccakuiper/Tutorials.")
+             " large evidence). More details can be found in the vignette",
+             " 'Guidelines_GORIC-benchmarks'; to open it, run",
+             " vignette(\"Guidelines_GORIC-benchmarks\", package = \"restriktor\").")
   }
 
   # Above the best hypothesis is determined based on ICweights.

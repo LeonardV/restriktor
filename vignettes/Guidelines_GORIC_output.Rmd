@@ -9,6 +9,8 @@ output:
     toc: true
     toc_depth: 2
     number_sections: true
+    includes:
+      in_header: wide.html
 vignette: >
   %\VignetteIndexEntry{Guidelines for Interpreting GORIC(A) Output}
   %\VignetteEngine{knitr::rmarkdown}

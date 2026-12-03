@@ -7,6 +7,8 @@ output:
     toc: true
     toc_depth: 2
     number_sections: true
+    includes:
+      in_header: wide.html
 vignette: >
   %\VignetteIndexEntry{Guidelines interpretation GORIC(A) benchmark output}
   %\VignetteEngine{knitr::rmarkdown}

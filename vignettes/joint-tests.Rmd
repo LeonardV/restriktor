@@ -8,6 +8,8 @@ output:
     toc: true
     toc_depth: 2
     number_sections: true
+    includes:
+      in_header: wide.html
 vignette: >
   %\VignetteIndexEntry{Joint Type A and Type B Testing (Wolak, 1989)}
   %\VignetteEngine{knitr::rmarkdown}

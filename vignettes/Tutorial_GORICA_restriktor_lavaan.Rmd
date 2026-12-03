@@ -7,6 +7,8 @@ output:
     toc: true
     toc_depth: 2
     number_sections: true
+    includes:
+      in_header: wide.html
 vignette: >
   %\VignetteIndexEntry{How to evaluate theory-based hypotheses in a lavaan model using the GORICA}
   %\VignetteEngine{knitr::rmarkdown}

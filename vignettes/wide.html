@@ -3,4 +3,15 @@
 body {
   max-width: 1000px;
 }
+/* Wrap long lines in code chunks (instead of horizontal scrolling);
+   continuation lines are indented a bit, so they can be recognized */
+div.sourceCode pre > code.sourceCode,
+pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+div.sourceCode pre > code.sourceCode > span {
+  text-indent: -2em;
+  padding-left: 2em;
+}
 </style>

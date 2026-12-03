@@ -345,7 +345,7 @@ test_that("standardized = TRUE uses all standardized estimates of parameters wit
   expect_false("m.on.x2" %in% names(est_u$estimate))
   # label 'a' cannot be used; informative error
   expect_error(goric(fit, hypotheses = list(H1 = "a > 0"), standardized = TRUE),
-               "share a label")
+               "cannot be used in the hypotheses")
   # fixed ratio (fixed.x = TRUE): cannot be evaluated jointly
   expect_error(goric(fit, hypotheses = list(H1 = "m.on.x2 > m.on.x1"), standardized = TRUE),
                "cannot be evaluated jointly")
@@ -371,4 +371,25 @@ test_that("overlap note does not list '(best)' as a hypothesis", {
   out <- paste(capture.output(print(g)), collapse = " ")
   expect_match(out, "Hypotheses 'H1' and 'H2' have equal log-likelihood", fixed = TRUE)
   expect_false(grepl("(best)'", out, fixed = TRUE))
+})
+
+
+test_that("no message on shared labels if these are not used in the hypotheses", {
+  skip_if_not_installed("lavaan")
+  set.seed(2); n <- 200
+  x1 <- rnorm(n); x2 <- rnorm(n, sd = 2); m <- .3 * x1 + .3 * x2 + rnorm(n)
+  y <- .4 * m + .2 * x1 + rnorm(n)
+  d <- data.frame(x1, x2, m, y)
+  fit <- lavaan::sem("m ~ a*x1 + a*x2\n y ~ b*m + c*x1", data = d)
+  g <- goric(fit, hypotheses = list(H1 = "b > 0; c > 0"), standardized = TRUE)
+  expect_false(any(grepl("share", g$run_messages)))
+})
+
+test_that("print(): hint to save the goric object when its name is unknown", {
+  x <- list(run_messages = "m1", run_warnings = character(0))
+  txt <- restriktor:::run_output_info(x)
+  expect_match(txt, "first save the output of goric() as an object, and then use:", fixed = TRUE)
+  expect_match(txt, "cat(<name goric object>$run_messages", fixed = TRUE)
+  txt2 <- restriktor:::run_output_info(x, "fit")
+  expect_match(txt2, "To see it, use:\n  cat(fit$run_messages", fixed = TRUE)
 })

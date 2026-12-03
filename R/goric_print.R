@@ -760,9 +760,25 @@ posthoc_info <- function(x, obj_name = "<goric object>") {
     paste0("The results (including the conclusion) of the post-hoc analysis, in which the ",
            "best hypothesis (", sQuote(x$posthoc$best), ") is evaluated against its ",
            if (identical(x$posthoc$comparison, "unconstrained")) "complement (here, the unconstrained hypothesis)" else "complement",
-           ", can be found using:\n  ", obj_name, "$posthoc")
+           ", are stored in the goric object. To see them, ", 
+           name_hint(obj_name, paste0(name_or_example(obj_name), "$posthoc")))
   } else {
     paste0("Post-hoc analysis (the best hypothesis versus its complement): ", x$posthoc$reason)
+  }
+}
+
+# Text on how to obtain extra output (post-hoc results, messages) from the goric
+# object. If its name could not be determined (e.g., when the output of goric() 
+# was not saved as an object, but printed directly), the user is first asked to
+# save it as an object (named '<name goric object>' in the code shown).
+name_or_example <- function(obj_name) {
+  if (identical(obj_name, "<goric object>")) "<name goric object>" else obj_name
+}
+name_hint <- function(obj_name, code) {
+  if (identical(obj_name, "<goric object>")) {
+    paste0("first save the output of goric() as an object, and then use:\n  ", code)
+  } else {
+    paste0("use:\n  ", code)
   }
 }
 
@@ -779,8 +795,9 @@ run_output_info <- function(x, obj_name = "<goric object>") {
   if (n_m > 0) {
     out <- c(out, paste0(n_m, " message", if (n_m > 1) "s" else "", " ", 
                          if (n_m > 1) "were" else "was", " given when running goric(). ",
-                         "To see ", if (n_m > 1) "these" else "it", ", use:\n",
-                         "  cat(", obj_name, "$run_messages, sep = \"\\n\\n\")"))
+                         "To see ", if (n_m > 1) "these" else "it", ", ",
+                         name_hint(obj_name, paste0("cat(", name_or_example(obj_name),
+                                                    "$run_messages, sep = \"\\n\\n\")"))))
   }
   out
 }
@@ -790,26 +807,6 @@ print_run_output <- function(x, obj_name = "<goric object>") {
   print_goric_info(run_output_info(x, obj_name))
 }
 
-print_run_output <- function(x) {
-  n_w <- length(x$run_warnings)
-  n_m <- length(x$run_messages)
-  if (n_w == 0 && n_m == 0) return(invisible(NULL))
-  cat("---\n")
-  if (n_w > 0) {
-    cat(sprintf("Note: %d warning%s %s given when running goric():\n", n_w,
-                if (n_w > 1) "s" else "", if (n_w > 1) "were" else "was"))
-    for (i in seq_len(n_w)) {
-      cat(paste0(i, ". ", x$run_warnings[i], "\n"))
-    }
-  }
-  if (n_m > 0) {
-    cat(paste0("Note: ", n_m, " message", if (n_m > 1) "s" else "", " ", 
-               if (n_m > 1) "were" else "was", " given when running goric(). ",
-               "To see ", if (n_m > 1) "these" else "it", ", use:\n",
-               "  cat(<goric object>$run_messages, sep = \"\\n\\n\")\n"))
-  }
-  invisible(NULL)
-}
 
 
 

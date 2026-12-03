@@ -1306,25 +1306,32 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
   # 'y ~ a*x1 + a*x2') does not refer to one standardized estimate; all these
   # standardized estimates are then used, via their own names (see 
   # con_gorica_est_lav()).
+  # Only if such a shared label is used in the hypotheses, an error is given
+  # (otherwise, these parameters play no role and nothing is said about them).
   if (length(est$shared_labels) > 0) {
-    shared_txt <- paste0(
-      "With standardized = TRUE, the parameters that share a label (and are thus ",
-      "constrained to be equal in the unstandardized solution) have different ",
-      "standardized estimates. Therefore, all of these are used, each with its own name, ",
-      "and the shared label cannot be used in the hypotheses: ",
-      paste(vapply(names(est$shared_labels), function(lab) {
-        lav <- est$shared_labels[[lab]]
-        paste0("'", lab, "' -> ", paste0(names(est$lavaan_names)[match(lav, est$lavaan_names)],
-                                         " (", lav, ")", collapse = ", "))
-      }, character(1)), collapse = "; "), ".")
-    lav_names_message <- paste0(lav_names_message, "\n", shared_txt)
     hypo_chr <- unlist(Filter(is.character, hypotheses))
-    uses_shared <- any(vapply(names(est$shared_labels), function(lab) {
+    used_shared <- Filter(function(lab) {
       any(grepl(paste0("(^|[^A-Za-z0-9._])", gsub(".", "\\.", lab, fixed = TRUE), 
                        "($|[^A-Za-z0-9._])"), hypo_chr))
-    }, logical(1)))
-    if (!uses_shared) {
-      message("\nrestriktor Message: ", shared_txt)
+    }, names(est$shared_labels))
+    if (length(used_shared) > 0) {
+      stop(paste0(
+        "restriktor ERROR: With standardized = TRUE, the label",
+        if (length(used_shared) > 1) "s " else " ",
+        paste0("'", used_shared, "'", collapse = ", "),
+        " cannot be used in the hypotheses. In the lavaan model, ",
+        if (length(used_shared) > 1) "each of these labels is" else "this label is",
+        " used for more than one parameter, such that these parameters are equal ",
+        "in the unstandardized solution, but their standardized estimates differ. ",
+        "Therefore, a shared label does not refer to one standardized estimate. ",
+        "Use instead the names of these separate parameters: ",
+        paste(vapply(used_shared, function(lab) {
+          lav <- est$shared_labels[[lab]]
+          paste0("'", lab, "' -> ", 
+                 paste0(names(est$lavaan_names)[match(lav, est$lavaan_names)],
+                        " (", lav, ")", collapse = ", "))
+        }, character(1)), collapse = "; "), "."), 
+        call. = FALSE)
     }
   }
   # a remaining lavaan operator means an unknown (lavaan) name

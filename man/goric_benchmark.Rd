@@ -291,8 +291,23 @@
   \code{iter_stability_tol} (1) percentage point after the last \code{iter_step} draws,
   for both the GORIC(A) weights and the log-likelihood weights; or until \code{iter_max}
   (2000) draws are reached. A message reports the number of draws used. Note that this
-  percentile is not expected to be near 50; it is only used to check whether the
-  benchmarks have stabilized.
+  percentile is not necessarily expected to be near 50; it is only used to check whether 
+  the benchmarks have stabilized. 
+
+  One might expect the weight based on the data to equal the median of the weights in
+  the benchmark distribution of the \code{"Observed"} population, since that 
+  distribution is centered on the sample estimates. This holds for a function of 
+  one estimate that is monotone (e.g., increasing), but not necessarily for the 
+  GORIC(A) weights, which are a nonlinear function of (possibly) several estimates.
+  For example, for \code{H1: beta1 > 0; beta2 > 0} versus its complement, the weight
+  of \code{H1} is driven by the smaller of the two (standardized) estimates. If these 
+  are equal in the sample, the smaller one in a draw is below the sample value 
+  unless both estimates in that draw are above it, which happens in 
+  1/4 + asin(rho)/(2*pi) of the draws, with rho the correlation between the two 
+  estimates. So, the percentile is about 75 for rho = 0, 67 for rho = 0.5, 83 for 
+  rho = -0.5, and 50 for rho = 1 -- whether the estimates are close to 0 or far from 
+  it. If only one of the restrictions is relevant (e.g., \code{beta1} close to 0 and 
+  \code{beta2} far above 0), the percentile is about 50.
   }
 
 

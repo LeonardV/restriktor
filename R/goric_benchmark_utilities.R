@@ -1436,8 +1436,17 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
 # all: a nonlinear statistic's bootstrap median need not equal the original
 # estimate. So a percentile far from 50 is not necessarily a sign that 'iter'
 # is too low -- it can be a genuine feature of the benchmark distribution,
-# especially when (some of) the hypotheses are close to being (an) equality
-# constraint(s) -- and is not something to strive to eliminate by adjusting
+# for example, when two or more restrictions are about equally relevant. E.g.,
+# for H1: beta1 > 0; beta2 > 0 vs. its complement, the weight of H1 is driven 
+# by the smaller of the two (standardized) estimates. With beta1 = beta2 in 
+# the sample, the smaller one in a draw is below the sample value in 
+# 1 - P(both above) of the draws, where P(both above) = 1/4 + asin(rho)/(2*pi), 
+# with rho the correlation between the two estimates: about 75% for rho = 0, 
+# 67% for rho = 0.5, 83% for rho = -0.5 (checked by simulation: 77, 65, 85), 
+# and 50% for rho = 1 -- whether the estimates are close to 0 or far from it.
+# When only one restriction is relevant (e.g., beta1 = 0.02, beta2 = 0.5, with
+# SE 0.1), the percentile is about 50. The penalty values play no role here 
+# (they are the same in each draw) -- and is not something to strive to eliminate by adjusting
 # 'iter'. Because of this, "is the percentile near 50" is NOT what is
 # checked (or acted on) here; see goric_percentile_test() for a diagnostic
 # that DOES test that directly, kept purely informational for now (returned,
@@ -1896,17 +1905,18 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
       if (auto_iter && !is.null(chk_gw)) {
         if (stabilized) {
           message(
-            "\nrestriktor Message: 'iter' was not specified, so it was set automatically.\n",
+            "\nrestriktor Message: 'iter' was not specified, so it was set automatically. ",
             "Using iter = ", n_done, " draws, the percentile of the value based on your data ",
             "(called the 'Sample' value in the output) within the benchmark distribution under ",
             "the 'Observed' population has stabilized: over the last ", iter_step, " draws, it ",
-            "changed by less than ", stability_tol, " percentage point(s).\n",
+            "changed by less than ", stability_tol, " percentage point(s). ",
+            "So, no further draws were added.\n",
             "For output_type = 'gw', the percentile is ", sprintf("%.1f", chk_gw$percentile),
             "; for output_type = 'lw', the percentile is ", sprintf("%.1f", chk_lw$percentile),
-            ".\n",
-            "So, no further draws were added. Note that this percentile is not necessarily ",
-            "expected to be near 50 -- that need not indicate a problem, particularly when ",
-            "(some of) the hypotheses are close to being (an) equality constraint(s)."
+            ". Note that this percentile is not necessarily expected to be near 50: ",
+            "the GORIC(A) weights are not a simple (linear) function of the estimates, so the ",
+            "weight based on your data need not equal the median of the weights in the ",
+            "benchmark distribution (see ?benchmark, section 'Details')."
           )
         } else {
           message(

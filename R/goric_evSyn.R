@@ -451,9 +451,112 @@
 }
 
 # -------------------------------------------------------------------------
+# Helper: determine the type of input when 'input_type' is not specified and
+# the input is a list of numeric vectors without VCOV or PT.
+# - IC weights: the values of each study sum to 1.
+# - Ratios of IC weights: each study contains a value of exactly 1 (the
+#   reference hypothesis, which may differ per study; the ratios are then
+#   rescaled to a common one in evSyn_ICratios()) and no negative values.
+# - IC values: otherwise.
+# The type cannot always be determined with certainty: IC values (or
+# differences in IC values) can contain a 1 as well, and rounded IC weights
+# do not sum to exactly 1. In those cases, a message states how the input is
+# treated and how to specify another type, such that a wrong guess does not
+# go unnoticed.
+.evSyn_detect_input_type <- function(object) {
+  tol_sum <- 1e-3
+  sums <- vapply(object, sum, numeric(1))
+  if (all(abs(sums - 1) <= sqrt(.Machine$double.eps))) {
+    return(list(type = "icweights", msg = NULL))
+  }
+  has_one <- vapply(object, function(x) any(x == 1), logical(1))
+  if (all(has_one)) {
+    if (any(vapply(object, function(x) any(x < 0), logical(1)))) {
+      return(list(type = "icvalues",
+                  msg = paste0("The input is treated as IC values (input_type = \"icvalues\"): each study ",
+                               "contains a value of exactly 1, as ratios of IC weights do, but there are ",
+                               "negative values as well.")))
+    }
+    return(list(type = "icratios",
+                msg = paste0("The input is treated as ratios of IC weights (input_type = \"icratios\"), ",
+                             "since each study contains a value of exactly 1 (the reference hypothesis). ",
+                             "If the input consists of IC values (which can equal 1 as well) or of ",
+                             "differences in IC values, specify input_type = \"icvalues\".")))
+  }
+  in01 <- all(vapply(object, function(x) all(x >= 0 & x <= 1), logical(1)))
+  if (in01 && all(abs(sums - 1) <= tol_sum)) {
+    return(list(type = "icvalues",
+                msg = paste0("The input is treated as IC values (input_type = \"icvalues\"). Note that the ",
+                             "values of each study lie between 0 and 1 and sum to approximately (but not ",
+                             "exactly) 1, as rounded IC weights do. If the input consists of IC weights, ",
+                             "rescale the values of each study such that they sum to 1 (or specify ",
+                             "input_type = \"icweights\" after doing so).")))
+  }
+  list(type = "icvalues", msg = NULL)
+}
+
+# Helper: the argument 'priorWeights' was renamed to 'priorICweights'. The old
+# name is still accepted (with a warning), instead of being ignored silently.
+.evSyn_priorWeights_compat <- function(args) {
+  if (!"priorWeights" %in% names(args)) return(args)
+  if (!is.null(args$priorICweights)) {
+    stop("\nrestriktor ERROR: both 'priorICweights' and the former argument name 'priorWeights' ",
+         "are specified; please use 'priorICweights' only.", call. = FALSE)
+  }
+  warning("restriktor WARNING: the argument 'priorWeights' has been renamed to 'priorICweights'; ",
+          "the specified values are used as 'priorICweights'. Please use the new name.",
+          call. = FALSE)
+  args$priorICweights <- args$priorWeights
+  args$priorWeights <- NULL
+  args
+}
+
+# Helper: check and match the argument 'order_studies': "input_order",
+# "ascending", "descending", or a numeric vector (a permutation of 1:S; see
+# .validate_order_studies()).
+.evSyn_match_order_studies <- function(order_studies) {
+  if (is.numeric(order_studies)) return(order_studies)
+  choices <- c("input_order", "ascending", "descending")
+  # the default (all choices; e.g., when passed on from another evSyn function)
+  if (identical(order_studies, choices)) return(choices[1])
+  ok <- is.character(order_studies) && length(order_studies) == 1L && !is.na(order_studies) &&
+    !is.na(pmatch(order_studies, choices))
+  if (!ok) {
+    stop("\nrestriktor ERROR: The argument 'order_studies' should be \"input_order\", \"ascending\", ",
+         "\"descending\", or a numeric vector with the order of the studies (a permutation of ",
+         "1 to the number of studies).", call. = FALSE)
+  }
+  choices[pmatch(order_studies, choices)]
+}
+
+# Helper: 'type_ev' when the input consists of IC values, IC weights, or
+# ratios of IC weights: the equal-evidence approach is not possible then; the
+# added-evidence approach is used instead (with a message).
+.evSyn_type_ev_IC <- function(type_ev, what) {
+  choices <- c("added", "equal", "average")
+  # the default (the possible choices; then, the first one is used)
+  if (is.character(type_ev) && length(type_ev) > 1L && all(type_ev %in% choices)) type_ev <- type_ev[1]
+  ok <- is.character(type_ev) && length(type_ev) == 1L && !is.na(type_ev) &&
+    !is.na(pmatch(type_ev, choices))
+  if (!ok) {
+    stop("\nrestriktor ERROR: The argument 'type_ev' should be \"added\" or \"average\" when the ",
+         "input consists of ", what, ".", call. = FALSE)
+  }
+  type_ev <- choices[pmatch(type_ev, choices)]
+  if (type_ev == "equal") {
+    message("\nrestriktor Message: When the input consists of ", what, 
+            ", the equal-evidence approach is not possible. The added-evidence approach is used instead.")
+    type_ev <- "added"
+  }
+  type_ev
+}
+
+# -------------------------------------------------------------------------
 evSyn <- function(object, input_type = NULL, ...) {
   
   args <- list(...)
+  # the former name of the argument 'priorICweights'
+  args <- .evSyn_priorWeights_compat(args)
   
   # variability: whether the measures of variability over the studies (and the 
   # corresponding conclusion) are shown in the print and summary output 
@@ -564,33 +667,39 @@ evSyn <- function(object, input_type = NULL, ...) {
   
   checkListContent(lst = PT, fun = is.numeric, msg = "PT must be a list of numeric vectors.")
   
+  # Missing values would otherwise give an unclear error when the type of
+  # input is determined below.
+  has_na <- vapply(object, function(x) is.numeric(x) && anyNA(x), logical(1))
+  if (any(has_na)) {
+    stop("\nrestriktor ERROR: The argument 'object' contains NA or NaN values (study ",
+         paste(which(has_na), collapse = ", "), "). Please remove or replace these ",
+         "values (infinite values are allowed).", call. = FALSE)
+  }
+  
   if (!is.null(VCOV) && !is.null(PT)) {
     stop("\nrestriktor ERROR: both VCOV and PT are found, which confuses me.", call. = FALSE)
   }
   
-  # if they are weights, the sum of all vectors must be 1.
-  obj_isICweights <- all(abs(vapply(object, sum, numeric(1)) - 1) <= sqrt(.Machine$double.eps))
-  #
-  # Check if they are IC ratios: 
-  ## each vector should end with 1. # Note: not necessary!
-  #obj_isICratios <- all(vapply(object, function(x) tail(x, n = 1) == 1, logical(1)))
-  # There should be a (ratio) value of 1 in each study, so for all studies:
-  # The one then denotes the reference hypothesis.
-  # Later, it is check whether the same ref. hypo is used for all studies
-  #        and if needed altered the input such that it is the same (with a warning).
-  list_check <- lapply(object, function(x){any(x == 1)})
-  obj_isICratios <- all(unlist(list_check))
-  # All the other values should not all be zero;
-  # then, the input probably consists of weights.
-  # This is already checked above in obj_isICweights
-
   if (!is.null(VCOV)) {
     return(call_sub(evSyn_est, args, object))
     
   } else if (!is.null(PT)) {
     return(call_sub(evSyn_LL, args, object))
-    
-  } else if (obj_isICweights) {
+  }
+  
+  # Determine the type of input: IC weights (the values of each study sum to
+  # 1), ratios of IC weights (each study contains a value of 1; the reference
+  # hypothesis), or IC values. IC values can contain a 1 as well; therefore,
+  # a message is given when the type rests on such an assumption (see
+  # .evSyn_detect_input_type()).
+  detected <- .evSyn_detect_input_type(object)
+  if (!is.null(detected$msg)) {
+    message("\nrestriktor Message: ", detected$msg)
+  }
+  obj_isICweights <- detected$type == "icweights"
+  obj_isICratios  <- detected$type == "icratios"
+  
+  if (obj_isICweights) {
     if (!is.null(type_ev) && identical(type_ev, "equal")) {
       message("\nrestriktor Message: When the input consists of weights, the equal-evidence approach is not possible. The added-evidence approach is used instead.")
       args$type_ev <- "added"
@@ -712,7 +821,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   if (missing(order_studies)) 
     order_studies <- "input_order"
   if (!is.numeric(order_studies)) {
-    order_studies <- match.arg(order_studies)
+    order_studies <- .evSyn_match_order_studies(order_studies)
   }
   
   # number of primary studies
@@ -1228,7 +1337,8 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   
   # Output
   if (NrHypos == 1 && comparison == "complement") {
-    colnames(ratio.weight_mu) <- c(paste0(hnames[1], " vs. ", "Complement"))
+    # the hypothesis (not Heq, which comes first when Heq = TRUE) versus its complement
+    colnames(ratio.weight_mu) <- c(paste0(hnames[length(hnames) - 1L], " vs. ", "Complement"))
     colnames(Final.ratio.LL.weights) <- colnames(Final.ratio.GORICA.weights) <- c(paste0("vs. ", colnames(CumulativeGorica)))
   } else if (comparison == "none") {
     #colnames(ratio.weight_mu) <- c(paste0(hnames[1], " vs. ", "Complement"))
@@ -1301,7 +1411,7 @@ evSyn_LL <- function(object, ..., PT = list(),
   if (missing(order_studies)) 
     order_studies <- "input_order"
   if (!is.numeric(order_studies)) {
-    order_studies <- match.arg(order_studies)
+    order_studies <- .evSyn_match_order_studies(order_studies)
   }
   
   # check if PT is a non-empty list
@@ -1608,7 +1718,7 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
   
   if (missing(type_ev)) 
     type_ev <- "added"
-  type_ev <- match.arg(type_ev)
+  type_ev <- .evSyn_type_ev_IC(type_ev, "IC values")
   
   if (missing(type)) 
     type <- "gorica"
@@ -1683,7 +1793,7 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
   if (missing(order_studies)) 
     order_studies <- "input_order"
   if (!is.numeric(order_studies)) {
-    order_studies <- match.arg(order_studies)
+    order_studies <- .evSyn_match_order_studies(order_studies)
   }
   
   IC <- do.call(rbind, IC)
@@ -1847,7 +1957,7 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
   
   if (missing(type_ev)) 
     type_ev <- "added"
-  type_ev <- match.arg(type_ev)
+  type_ev <- .evSyn_type_ev_IC(type_ev, "IC weights")
   
   if (missing(type)) 
     type <- "gorica"
@@ -1936,7 +2046,7 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
   if (missing(order_studies)) 
     order_studies <- "input_order"
   if (!is.numeric(order_studies)) {
-    order_studies <- match.arg(order_studies)
+    order_studies <- .evSyn_match_order_studies(order_studies)
   }
   
   orderStudies <- 1:S
@@ -2098,7 +2208,7 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   
   if (missing(type_ev)) 
     type_ev <- "added"
-  type_ev <- match.arg(type_ev)
+  type_ev <- .evSyn_type_ev_IC(type_ev, "ratios of IC weights")
   
   if (missing(type)) 
     type <- "gorica"
@@ -2217,7 +2327,7 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   if (missing(order_studies)) 
     order_studies <- "input_order"
   if (!is.numeric(order_studies)) {
-    order_studies <- match.arg(order_studies)
+    order_studies <- .evSyn_match_order_studies(order_studies)
   }
   
   orderStudies <- 1:S

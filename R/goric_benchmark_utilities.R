@@ -466,8 +466,38 @@ setup_means_benchmark <- function(object, group_size = NULL,
     names(N_lm) <- rownames(L)
     # residual variance (ML, i.e., based on N), in line with VCOV
     w <- weights(fit)
-    if (is.null(w)) w <- rep(1, length(residuals(fit)))
-    sigma2 <- sum(w * residuals(fit)^2) / length(residuals(fit))
+    res <- residuals(fit)
+    weighted_fit <- FALSE
+    if (is.null(w)) {
+      sigma2 <- sum(res^2) / length(res)
+    } else {
+      # Weighted fit (lm(..., weights = w)): Var(e_i) = sigma2_w / w_i, so the
+      # variance of a group mean is sigma2_w / sum(w_i in the group). Only the
+      # relative sizes of the weights matter for the fit. Therefore, the
+      # weights are rescaled to a mean of 1 (over the observations with a
+      # positive weight); then,
+      # - the residual variance is that of an observation with an average
+      #   weight: sum(w_i * e_i^2) / N, and
+      # - the group sizes are the effective group sizes: the sums of the
+      #   (rescaled) weights per group, which add up to N.
+      # This way, sigma2 / (effective group size) is the variance of the group
+      # mean in VCOV, the results do not depend on the scale of the weights
+      # (w and 10 * w give the same fit and thus the same benchmarks), and
+      # equal weights give the same results as an unweighted fit.
+      pos <- w > 0
+      w_n <- w / mean(w[pos])
+      sigma2 <- sum(w_n * res^2) / (length(res) * mean(pos))
+      group_index <- attr(gm, "group_index")
+      if (!is.null(group_index) && length(group_index) == length(w)) {
+        n_eff <- vapply(seq_len(attr(gm, "n_cells")), function(g) {
+          sum(w_n[which(group_index == g)])
+        }, numeric(1))
+        # (mlm: the same groups for every response variable)
+        N_lm <- rep(n_eff, length.out = length(N_lm))
+        names(N_lm) <- rownames(L)
+        weighted_fit <- !isTRUE(all.equal(unname(N_lm), as.numeric(gm$table$n)))
+      }
+    }
     cont_vars <- gm$continuous_vars
     definitions <- gm$table
   } else {
@@ -485,6 +515,7 @@ setup_means_benchmark <- function(object, group_size = NULL,
     dimnames(L) <- list(names(est), names(est))
     N_lm <- NULL
     sigma2 <- NULL
+    weighted_fit <- FALSE
     cont_vars <- character(0)
     definitions <- NULL
   }
@@ -554,6 +585,7 @@ setup_means_benchmark <- function(object, group_size = NULL,
   }
 
   list(est = est, VCOV = VCOV, L = L, N = N, N_data = N_data, s2 = s2,
+       weighted_fit = weighted_fit,
        group_means = drop(L %*% est), continuous_vars = cont_vars,
        definitions = definitions, from_lm = use_lm)
 }
@@ -666,8 +698,18 @@ generate_pop_parameters <- function(est, L, N, s2, target_f,
 # values are chosen (effect sizes of the group means vs. pop_est).
 parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
                                     type, control, mix_weights, penalty_factor, ...) {  
+  # A warning does not discard the draw: goric() still returns its result, the
+  # same way the result based on the data itself is used when goric() gave a
+  # warning there. Discarding such draws would treat the draws differently
+  # from the sample value, could distort the benchmark distribution (when
+  # warnings occur mainly for, e.g., extreme draws), and would discard every
+  # draw for a warning that does not depend on the data. The warnings are
+  # muffled here and returned with the draw (attribute "draw_warnings"), such
+  # that they can be counted and reported (see run_benchmark_simulation()).
+  # Only an error discards the draw.
+  draw_warnings <- character(0)
   results_goric <- tryCatch(
-    {
+    withCallingHandlers({
       # Voer de goric functie uit
       #
       # NOTE: check_add_Hc = FALSE -- add_Hc's best-effort
@@ -678,13 +720,7 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
       # benchmark()/benchmark_asymp()/benchmark_means(). Re-running it on
       # every single bootstrap draw here is redundant -- and, for this
       # numeric-estimate-vector input mode, has been observed to raise an
-      # extra, inconsistent warning that isn't meaningful here. Left
-      # unsuppressed, any warning raised inside this goric() call hits the
-      # warning = ... handler below, which discards *this draw's* result --
-      # so an unsuppressed, invariant per-draw warning would silently
-      # discard *every* draw whenever add_Hc is combined with hypotheses
-      # that aren't actual subsets of the reference hypothesis (exactly the
-      # "should not matter for this" scenario a user can otherwise hit).
+      # extra, inconsistent warning that isn't meaningful here.
       goric(est[i, ], VCOV = VCOV,
             hypotheses = hypos,
             CI = FALSE, # no CIs needed for the simulated draws
@@ -697,14 +733,13 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
             check_add_Hc = FALSE,
             ...)
     },
+    warning = function(w) {
+      draw_warnings <<- c(draw_warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }),
     error = function(e) {
       # error message 
       message(paste("\nrestriktor ERROR: Error in iteration", i, ":", e$message))
-      return(NULL)  
-    },
-    warning = function(w) {
-      # warning message
-      message(paste("\nrestriktor WARNING: Warning in iteration", i, ":", w$message))
       return(NULL)  
     }
   )
@@ -724,6 +759,9 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
     rlw = results_goric$ratio.lw[pref_hypo, ], # ratio log-likelihood weights
     ld  = ld
   )
+  if (length(draw_warnings) > 0L) {
+    attr(out, "draw_warnings") <- unique(draw_warnings)
+  }
 
   return(out)
 }
@@ -1725,6 +1763,7 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
   est_accum <- vector("list", nr_es)
 
   n_done <- 0L
+  first_draw_message <- NULL
   target <- if (auto_iter) min(iter_min, iter_max) else iter
 
   # Previous round's percentile per output_type, used to detect when it has
@@ -1775,11 +1814,21 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
                     extra_goricac, list(...)))
         }
 
-        new_results <- future_lapply(
-          seq(n_done + 1, target),
-          wrapper_function_asymp,
-          future.seed = TRUE # Ensures safe and reproducible random number generation
-        )
+        # (the first message about a discarded draw is kept, for the error
+        # below in case none of the draws gives a result; the messages
+        # themselves are still shown)
+        new_results <- withCallingHandlers(
+          future_lapply(
+            seq(n_done + 1, target),
+            wrapper_function_asymp,
+            future.seed = TRUE # Ensures safe and reproducible random number generation
+          ),
+          message = function(m) {
+            txt <- conditionMessage(m)
+            if (is.null(first_draw_message) && grepl("in iteration", txt, fixed = TRUE)) {
+              first_draw_message <<- trimws(gsub("\\s+", " ", txt))
+            }
+          })
 
         key <- paste0(name_prefix, rnames[teller_es])
         parallel_function_results[[key]] <- c(parallel_function_results[[key]], new_results)
@@ -1787,6 +1836,20 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
     }, handlers = bm_progress_handler)
 
     n_done <- target
+
+    # A draw is discarded when goric() gives an error for it (see
+    # parallel_benchmark_draw()). If that happens for every draw of a
+    # population, there is nothing to base the benchmarks on.
+    no_result <- vapply(parallel_function_results, function(res) {
+      length(res) > 0L && all(vapply(res, is.null, logical(1)))
+    }, logical(1))
+    if (any(no_result)) {
+      stop("\nrestriktor ERROR: None of the ", n_done, " benchmark draws gave a result for the population(s) ",
+           paste(sQuote(names(parallel_function_results)[no_result]), collapse = ", "), 
+           ": goric() gave an error in every draw. ",
+           if (!is.null(first_draw_message)) paste0("The first message was: \"", first_draw_message, "\". ") else "",
+           "Please check the goric object and the specified populations.", call. = FALSE)
+    }
 
     if (!auto_iter) break # fixed iter: exactly one round, done
 
@@ -1867,8 +1930,26 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
     target <- min(n_done + iter_step, iter_max)
   }
 
+  # Draws in which goric() gave a warning (these draws are kept): the number
+  # per population and the first warning message, with one summarizing message.
+  n_warned_draws <- vapply(parallel_function_results, function(res) {
+    sum(vapply(res, function(x) !is.null(attr(x, "draw_warnings")), logical(1)))
+  }, integer(1))
+  draw_warnings <- unlist(lapply(parallel_function_results, function(res) {
+    w <- unlist(lapply(res, attr, "draw_warnings"))
+    if (length(w)) trimws(gsub("\\s+", " ", w[1])) else NULL
+  }))
+  if (any(n_warned_draws > 0L)) {
+    message("\nrestriktor Message: goric() gave a warning in ", 
+            paste0(n_warned_draws[n_warned_draws > 0L], " of the ", n_done, " draws for ", 
+                   sQuote(names(n_warned_draws)[n_warned_draws > 0L]), collapse = ", and in "),
+            ". These draws are kept (only draws with an error are discarded). ",
+            "The first warning was: \"", draw_warnings[1], "\".")
+  }
+  
   list(parallel_function_results = parallel_function_results, iter = n_done,
-      median_bias_check_gw = chk_gw, median_bias_check_lw = chk_lw)
+      median_bias_check_gw = chk_gw, median_bias_check_lw = chk_lw,
+      n_warned_draws = n_warned_draws, draw_warnings = draw_warnings)
 }
 
 
@@ -2610,4 +2691,35 @@ rescale_VCOV_sample_size <- function(VCOV, N, N_alt) {
   }
   dimnames(out) <- dimnames(VCOV)
   list(VCOV = out, N = N_new)
+}
+
+
+# Check of the arguments of benchmark() that steer the automatic number of
+# draws (iter = NULL) and the check on the adequacy of the number of draws.
+check_benchmark_iter_args <- function(iter_min, iter_step, iter_max, 
+                                      iter_stability_tol, iter_adequacy_band) {
+  whole <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x) && is.finite(x) &&
+    x >= 1 && x == round(x)
+  for (nm in c("iter_min", "iter_step", "iter_max")) {
+    if (!whole(get(nm))) {
+      stop("\nrestriktor ERROR: The argument '", nm, "' should be a single whole number >= 1.",
+           call. = FALSE)
+    }
+  }
+  if (iter_max < iter_min) {
+    stop("\nrestriktor ERROR: The argument 'iter_max' (", iter_max, ") should not be smaller ",
+         "than 'iter_min' (", iter_min, ").", call. = FALSE)
+  }
+  if (!is.numeric(iter_stability_tol) || length(iter_stability_tol) != 1L || 
+      is.na(iter_stability_tol) || !is.finite(iter_stability_tol) || iter_stability_tol <= 0) {
+    stop("\nrestriktor ERROR: The argument 'iter_stability_tol' should be a single number > 0 ",
+         "(a number of percentage points).", call. = FALSE)
+  }
+  b <- iter_adequacy_band
+  if (!is.numeric(b) || length(b) != 2L || anyNA(b) || b[1] < 0 || b[2] > 1 || b[1] >= b[2]) {
+    stop("\nrestriktor ERROR: The argument 'iter_adequacy_band' should consist of two numbers ",
+         "between 0 and 1, with the first one smaller than the second one (e.g., c(0.495, 0.505)).",
+         call. = FALSE)
+  }
+  invisible(TRUE)
 }

@@ -262,7 +262,12 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   overlap_unique_combinations <- unique(overlap_sorted_vector)
   
   # remove all combinations involving unconstrained. They overlap by definition
-  overlap_unique_combinations <- overlap_unique_combinations[!grepl("unconstrained", overlap_unique_combinations)]
+  # (the name itself, not every name that contains 'unconstrained', such as 'unconstrained1')
+  involves_unc <- vapply(as.character(unlist(overlap_unique_combinations)), function(cmb) {
+    members <- trimws(sub(" \\(best\\)$", "", trimws(strsplit(cmb, " vs. ", fixed = TRUE)[[1]])))
+    "unconstrained" %in% members
+  }, logical(1))
+  overlap_unique_combinations <- overlap_unique_combinations[!involves_unc]
   
   # names of the overlapping hypotheses; split on " vs. " (not on spaces) and
   # without the " (best)" that is added to the row name of the best 
@@ -291,8 +296,9 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
              } else {
                " (for the best hypothesis, this can be done with goric_posthoc())."
              },
-             " Run vignette(\"Guidelines_GORIC_output\") in your console for more",
-             " information and an example.")
+             " For more information and an example, see the vignette",
+             " 'Guidelines_GORIC_output'; to open it, run",
+             " vignette(\"Guidelines_GORIC_output\", package = \"restriktor\").")
   }
 
   # Does the best hypothesis (by GORIC(A) weight, 'best_hypo') also have the
@@ -365,10 +371,23 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     NULL
   }
 
+  # Where to find more details on interpreting the output: the vignette that
+  # comes with the package (available without internet and belonging to the
+  # installed version) and the decision tree in the tutorial repository. The
+  # web address is written in full and is not directly followed by a
+  # punctuation mark, such that consoles that turn web addresses into links
+  # (e.g., RStudio) link to the right address.
+  more_details_output <- paste0(
+    "More details can be found in the vignette 'Guidelines_GORIC_output'",
+    " (to open it, run vignette(\"Guidelines_GORIC_output\", package = \"restriktor\"))",
+    " and in the decision tree on https://github.com/rebeccakuiper/Tutorials",
+    " (the file 'Decision tree - Interpretation.pdf').")
+
   # These two findings can co-occur (the best hypothesis need not have the
   # top loglik among the genuine hypotheses AND still be close in loglik to
   # one or more of them) -- printed as ONE combined message when they do,
   # rather than two separate ones repeating much of the same context.
+
   if (!best_hypo_has_max_loglik && !is.null(close_hypo_text)) {
     add_info("Note: Hypothesis ", sQuote(best_hypo_name),
             " is the best hypothesis but note that it does not have the highest",
@@ -377,26 +396,19 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
             " log-likelihood (loglik) value is close to the log-likelihood (loglik)",
             " value of ", close_hypo_text, ". You may want to use the benchmark()",
             " function to investigate whether this is the case. If so, then this",
-            " indicates that there is support for their boundary. More details can",
-            " be found in 'Decision tree - Interpretation.pdf' and/or 'Guidelines",
-            " output GORIC.html', available from",
-            " https://github.com/rebeccakuiper/Tutorials.")
+            " indicates that there is support for their boundary. ", more_details_output)
   } else if (!best_hypo_has_max_loglik) {
     add_info("Note: Hypothesis ", sQuote(best_hypo_name),
             " is the best hypothesis but note that it does not have the highest",
             " log-likelihood (loglik) value. This may indicate that the sample size",
-            " might be too low to base a conclusion on. More details can be found in",
-            " 'Decision tree - Interpretation.pdf' and/or 'Guidelines output GORIC.html',",
-            " available from https://github.com/rebeccakuiper/Tutorials.")
+            " might be too low to base a conclusion on. ", more_details_output)
   } else if (!is.null(close_hypo_text)) {
     add_info("Note: The log-likelihood (loglik) value of the best hypothesis",
             " Hypothesis ", sQuote(best_hypo_name), " is close to the",
             " log-likelihood (loglik) value of ", close_hypo_text, ". You may want to",
             " use the benchmark() function to investigate whether this is the case.",
-            " If so, then this indicates that there is support for their boundary.",
-            " More details can be found in 'Decision tree - Interpretation.pdf'",
-            " and/or 'Guidelines output GORIC.html', available from",
-            " https://github.com/rebeccakuiper/Tutorials.")
+            " If so, then this indicates that there is support for their boundary. ",
+            more_details_output)
   } else if (!overlap_note_printed && length(df$model) > 1) {
     # None of the loglik-related notes above fired (no exact tie, no
     # mismatch, no close ratio) -- so, unlike those cases, a general pointer
@@ -404,10 +416,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     # instead.
     add_info("It is advisable to compare the log-likelihood values",
             " (loglik) and/or weights (loglik.weights) of the best hypothesis",
-            " with that of the other specified/informative hypotheses. More",
-            " details can be found in 'Decision tree - Interpretation.pdf'",
-            " and/or 'Guidelines output GORIC.html', available from",
-            " https://github.com/rebeccakuiper/Tutorials.")
+            " with that of the other specified/informative hypotheses. ", more_details_output)
   }
 
   if (comparison == "unconstrained" && length(df$model) == 2 &&
@@ -434,7 +443,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
         support_ratio <- sprintf("%.2f", x$ratio.gw[1, 2])
       }
       cat(paste0("The order-restricted hypothesis ", sQuote(objectnames[1]), 
-                 " has ", support_ratio, " times more support than its complement",
+                 " has ", times_more_support(support_ratio), " than its complement",
                  ci_txt(objectnames[1], objectnames[2]), ".\n"))
     } else if (as.numeric(numbers[1]) / as.numeric(numbers[2]) < 1) {
       result <- paste(numbers[1], "/", numbers[2], "< 1", sep = " ")
@@ -447,7 +456,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
       cat("The order-restricted hypothesis", sQuote(objectnames[1]), 
           "has less support (namely,", result, 
           "times more support) than its complement.",
-      "That is, the complement has", support_ratio_c, "times more support than", 
+      "That is, the complement has", times_more_support(support_ratio_c), "than", 
       paste0(sQuote(objectnames[1]), ci_txt(objectnames[2], objectnames[1]), ".\n"))      
     } else {
       result <- paste(numbers[1], "/", numbers[2], "= 1", sep = " ")
@@ -521,7 +530,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
                  ci_txt(objectnames[1], objectnames[2]), ".\n\n"))
     } else {
       cat(paste0("The order-restricted hypothesis ", sQuote(objectnames[i_b]), 
-                 " has ", support_ratio, " times more support than ", sQuote(objectnames[i_o]),
+                 " has ", times_more_support(support_ratio), " than ", sQuote(objectnames[i_o]),
                  ci_txt(objectnames[i_b], objectnames[i_o]), ".\n\n"))
     }
   } else if (comparison == "unconstrained" && length(overlap_unique_combinations) == 0 && length(df$model) == 2) { 
@@ -666,9 +675,9 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     add_info("The benchmark() function can be used to label the height",
              " of the output, for example, the height of the ratio(s) of weights",
              " (e.g., to say whether that value denotes medium, high, or very",
-             " large evidence). More details can be found in",
-             " 'Guidelines_GORIC-benchmarks.html', available from",
-             " https://github.com/rebeccakuiper/Tutorials.")
+             " large evidence). More details can be found in the vignette",
+             " 'Guidelines_GORIC-benchmarks'; to open it, run",
+             " vignette(\"Guidelines_GORIC-benchmarks\", package = \"restriktor\").")
   }
 
   # Above the best hypothesis is determined based on ICweights.
@@ -816,6 +825,22 @@ support_bullet <- function(best, other, ratio_txt, ci = "", note = "") {
     paste0(sQuote(best), " and ", sQuote(other), " have (rounded to ", decimals, 
            " decimals) equal support", ci, note)
   } else {
+    if (isTRUE(is.infinite(ratio_num))) {
+      # e.g., when the other hypothesis has a prior (and thus IC) weight of 0
+      return(paste0(sQuote(best), " is infinitely more supported than ", sQuote(other), ci, note))
+    }
     paste0(sQuote(best), " is ", ratio_txt, " times more supported than ", sQuote(other), ci, note)
+  }
+}
+
+# '<x> times more support', or 'infinitely more support' when the (formatted)
+# ratio of weights is infinite (e.g., when the other hypothesis has a prior,
+# and thus IC, weight of 0).
+times_more_support <- function(ratio_txt) {
+  ratio_num <- suppressWarnings(as.numeric(ratio_txt))
+  if (length(ratio_num) == 1L && isTRUE(is.infinite(ratio_num))) {
+    "infinitely more support"
+  } else {
+    paste(ratio_txt, "times more support")
   }
 }

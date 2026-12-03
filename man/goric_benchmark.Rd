@@ -78,7 +78,13 @@
   \item{group_size}{If the GORICA object is based on estimates and their covariance 
   matrix (instead of on a model/fit object), this should be a 1 x k vector 
   or a scalar to denote the group sizes. If a scalar is specified, it is assumed 
-  that each group is of that size.}
+  that each group is of that size. 
+  If the GORICA object is based on a weighted fit (\code{lm(..., weights = )}), 
+  the weights are rescaled to a mean of 1 and the group sizes are the effective 
+  group sizes (the sums of the rescaled weights per group); the residual variance 
+  is then that of an observation with an average weight. As a result, the effect 
+  size (Cohen's f) and the benchmarks do not depend on the scale of the weights, 
+  and equal weights give the same results as an unweighted fit.}
   \item{alt_group_size}{An 1 x k vector or a scalar to denote alternative 
   group sizes, if you want to use sizes different from those in the data. This 
   can be used, for example, to see the values to which the GORIC(A) weights will 
@@ -341,6 +347,12 @@
   what determines whether \code{print.benchmark}/\code{plot.benchmark} label
   it "Reference Hypothesis" (and, for \code{print.benchmark}, also report
   \code{best_hypo_name}) instead of "Preferred Hypothesis".
+  A draw for which \code{goric} gives an error is discarded (with a message per 
+  draw; the printed output shows the number of successful draws). A draw for which 
+  \code{goric} gives a warning is kept, in line with how the result based on the data 
+  itself is used; \code{n_warned_draws} contains the number of such draws per 
+  population and \code{draw_warnings} the first warning message per population 
+  (both are shown in the printed output).
   It also contains \code{hypothesis_rate} and \code{rate_rlw} (per
   population, the rates at the thresholds \code{hypo_rate_threshold} and
   \code{threshold_rlw}), and \code{hypothesis_rate_band} and \code{rate_rlw_band}

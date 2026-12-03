@@ -1387,6 +1387,29 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
     }
   }
   
+  # standardized = TRUE: a defined parameter (:=) that uses a shared label 
+  # (see above) has a standardized value that lavaan bases on the first 
+  # parameter with that label only. Only if such a defined parameter is used
+  # in the hypotheses, a message is given.
+  used_def <- intersect(names(est$shared_defined), names(est$estimate)[involved])
+  if (length(used_def) > 0) {
+    message(paste0(
+      "\nrestriktor Message: With standardized = TRUE, the standardized value of the ",
+      "defined parameter", if (length(used_def) > 1) "s " else " ",
+      paste0("'", used_def, "'", collapse = ", "), " is ambiguous: ",
+      if (length(used_def) > 1) "these use" else "it uses", " a label that, in the ",
+      "lavaan model, is used for more than one parameter (",
+      paste(vapply(used_def, function(d) {
+        paste0("'", d, "' uses ", paste0("'", est$shared_defined[[d]], "'", collapse = ", "))
+      }, character(1)), collapse = "; "),
+      "). These parameters are equal in the unstandardized solution, but their ",
+      "standardized estimates differ. lavaan bases the standardized value of a ",
+      "defined parameter on the first of these parameters only, and that value is ",
+      "used here. If this is not intended, one can give these parameters different ",
+      "labels in the lavaan model (e.g., 'a1' and 'a2', with the constraint 'a1 == a2') ",
+      "and use the intended one in the definition, or use standardized = FALSE."))
+  }
+  
   # message VCOV
   message.VCOV(object)
   

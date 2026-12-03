@@ -268,7 +268,23 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
     # in the CRAN version) then drops or misaligns rows, for example, when an 
     # '==' row comes before a defined parameter (':='), which is then lost. 
     # The constraint rows (free = 0) are removed below anyway.
-    std_sol <- standardizedSolution(x, se = FALSE, zstat = FALSE, pvalue = FALSE, ci = FALSE)
+    # lavaan warns when a defined parameter (:=) uses a label that is shared by
+    # parameters (its standardized value is then based on the first of these 
+    # only). This warning is held back here; it is given after all, below, 
+    # unless restriktor covers all defined parameters it is about (see 
+    # 'shared_defined' below). goric.lavaan() then gives its own message, 
+    # only if such a defined parameter is used in the hypotheses.
+    std_def_warnings <- list()
+    std_sol <- withCallingHandlers(
+      standardizedSolution(x, se = FALSE, zstat = FALSE, pvalue = FALSE, ci = FALSE),
+      warning = function(w) {
+        # (lavaan may break the text over several lines)
+        msg <- gsub("\\s+", " ", conditionMessage(w))
+        if (grepl("standardized value of the defined parameter", msg, fixed = TRUE)) {
+          std_def_warnings[[length(std_def_warnings) + 1]] <<- w
+          invokeRestart("muffleWarning")
+        }
+      })
     key_cols <- intersect(c("lhs", "op", "rhs", "group", "block", "level"), 
                           intersect(names(paramTable), names(std_sol)))
     key_pt  <- do.call(paste, c(lapply(paramTable[key_cols], as.character), sep = "\r"))
@@ -325,6 +341,45 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
         unlabeled[idx] <- TRUE
         out$shared_labels[[lab]] <- lav_names$lavaan[idx]
       }
+    }
+  }
+  # Defined parameters (:=) that (directly, or via other defined parameters) 
+  # use such a shared label. lavaan bases their standardized value on the 
+  # first parameter with that label only. Named list: defined parameter -> 
+  # shared label(s) used.
+  out$shared_defined <- NULL
+  if (length(out$shared_labels) > 0) {
+    is_def <- paramTable$op == ":="
+    def_lhs <- paramTable$lhs[is_def]
+    def_rhs <- paramTable$rhs[is_def]
+    uses <- function(name, txt) {
+      grepl(paste0("(^|[^A-Za-z0-9._])", gsub(".", "\\.", name, fixed = TRUE),
+                   "($|[^A-Za-z0-9._])"), txt)
+    }
+    dep <- stats::setNames(lapply(def_rhs, function(r) {
+      Filter(function(lab) uses(lab, r), names(out$shared_labels))
+    }), def_lhs)
+    # via other defined parameters (in the order of definition, as in lavaan)
+    for (i in seq_along(def_lhs)) {
+      for (j in seq_len(i - 1)) {
+        if (uses(def_lhs[j], def_rhs[i])) {
+          dep[[i]] <- union(dep[[i]], dep[[j]])
+        }
+      }
+    }
+    dep <- Filter(length, dep)
+    if (length(dep) > 0) out$shared_defined <- dep
+  }
+  # lavaan's warning(s) on defined parameters (see above): given after all if 
+  # (one of) the defined parameters it names is not in 'shared_defined' 
+  # (e.g., with equality constraints across groups via 'group.equal').
+  for (w in if (standardized) std_def_warnings else list()) {
+    msg <- gsub("\\s+", " ", conditionMessage(w))
+    txt <- sub("^.*defined parameter(\\(s\\))? (.*?) is ambiguous.*$", "\\2", msg, perl = TRUE)
+    nms <- regmatches(txt, gregexpr("(?<=')[^',]+(?=')", txt, perl = TRUE))[[1]]
+    if (identical(txt, msg) || length(nms) == 0 || 
+        !all(nms %in% names(out$shared_defined))) {
+      warning(w)
     }
   }
 

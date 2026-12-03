@@ -1394,9 +1394,11 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
   used_def <- intersect(names(est$shared_defined), names(est$estimate)[involved])
   if (length(used_def) > 0) {
     message(paste0(
-      "\nrestriktor Message: With standardized = TRUE, the standardized value of the ",
-      "defined parameter", if (length(used_def) > 1) "s " else " ",
-      paste0("'", used_def, "'", collapse = ", "), " is ambiguous: ",
+      "\nrestriktor Message: With standardized = TRUE, the standardized value",
+      if (length(used_def) > 1) "s" else "", " of the defined parameter",
+      if (length(used_def) > 1) "s " else " ",
+      paste0("'", used_def, "'", collapse = ", "), 
+      if (length(used_def) > 1) " are" else " is", " ambiguous: ",
       if (length(used_def) > 1) "these use" else "it uses", " a label that, in the ",
       "lavaan model, is used for more than one parameter (",
       paste(vapply(used_def, function(d) {

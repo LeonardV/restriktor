@@ -698,8 +698,18 @@ generate_pop_parameters <- function(est, L, N, s2, target_f,
 # values are chosen (effect sizes of the group means vs. pop_est).
 parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
                                     type, control, mix_weights, penalty_factor, ...) {  
+  # A warning does not discard the draw: goric() still returns its result, the
+  # same way the result based on the data itself is used when goric() gave a
+  # warning there. Discarding such draws would treat the draws differently
+  # from the sample value, could distort the benchmark distribution (when
+  # warnings occur mainly for, e.g., extreme draws), and would discard every
+  # draw for a warning that does not depend on the data. The warnings are
+  # muffled here and returned with the draw (attribute "draw_warnings"), such
+  # that they can be counted and reported (see run_benchmark_simulation()).
+  # Only an error discards the draw.
+  draw_warnings <- character(0)
   results_goric <- tryCatch(
-    {
+    withCallingHandlers({
       # Voer de goric functie uit
       #
       # NOTE: check_add_Hc = FALSE -- add_Hc's best-effort
@@ -710,13 +720,7 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
       # benchmark()/benchmark_asymp()/benchmark_means(). Re-running it on
       # every single bootstrap draw here is redundant -- and, for this
       # numeric-estimate-vector input mode, has been observed to raise an
-      # extra, inconsistent warning that isn't meaningful here. Left
-      # unsuppressed, any warning raised inside this goric() call hits the
-      # warning = ... handler below, which discards *this draw's* result --
-      # so an unsuppressed, invariant per-draw warning would silently
-      # discard *every* draw whenever add_Hc is combined with hypotheses
-      # that aren't actual subsets of the reference hypothesis (exactly the
-      # "should not matter for this" scenario a user can otherwise hit).
+      # extra, inconsistent warning that isn't meaningful here.
       goric(est[i, ], VCOV = VCOV,
             hypotheses = hypos,
             CI = FALSE, # no CIs needed for the simulated draws
@@ -729,14 +733,13 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
             check_add_Hc = FALSE,
             ...)
     },
+    warning = function(w) {
+      draw_warnings <<- c(draw_warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }),
     error = function(e) {
       # error message 
       message(paste("\nrestriktor ERROR: Error in iteration", i, ":", e$message))
-      return(NULL)  
-    },
-    warning = function(w) {
-      # warning message
-      message(paste("\nrestriktor WARNING: Warning in iteration", i, ":", w$message))
       return(NULL)  
     }
   )
@@ -756,6 +759,9 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
     rlw = results_goric$ratio.lw[pref_hypo, ], # ratio log-likelihood weights
     ld  = ld
   )
+  if (length(draw_warnings) > 0L) {
+    attr(out, "draw_warnings") <- unique(draw_warnings)
+  }
 
   return(out)
 }
@@ -1831,7 +1837,7 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
 
     n_done <- target
 
-    # A draw is discarded when goric() gives an error or a warning for it (see
+    # A draw is discarded when goric() gives an error for it (see
     # parallel_benchmark_draw()). If that happens for every draw of a
     # population, there is nothing to base the benchmarks on.
     no_result <- vapply(parallel_function_results, function(res) {
@@ -1840,7 +1846,7 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
     if (any(no_result)) {
       stop("\nrestriktor ERROR: None of the ", n_done, " benchmark draws gave a result for the population(s) ",
            paste(sQuote(names(parallel_function_results)[no_result]), collapse = ", "), 
-           ": goric() gave an error or a warning in every draw, and such draws are discarded. ",
+           ": goric() gave an error in every draw. ",
            if (!is.null(first_draw_message)) paste0("The first message was: \"", first_draw_message, "\". ") else "",
            "Please check the goric object and the specified populations.", call. = FALSE)
     }
@@ -1924,8 +1930,26 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
     target <- min(n_done + iter_step, iter_max)
   }
 
+  # Draws in which goric() gave a warning (these draws are kept): the number
+  # per population and the first warning message, with one summarizing message.
+  n_warned_draws <- vapply(parallel_function_results, function(res) {
+    sum(vapply(res, function(x) !is.null(attr(x, "draw_warnings")), logical(1)))
+  }, integer(1))
+  draw_warnings <- unlist(lapply(parallel_function_results, function(res) {
+    w <- unlist(lapply(res, attr, "draw_warnings"))
+    if (length(w)) trimws(gsub("\\s+", " ", w[1])) else NULL
+  }))
+  if (any(n_warned_draws > 0L)) {
+    message("\nrestriktor Message: goric() gave a warning in ", 
+            paste0(n_warned_draws[n_warned_draws > 0L], " of the ", n_done, " draws for ", 
+                   sQuote(names(n_warned_draws)[n_warned_draws > 0L]), collapse = ", and in "),
+            ". These draws are kept (only draws with an error are discarded). ",
+            "The first warning was: \"", draw_warnings[1], "\".")
+  }
+  
   list(parallel_function_results = parallel_function_results, iter = n_done,
-      median_bias_check_gw = chk_gw, median_bias_check_lw = chk_lw)
+      median_bias_check_gw = chk_gw, median_bias_check_lw = chk_lw,
+      n_warned_draws = n_warned_draws, draw_warnings = draw_warnings)
 }
 
 

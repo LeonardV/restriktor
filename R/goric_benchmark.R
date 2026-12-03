@@ -330,6 +330,10 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
     # weighted fit: the group sizes are effective group sizes (sums of the
     # weights, rescaled to a mean of 1); see setup_means_benchmark()
     weighted_fit = isTRUE(setup$weighted_fit),
+    # draws in which goric() gave a warning (these are kept): number per
+    # population and the first warning message
+    n_warned_draws = sim$n_warned_draws,
+    draw_warnings = sim$draw_warnings,
     #res_var_observed = var_e_data,
     pop_es = pop_es, 
     pop_group_means = means_pop_all,
@@ -833,6 +837,10 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     n_coef = n_coef,
     sample_size = N,
     sample_size_note = sample_size_note,
+    # draws in which goric() gave a warning (these are kept): number per
+    # population and the first warning message
+    n_warned_draws = sim$n_warned_draws,
+    draw_warnings = sim$draw_warnings,
     pop_est = pop_est,
     pop_VCOV = VCOV,
     pref_hypo_name = pref_hypo_name,

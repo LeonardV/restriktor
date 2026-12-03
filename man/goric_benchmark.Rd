@@ -347,6 +347,12 @@
   what determines whether \code{print.benchmark}/\code{plot.benchmark} label
   it "Reference Hypothesis" (and, for \code{print.benchmark}, also report
   \code{best_hypo_name}) instead of "Preferred Hypothesis".
+  A draw for which \code{goric} gives an error is discarded (with a message per 
+  draw; the printed output shows the number of successful draws). A draw for which 
+  \code{goric} gives a warning is kept, in line with how the result based on the data 
+  itself is used; \code{n_warned_draws} contains the number of such draws per 
+  population and \code{draw_warnings} the first warning message per population 
+  (both are shown in the printed output).
   It also contains \code{hypothesis_rate} and \code{rate_rlw} (per
   population, the rates at the thresholds \code{hypo_rate_threshold} and
   \code{threshold_rlw}), and \code{hypothesis_rate_band} and \code{rate_rlw_band}

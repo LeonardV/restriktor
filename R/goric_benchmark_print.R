@@ -297,6 +297,18 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
                       "it is advisable to increase the number of bootstrap iterations.")
     message("---\n", text_msg)
   }
+  # draws in which goric() gave a warning; these are kept
+  n_warned <- x$n_warned_draws
+  if (!is.null(n_warned) && any(n_warned > 0)) {
+    cat("Number of draws in which goric() gave a warning (these draws are kept):\n")
+    for (i in which(n_warned > 0)) {
+      cat(sprintf("  %s: %s\n", names(n_warned)[i], n_warned[i]))
+    }
+    if (length(x$draw_warnings) > 0) {
+      cat("  First warning: ", x$draw_warnings[1], "\n", sep = "")
+    }
+    cat("\n")
+  }
 
   # Normalize output_type to lowercase
   output_type <- tolower(output_type)

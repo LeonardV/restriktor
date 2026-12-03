@@ -283,31 +283,63 @@ test_that("unweighted fit: unchanged", {
 })
 
 
-# --- benchmark(): all draws discarded -------------------------------------------
+# --- benchmark(): draws with a warning or an error ------------------------------
 
-test_that("benchmark() gives a clear error when every draw is discarded", {
-  g <- goric(est_r2, VCOV = V_r2, hypotheses = list(H1 = "a > b > c"))
-  # let goric() give a warning in every simulated draw (these calls carry a 'wt_bar_cache')
-  tracer <- quote({
+# lets goric() do something in every simulated draw (these calls carry a 'wt_bar_cache')
+with_draw_hook <- function(hook, code) {
+  tracer <- bquote({
     if (is.list(hypotheses) && is.list(hypotheses[[1]]) && !is.null(hypotheses[[1]]$wt_bar_cache)) {
-      warning("synthetic warning")
+      .(hook)
     }
   })
   suppressMessages(trace("goric.default", where = asNamespace("restriktor"), print = FALSE, tracer = tracer))
-  traced <- TRUE
-  untrace_draws <- function() {
-    if (traced) suppressMessages(untrace("goric.default", where = asNamespace("restriktor")))
-    traced <<- FALSE
-  }
-  on.exit(untrace_draws(), add = TRUE)
-  err <- NULL
-  utils::capture.output(err <- tryCatch(suppressMessages(benchmark(g, iter = 4, seed = 1)),
-                                        error = function(e) conditionMessage(e)))
+  on.exit(suppressMessages(untrace("goric.default", where = asNamespace("restriktor"))), add = TRUE)
+  force(code)
+}
+bm_msgs <- function(g, ...) {
+  msgs <- character(0); b <- NULL
+  utils::capture.output(b <- withCallingHandlers(benchmark(g, ...), message = function(m) {
+    msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage")
+  }))
+  list(b = b, msgs = msgs)
+}
+
+test_that("benchmark(): draws with a warning are kept, counted and reported", {
+  g <- goric(est_r2, VCOV = V_r2, hypotheses = list(H1 = "a > b > c"))
+  r0 <- bm_msgs(g, iter = 6, seed = 1)
+  r1 <- with_draw_hook(quote(warning("synthetic warning")), bm_msgs(g, iter = 6, seed = 1))
+  # the same draws and benchmarks as without the warning
+  expect_equal(r1$b$combined_values$gw_combined, r0$b$combined_values$gw_combined, ignore_attr = TRUE)
+  expect_equal(r1$b$benchmarks, r0$b$benchmarks)
+  expect_equal(nrow(r1$b$combined_values$rgw_combined[[1]]), 6L)
+  # counted and reported
+  expect_equal(unname(r1$b$n_warned_draws), c(6L, 6L))
+  expect_match(unname(r1$b$draw_warnings[1]), "synthetic warning")
+  expect_true(any(grepl("gave a warning in 6 of the 6 draws.*These draws are kept", r1$msgs)))
+  expect_false(any(grepl("Warning in iteration", r1$msgs)))
+  out <- capture.output(suppressMessages(print(r1$b, color = FALSE)))
+  expect_true(any(grepl("gave a warning \\(these draws are kept\\)", out)))
+  expect_true(any(grepl("First warning: synthetic warning", out)))
+  # nothing is reported without warnings
+  expect_equal(unname(r0$b$n_warned_draws), c(0L, 0L))
+  expect_null(r0$b$draw_warnings)
+  out0 <- capture.output(suppressMessages(print(r0$b, color = FALSE)))
+  expect_false(any(grepl("gave a warning", out0)))
+  # model_type = "means"
+  set.seed(5); d <- data.frame(group = factor(rep(1:3, each = 15))); d$y <- c(0, .5, 1)[d$group] + rnorm(45)
+  gm <- suppressMessages(goric(lm(y ~ -1 + group, d), hypotheses = list(H1 = "group1 < group2 < group3")))
+  rm1 <- with_draw_hook(quote(warning("synthetic warning")), bm_msgs(gm, model_type = "means", iter = 4, seed = 1))
+  expect_equal(unname(rm1$b$n_warned_draws), c(4L, 4L))
+})
+
+test_that("benchmark(): a draw with an error is discarded; a clear error when all fail", {
+  g <- goric(est_r2, VCOV = V_r2, hypotheses = list(H1 = "a > b > c"))
+  err <- with_draw_hook(quote(stop("synthetic failure")),
+                        tryCatch(bm_msgs(g, iter = 4, seed = 1), error = function(e) conditionMessage(e)))
   expect_type(err, "character")
   expect_match(err, "restriktor ERROR: None of the 4 benchmark draws gave a result")
-  expect_match(err, "synthetic warning")
-  untrace_draws()
-  # without the warning: runs as usual
-  utils::capture.output(b <- suppressMessages(benchmark(g, iter = 4, seed = 1)))
-  expect_s3_class(b, "benchmark")
+  expect_match(err, "gave an error in every draw")
+  expect_match(err, "synthetic failure")
+  # without the hook: runs as usual
+  expect_s3_class(bm_msgs(g, iter = 4, seed = 1)$b, "benchmark")
 })

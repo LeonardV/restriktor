@@ -198,3 +198,86 @@ test_that("8: invalid iter arguments of benchmark() give a restriktor error", {
   expect_error(benchmark(g, model_type = "means", iter_step = 0), "'iter_step'")
   expect_error(check_benchmark_iter_args(500, 100, 2000, 1, c(0.495, 0.505)), NA)
 })
+
+
+# --- weighted fits in benchmark(model_type = "means") ---------------------------
+
+set.seed(42)
+n_g_w <- c(20, 25, 30)
+d_w <- data.frame(group = factor(rep(1:3, times = n_g_w)))
+d_w$y <- c(0, 0.4, 0.8)[d_w$group] + rnorm(sum(n_g_w))
+d_w$w <- runif(nrow(d_w), 0.2, 3)
+d_w$w10 <- 10 * d_w$w
+d_w$w1 <- 2.5
+h_w <- list(H1 = "group1 < group2 < group3")
+bm_w <- function(fit, ...) {
+  g <- suppressMessages(goric(fit, hypotheses = h_w))
+  b <- NULL
+  utils::capture.output(b <- suppressMessages(benchmark(g, model_type = "means", iter = 5, seed = 1, ...)))
+  b
+}
+
+test_that("weighted fit: the benchmark does not depend on the scale of the weights", {
+  b1  <- bm_w(lm(y ~ -1 + group, d_w, weights = w), pop_es = c(0, .25))
+  b10 <- bm_w(lm(y ~ -1 + group, d_w, weights = w10), pop_es = c(0, .25))
+  expect_equal(b10$cohens_f_observed, b1$cohens_f_observed)
+  expect_equal(b10$pop_group_means, b1$pop_group_means)
+  expect_equal(b10$group_size, b1$group_size)
+  expect_equal(b10$benchmarks, b1$benchmarks)
+  expect_true(b1$weighted_fit)
+})
+
+test_that("weighted fit: equal weights give the results of the unweighted fit", {
+  b0 <- bm_w(lm(y ~ -1 + group, d_w), pop_es = c(0, .25))
+  b1 <- bm_w(lm(y ~ -1 + group, d_w, weights = w1), pop_es = c(0, .25))
+  expect_equal(b1$cohens_f_observed, b0$cohens_f_observed)
+  expect_equal(unname(b1$group_size), unname(b0$group_size))
+  expect_equal(b1$pop_group_means, b0$pop_group_means)
+  expect_false(b0$weighted_fit)
+  expect_false(b1$weighted_fit)
+})
+
+test_that("weighted fit: effective group sizes and residual variance match VCOV", {
+  fit <- lm(y ~ -1 + group, d_w, weights = w)
+  g <- suppressMessages(goric(fit, hypotheses = h_w))
+  s <- setup_means_benchmark(g)
+  # effective group sizes: sums of the weights rescaled to a mean of 1; they add up to N
+  w_n <- d_w$w / mean(d_w$w)
+  expect_equal(unname(s$N), as.vector(tapply(w_n, d_w$group, sum)))
+  expect_equal(sum(s$N), nrow(d_w))
+  # the variance of a group mean in VCOV is sigma2 / (effective group size)
+  expect_equal(unname(s$s2 / s$N), unname(diag(g$VCOV)), tolerance = 1e-8)
+  # Cohen's f by hand
+  m <- coef(fit); mu <- sum(s$N * m) / sum(s$N)
+  f_hand <- sqrt(sum(s$N * (m - mu)^2) / sum(s$N * s$s2))
+  b <- bm_w(fit)
+  expect_equal(unname(b$cohens_f_observed), unname(f_hand))
+  out <- capture.output(suppressMessages(print(b, color = FALSE)))
+  expect_true(any(grepl("weighted fit.*effective group sizes", out)))
+})
+
+test_that("weighted fit: frequency weights give the effect size of the expanded data", {
+  # every observation three or one time(s): weights 3 and 1 versus repeated rows
+  set.seed(7)
+  d_c <- data.frame(group = factor(rep(1:3, each = 12)))
+  d_c$y <- c(0, 0.5, 1)[d_c$group] + rnorm(36)
+  d_c$k <- rep(c(3, 1), 18)
+  d_e <- d_c[rep(seq_len(36), d_c$k), ]
+  b_c <- bm_w(lm(y ~ -1 + group, d_c, weights = k))
+  b_e <- bm_w(lm(y ~ -1 + group, d_e))
+  expect_equal(unname(b_c$cohens_f_observed), unname(b_e$cohens_f_observed))
+  # observations with a weight of 0 do not count
+  d_z <- rbind(d_c, data.frame(group = factor(1, levels = 1:3), y = 50, k = 0))
+  b_z <- bm_w(lm(y ~ -1 + group, d_z, weights = k))
+  expect_equal(unname(b_z$cohens_f_observed), unname(b_c$cohens_f_observed))
+  expect_equal(unname(b_z$group_size), unname(b_c$group_size))
+})
+
+test_that("unweighted fit: unchanged", {
+  fit <- lm(y ~ -1 + group, d_w)
+  g <- suppressMessages(goric(fit, hypotheses = h_w))
+  s <- setup_means_benchmark(g)
+  expect_equal(unname(s$N), n_g_w)
+  expect_equal(unname(s$s2), rep(sum(residuals(fit)^2) / nrow(d_w), 3))
+  expect_false(s$weighted_fit)
+})

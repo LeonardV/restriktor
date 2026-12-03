@@ -327,6 +327,9 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
     #ratio_group_means.data = ratio_data,
     cohens_f_observed = cohens_f_observed,
     cohens_f_alt_group_size = cohens_f_alt_group_size,
+    # weighted fit: the group sizes are effective group sizes (sums of the
+    # weights, rescaled to a mean of 1); see setup_means_benchmark()
+    weighted_fit = isTRUE(setup$weighted_fit),
     #res_var_observed = var_e_data,
     pop_es = pop_es, 
     pop_group_means = means_pop_all,

@@ -252,12 +252,18 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
         gtab <- cbind(gtab, defs[, lev_cols, drop = FALSE])
       }
       gtab$size <- as.vector(group_size)
+      if (isTRUE(x$weighted_fit)) gtab$size <- round(gtab$size, 2)
       gtab$mean <- sprintf("%.3f", gm_obs)
       cat("Groups (size and observed mean):\n")
       out_lines <- capture.output(print(gtab, row.names = FALSE, right = FALSE))
       cat(paste0("  ", green, out_lines, reset, collapse = "\n"), "\n")
     } else {
-      cat(sprintf("Group Sizes: %s%s%s\n", green, paste(group_size, collapse = ", "), reset))
+      cat(sprintf("Group Sizes: %s%s%s\n", green, 
+                  paste(if (isTRUE(x$weighted_fit)) round(group_size, 2) else group_size, collapse = ", "), reset))
+    }
+    if (isTRUE(x$weighted_fit)) {
+      cat("Note: the model is a weighted fit; the group sizes are effective group sizes ",
+          "(the sums of the weights per group, with the weights rescaled to a mean of 1).\n", sep = "")
     }
     if (length(x$continuous_vars) > 0L) {
       cat(sprintf("Group means are adjusted means at 0 for: %s%s%s\n", green,

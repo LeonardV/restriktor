@@ -205,6 +205,10 @@ group_means <- function(object, labels = c("number", "abbrev", "level"),
               group_vars = group_vars, continuous_vars = cont_vars,
               intercept = attr(trm, "intercept") == 1L)
   class(out) <- "goric_group_means"
+  # the group (row of 'table', for the first response of an mlm) of each
+  # observation in the model frame; used by benchmark() for weighted fits
+  attr(out, "group_index") <- match(key_data, key_grid)
+  attr(out, "n_cells") <- length(key_grid)
   out
 }
 

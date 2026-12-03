@@ -78,7 +78,13 @@
   \item{group_size}{If the GORICA object is based on estimates and their covariance 
   matrix (instead of on a model/fit object), this should be a 1 x k vector 
   or a scalar to denote the group sizes. If a scalar is specified, it is assumed 
-  that each group is of that size.}
+  that each group is of that size. 
+  If the GORICA object is based on a weighted fit (\code{lm(..., weights = )}), 
+  the weights are rescaled to a mean of 1 and the group sizes are the effective 
+  group sizes (the sums of the rescaled weights per group); the residual variance 
+  is then that of an observation with an average weight. As a result, the effect 
+  size (Cohen's f) and the benchmarks do not depend on the scale of the weights, 
+  and equal weights give the same results as an unweighted fit.}
   \item{alt_group_size}{An 1 x k vector or a scalar to denote alternative 
   group sizes, if you want to use sizes different from those in the data. This 
   can be used, for example, to see the values to which the GORIC(A) weights will 

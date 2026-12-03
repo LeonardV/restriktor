@@ -466,8 +466,38 @@ setup_means_benchmark <- function(object, group_size = NULL,
     names(N_lm) <- rownames(L)
     # residual variance (ML, i.e., based on N), in line with VCOV
     w <- weights(fit)
-    if (is.null(w)) w <- rep(1, length(residuals(fit)))
-    sigma2 <- sum(w * residuals(fit)^2) / length(residuals(fit))
+    res <- residuals(fit)
+    weighted_fit <- FALSE
+    if (is.null(w)) {
+      sigma2 <- sum(res^2) / length(res)
+    } else {
+      # Weighted fit (lm(..., weights = w)): Var(e_i) = sigma2_w / w_i, so the
+      # variance of a group mean is sigma2_w / sum(w_i in the group). Only the
+      # relative sizes of the weights matter for the fit. Therefore, the
+      # weights are rescaled to a mean of 1 (over the observations with a
+      # positive weight); then,
+      # - the residual variance is that of an observation with an average
+      #   weight: sum(w_i * e_i^2) / N, and
+      # - the group sizes are the effective group sizes: the sums of the
+      #   (rescaled) weights per group, which add up to N.
+      # This way, sigma2 / (effective group size) is the variance of the group
+      # mean in VCOV, the results do not depend on the scale of the weights
+      # (w and 10 * w give the same fit and thus the same benchmarks), and
+      # equal weights give the same results as an unweighted fit.
+      pos <- w > 0
+      w_n <- w / mean(w[pos])
+      sigma2 <- sum(w_n * res^2) / (length(res) * mean(pos))
+      group_index <- attr(gm, "group_index")
+      if (!is.null(group_index) && length(group_index) == length(w)) {
+        n_eff <- vapply(seq_len(attr(gm, "n_cells")), function(g) {
+          sum(w_n[which(group_index == g)])
+        }, numeric(1))
+        # (mlm: the same groups for every response variable)
+        N_lm <- rep(n_eff, length.out = length(N_lm))
+        names(N_lm) <- rownames(L)
+        weighted_fit <- !isTRUE(all.equal(unname(N_lm), as.numeric(gm$table$n)))
+      }
+    }
     cont_vars <- gm$continuous_vars
     definitions <- gm$table
   } else {
@@ -485,6 +515,7 @@ setup_means_benchmark <- function(object, group_size = NULL,
     dimnames(L) <- list(names(est), names(est))
     N_lm <- NULL
     sigma2 <- NULL
+    weighted_fit <- FALSE
     cont_vars <- character(0)
     definitions <- NULL
   }
@@ -554,6 +585,7 @@ setup_means_benchmark <- function(object, group_size = NULL,
   }
 
   list(est = est, VCOV = VCOV, L = L, N = N, N_data = N_data, s2 = s2,
+       weighted_fit = weighted_fit,
        group_means = drop(L %*% est), continuous_vars = cont_vars,
        definitions = definitions, from_lm = use_lm)
 }

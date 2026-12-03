@@ -162,9 +162,8 @@ goric.default <- function(object, ..., hypotheses = NULL,
            "and VCOV has no row names. Please provide a named vector of estimates.",
            call. = FALSE)
     }
-    message("\nrestriktor Message: The matrix of estimates has been converted into a vector, ",
-            "with names: ", paste(names(est_vec), collapse = ", "), ". ",
-            "Use these names when specifying hypotheses.")
+    # No message on these names: if a name in the hypotheses is unknown, the
+    # error (see con_constraints()) lists the names that can be used.
     object <- est_vec
   }
   
@@ -1557,7 +1556,8 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
     con_constraints(
       model       = est$estimate,
       VCOV        = est$VCOV,
-      constraints = hypotheses
+      constraints = hypotheses,
+      hint_names  = FALSE
     ),
     error = function(e) {
       # (the text of the message can be wrapped over several lines)
@@ -1927,7 +1927,8 @@ goric.effectlite <- function(object, ..., hypotheses = NULL,
     con_constraints(
       model       = est,
       VCOV        = object@results@vcov.def,
-      constraints = hypotheses
+      constraints = hypotheses,
+      hint_names  = FALSE
     ),
     error = function(e) {
       # (the text of the message can be wrapped over several lines)

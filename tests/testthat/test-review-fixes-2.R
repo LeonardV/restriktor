@@ -371,3 +371,27 @@ test_that("messages refer to the package vignettes and give web addresses in ful
   err <- gsub("\\s+", " ", err)
   expect_match(err, "https://restriktor.org/tutorial/syntax.html (syntax tutorial)", fixed = TRUE)
 })
+
+
+# --- 'sd' effect sizes together with defined parameters (:=) --------------------
+
+test_that("'sd' can be combined with defined parameters and with group means", {
+  fit <- lm(Anger ~ -1 + Group, data = AngerManagement)
+  s <- sigma(fit)
+  # a defined parameter (:=) counts as a parameter
+  a <- suppressMessages(goric(fit, comparison = "none",
+    hypotheses = list(H = "d := GroupBoth - GroupNo; d > 0.5*sd")))
+  b <- suppressMessages(goric(fit, comparison = "none",
+    hypotheses = list(H = "GroupBoth - GroupNo > 0.5*sd")))
+  expect_equal(a$result$loglik, b$result$loglik)
+  expect_equal(unname(a$rhs$H), 0.5 * s)
+  # the group means that are added automatically (model with intercept and covariate)
+  fit2 <- lm(Anger ~ Group + Age, data = AngerManagement)
+  g <- suppressMessages(goric(fit2, comparison = "none",
+    hypotheses = list(H = "mu_Both - mu_No > 0.5*sd")))
+  expect_equal(unname(g$rhs$H), 0.5 * sigma(fit2))
+  # a misuse of 'sd' still gives an error, also with a defined parameter
+  expect_error(goric(fit, hypotheses = list(H = "sd > 2")), "does not contain any parameter")
+  expect_error(goric(fit, hypotheses = list(H = "d := GroupBoth - GroupNo; d > sd*GroupPhysical")),
+               "multiplies \\(or is divided by\\) a parameter")
+})

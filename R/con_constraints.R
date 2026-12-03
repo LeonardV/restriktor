@@ -291,6 +291,15 @@ con_sd_substitute <- function(constraints, model, parTable = NULL) {
   # not, e.g., 'g2 - g1 > sd*g3'); allowed are, e.g., 'g2 - g1 > 0.2*sd' and 
   # '(g2 - g1)/sd > 0.2'.
   params <- labels[!is.na(labels) & labels != ""]
+  # Parameters defined in the hypothesis itself with ':=' (e.g.,
+  # 'd := g2 - g1; d > 0.5*sd'), among which the group means that are added
+  # automatically for a fitted lm object (e.g., 'mu_1'; see group_means()),
+  # count as parameters as well.
+  defined <- unlist(regmatches(constraints,
+                               gregexpr("[^;\n]*:=", constraints, perl = TRUE)))
+  defined <- trimws(sub(":=$", "", defined))
+  defined <- defined[grepl("^[A-Za-z._][A-Za-z0-9._]*$", defined)]
+  params <- unique(c(params, defined))
   esc <- function(x) gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", x)
   par_core <- if (length(params) > 0) {
     paste0("(", paste(esc(params[order(-nchar(params))]), collapse = "|"), ")")

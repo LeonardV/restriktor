@@ -6,7 +6,9 @@
 \alias{goric.lavaan}
 \alias{goric.CTmeta}
 \alias{goric.rma}
-\alias{goric.ELR}
+\alias{goric.lmerMod}
+\alias{goric.glmerMod}
+\alias{goric.nlmerMod}
 \alias{goric.effectlite}
 \alias{print.con_goric}
 \alias{summary.con_goric}
@@ -14,8 +16,13 @@
 
 
 \title{Generalized Order-Restricted Information Criterion (Approximation) Weights}
-\description{The \code{goric} function computes GORIC(A) weights, which are
-comparable to the Akaike weights.
+\description{The \code{goric} function evaluates theory-based, informative
+hypotheses (i.e., hypotheses with equality and/or inequality restrictions on the
+parameters) against each other. It computes the generalized order-restricted
+information criterion (GORIC), its approximation (GORICA), and their
+small-sample versions (GORICC and GORICAC), together with the corresponding
+weights. These GORIC(A) weights quantify the relative support of each hypothesis
+in the set and are comparable to the Akaike weights.
 }
 
 \usage{goric(object, ...)
@@ -52,6 +59,21 @@ comparable to the Akaike weights.
       VCOV = NULL, sample_nobs = NULL,
       debug = FALSE)
 
+\method{goric}{lmerMod}(object, ..., hypotheses = NULL,
+      comparison = NULL, type = "gorica",
+      VCOV = NULL, sample_nobs = NULL,
+      debug = FALSE)
+
+\method{goric}{glmerMod}(object, ..., hypotheses = NULL,
+      comparison = NULL, type = "gorica",
+      VCOV = NULL, sample_nobs = NULL,
+      debug = FALSE)
+
+\method{goric}{nlmerMod}(object, ..., hypotheses = NULL,
+      comparison = NULL, type = "gorica",
+      VCOV = NULL, sample_nobs = NULL,
+      debug = FALSE)
+
 \method{goric}{effectlite}(object, ..., hypotheses = NULL,
       comparison = NULL, type = "gorica",
       sample_nobs = NULL, debug = FALSE)
@@ -68,9 +90,15 @@ comparable to the Akaike weights.
   \item{object}{an object containing the outcome of an unconstrained statistical analysis.
   Currently, the following objects can be processed:
   \itemize{
-    \item a fitted unconstrained object of class \code{aov}, \code{lm}, \code{glm}, \code{rlm} or \code{mlm}.
+    \item a fitted unconstrained object of class \code{aov}, \code{lm}, \code{glm},
+    \code{rlm} or \code{mlm} (a multivariate linear model, e.g.,
+    \code{lm(cbind(y1, y2) ~ x)}). For these objects, all four types are available
+    (\code{"goric"}, \code{"goricc"}, \code{"gorica"}, and \code{"goricac"}).
+    An \code{rlm} object must be fitted with \code{method = "MM"} (Tukey's bisquare
+    loss function).
     \item a numeric (named) vector containing the unconstrained estimates resulting from any
-    statistical analysis.
+    statistical analysis, together with their covariance matrix (\code{VCOV}). Then, only
+    the \code{"gorica"} and \code{"goricac"} are available.
     \item a fitted object of class \code{lavaan}. See examples on how to specify the hypotheses: 
     using the labels of the parameters (e.g., \code{a} in \code{y ~ a*x1}), the names of 
     defined parameters (\code{:=}), or, for parameters without a label, lavaan's own names 
@@ -82,17 +110,24 @@ comparable to the Akaike weights.
     interaction); in the names in restriktor, any ':' is replaced by '.' (e.g., 
     \code{y.on.x1.x2}). The available names are listed in the error message when an 
     unknown name is used.
-    \item a fitted object of class \code{CTmeta}.
-    \item a fitted object of class \code{rma}.
-    \item a fitted object of class \code{nlmerMod}.
-    \item a fitted object of class \code{glmerMod}.
-    \item a fitted object of class \code{lmerMod}.
+    \item a fitted object of class \code{CTmeta} (from the CTmeta package).
+    \item a fitted object of class \code{rma} (\code{rma.uni} or \code{rma.mv}, from the
+    \pkg{metafor} package).
+    \item a fitted mixed model of class \code{lmerMod}, \code{glmerMod} or
+    \code{nlmerMod} (from the \pkg{lme4} package). The hypotheses are about the
+    fixed effects, using the names of \code{lme4::fixef(model)}.
     \item a fitted object of class \code{effectlite} (from the EffectLiteR package). The 
     hypotheses are specified using the effectlite parameter names (e.g., \code{adjmean0}). 
     For a tutorial, see 'Tutorial_GORICA_restriktor_EffectLiteR' (html and pdf) and the 
     example R code in the folder 'GORICA for EffectLiteR' on 
     \url{https://github.com/rebeccakuiper/Tutorials}.
+    \item a fitted object of class \code{Arima} or \code{arme}; these have their own
+    help files, see \code{\link{goric_arima}} and \code{\link{arme}}.
   }
+  For the objects other than a fitted \code{aov}, \code{lm}, \code{glm}, \code{rlm}
+  or \code{mlm} object, only the \code{"gorica"} and \code{"goricac"} are available
+  (the log-likelihood is then approximated using the estimates and their covariance
+  matrix); \code{type = "goric"} or \code{"goricc"} is converted, with a message.
   }
 
   \item{x}{an object of class \code{con_goric}.}
@@ -103,12 +138,20 @@ comparable to the Akaike weights.
 
   \emph{Options for calculating the chi-bar-square weights:}
 
+  \code{mix_weights}: if \code{"pmvnorm"} (default), the chi-bar-square weights
+  (a.k.a. level probabilities) are computed based on the multivariate normal
+  distribution function with additional Monte Carlo steps; if \code{"boot"},
+  they are computed using parametric bootstrapping (see \code{\link{restriktor}}).
+  The accompanying arguments \code{seed}, \code{B} (the number of bootstrap draws
+  for \code{mix_weights = "boot"}), and \code{parallel}, \code{ncpus} and \code{cl}
+  are passed on as well; see \code{\link{restriktor}}.
+
   Parameters passed to the truncated multivariate normal distribution. By default,
   restriktor (i.e. \code{con_weights_boot} function) uses no truncation points
   for calculating the chi-bar-square weights, which renders to the multivariate
   normal distribution. See the manual page of the \code{rtmvnorm} function from
-  the \pkg{rtmvnorm} to see how to specify a truncated mvnorm distribution and
-  the possible arguments.}
+  the \pkg{tmvtnorm} package to see how to specify a truncated mvnorm distribution
+  and the possible arguments.}
 
   \item{hypotheses}{a named list; Please note that the hypotheses argument in the given
   context serves the same purpose as the constraints argument utilized in the
@@ -169,12 +212,16 @@ comparable to the Akaike weights.
   These default settings can be overridden. Use "\code{unconstrained}" to include
   the unconstrained model in the set of models. Use "\code{complement}" to compare
   the order-restricted object against its complement; note that the complement can
-  only be computed for one model/hypothesis at a time for now. If "\code{none}"
-  is chosen, the model is compared only against those provided by the user.}
+  only be computed for one model/hypothesis at a time for now (when more than one
+  hypothesis is specified, \code{comparison} is set to "\code{unconstrained}" with
+  a warning; to add the complement of one of several hypotheses, see \code{add_Hc}).
+  If "\code{none}" is chosen, the model is compared only against those provided by
+  the user; note that then there is no safeguard, so the best hypothesis in the set
+  can still be a weakly supported one.}
 
   \item{type}{if \code{"goric"}, the generalized order-restricted
   information criterion value is computed.
-  If \code{"gorica"}, a proxy for the log-likihood is calculated by assuming that
+  If \code{"gorica"}, a proxy for the log-likelihood is calculated by assuming that
   the parameter estimates (of interest) are multivariate normally distributed.
   Then, either the unbiased covariance matrix of the estimates (based on 'N'; e.g., for an lm object) is used
   or the biased one obtained via the vcov function (e.g., for a \code{lavaan} object).
@@ -358,7 +405,7 @@ comparable to the Akaike weights.
     \itemize{
       \item \code{chunk_size} integer; the chi-bar-square weights are computed for samples
       of size \code{chunk_size = 5000L}. This process is repeated iteratively until the
-      weights converges (see \code{convergenge_crit}) or the maximum is reached, i.e.,
+      weights have converged (see \code{convergence_crit}) or the maximum is reached, i.e.,
       \code{mix_weights_bootstrap_limit}.
 
       \item \code{mix_weights_bootstrap_limit} integer; maximum number of bootstrap draws.
@@ -509,114 +556,197 @@ structural equation models. \emph{Structural Equation Modeling}, 10(1), 80-100.
 
 \author{Leonard Vanbrabant and Rebecca M. Kuiper}
 
+\seealso{
+  \code{\link{restriktor}} for the constraint syntax and for order-restricted
+  estimation and hypothesis testing;
+  \code{\link{benchmark}} to label the height of the GORIC(A) weights and their
+  ratios;
+  \code{\link{goric_posthoc}} for the best hypothesis versus its complement;
+  \code{\link{goric_CI}} for confidence intervals for the GORIC(A) values,
+  weights, and ratios of weights;
+  \code{\link{evSyn}} to aggregate the evidence of multiple studies;
+  \code{\link{group_means}} for the notation of the group means that can be used
+  in the hypotheses;
+  \code{\link{calculate_IC_weights}} to compute IC weights from IC values;
+  \code{\link{goric_arima}} and \code{\link{arme}} for (AR)(I)MA models and
+  models with measurement error.
+}
 
 \examples{
-## By following these examples, you can appropriately specify hypotheses based on
-## your research questions and analytical framework.
+## =========================================================================
+## 1. Specifying the hypotheses
+## =========================================================================
+## The hypotheses are given in a (preferably named) list; unnamed hypotheses
+## are called 'H1', 'H2', ... in the output.
 
-# The hypotheses (i.e., constraints) have to be in a list. It is recommended to name
-# each hypothesis in the list. Otherwise the hypotheses are named accordingly 'H1', 'H2', \ldots.
-# Another option is to use the \code{llist()} function from the \pkg{Hmisc} package, where.
+## (a) text-based syntax: use the names of coef(model) or names(vector)
+h1 <- '(x1, x2, x3) > 0'            # all three positive
+h2 <- '(x1, x3) > 0; x2 = 0'        # equality and inequality restrictions
+h3 <- 'x1 > x2 > x3'                # an ordering
+hypotheses <- list(hypo1 = h1, hypo2 = h2, hypo3 = h3)
 
-# text-based syntax (the labels x1, x2, and x2 are the names of coef(model) or names(vector))
-h1 <- '(x1, x2, x3) > 0'
-h2 <- '(x1, x3) > 0; x2 = 0'
-h3 <- 'x1 > 0; x2 < 0; x3 = 0'
-hypotheses = list(hypo1 = h1, hypo2 = h2, hypo3 = h3)
+## (b) as a constraint matrix: the names constraints, rhs and neq must be used.
+## Each row is one restriction R theta >= rhs; the first 'neq' rows are
+## equality restrictions. 'rhs' and 'neq' may be left out when they are 0.
+h1 <- list(constraints = c(0, 1, 0))                     # x2 > 0
+h2 <- list(constraints = rbind(c(0, 1, 0), c(0, 0, 1)),  # x2 > 0.5 and x3 > 1
+           rhs = c(0.5, 1), neq = 0)
+hypotheses <- list(H1 = h1, H2 = h2)
 
-# define constraints matrix directly (note that the constraints have to be specified pairwise).
-# the element names (i.e., constraints, rhs, neq) must be used.
-h1 <- list(constraints = c(0,1,0))
-h2 <- list(constraints = rbind(c(0,1,0), c(0,0,1)), rhs = c(0.5, 1), neq = 0)
-hypotheses = list(H1 = h1, H2 = h2)
+## (c) both forms can be combined in one set
+hypotheses <- list(Ha = h1, Hb = 'x1 = x2 > x3')
 
-# mixed syntax:
-hypotheses = list(Ha = h1, Hb = 'x1 = x2 > x3')
+## (d) absolute values can be used as well
+hypotheses <- list(h1 = 'abs(x1) > abs(x2) > abs(x3)')
 
-# lavaan object syntax:
-# the recommended option for objects of class lavaan is to use labels (here a, b and c)
-# to define our hypothesis.
-model.lav <- "y ~ 1 + a*x1 + b*x2 + c*x3 + x4"
-# fit lavaan model, for example
-# library(lavaan)
-# fit.lav <- sem(model, data = DATA)
-# define hypothesis syntax
-hypotheses = list(h1 = 'a > b > c')
-# parameters without a label (here, the one of x4) can be used via their 
-# lavaan name (or the corresponding name in restriktor):
-hypotheses = list(h1 = 'a > y~x4')    # or: 'a > y.on.x4' 
 
-# if needed absolute values can be used.
-hypotheses = list(h1 = 'abs(a) > abs(b) > abs(c)')
-
-library(MASS)
-## lm
-## unrestricted linear model for ages (in months) at which an
-## infant starts to walk alone.
-
-# prepare data
+## =========================================================================
+## 2. A fitted model: the GORIC
+## =========================================================================
+## At what age (in months) do infants start to walk alone? The theory is
+## that exercise helps: active exercise earlier than passive exercise, and
+## passive exercise earlier than no exercise at all.
 DATA <- subset(ZelazoKolb1972, Group != "Control")
+fit.lm <- lm(Age ~ -1 + Group, data = DATA)
+coef(fit.lm)   # the names to be used in the hypotheses
 
-# fit unrestricted linear model
-fit1.lm <- lm(Age ~ Group, data = DATA)
+## the theory, and a competing hypothesis stating that exercise does not matter
+H1 <- "GroupActive < GroupPassive < GroupNo"
+H2 <- "GroupActive = GroupPassive = GroupNo"
 
-# some artificial restrictions
-H1 <- "GroupPassive > 0; GroupPassive < GroupNo"
-H2 <- "GroupPassive > 0; GroupPassive > GroupNo"
-H3 <- "GroupPassive = 0; GroupPassive < GroupNo"
+## By default, the unconstrained hypothesis is added as a safeguard: it
+## prevents selecting a weakly supported hypothesis as the best one.
+fit.goric <- goric(fit.lm, hypotheses = list(H1 = H1, H2 = H2))
+fit.goric
 
+## the results in more detail (incl. the order-restricted estimates and the
+## restriction matrices)
+summary(fit.goric, brief = FALSE)
 
-# object is of class lm
-goric(fit1.lm, hypotheses = list(H1 = H1, H2 = H2, H3 = H3))
+## the order-restricted estimates per hypothesis
+coef(fit.goric)
 
-# same result, but using the parameter estimates and covariance matrix as input
-# Note, that in case of a numeric input only the gorica(c) can be computed.
-goric(coef(fit1.lm), VCOV = vcov(fit1.lm), hypotheses = list(H1 = H1, H2 = H2, H3 = H3))
-
-
-# hypothesis H1 versus the complement (i.e., not H1)
-goric(fit1.lm, hypotheses = list(H1 = H1), comparison = "complement")
-
-
-# Add complement of one of the hypotheses.
-# Note: Only meaningfull when that hypothesis encompasses the other specified hypotheses.
-goric(fit1.lm, hypotheses = list(H_large = H1, H_equal = H3), add_Hc = "H_large") # or: add_Hc = 1
+## the ratio of GORIC weights of H1 versus H2: how much more support does
+## H1 get than H2? (rows can be selected by hypothesis name)
+fit.goric$ratio.gw["H1", "vs. H2"]
 
 
-## GORICA
-# generate data
-n <- 10
-x1 <- rnorm(n)
-x2 <- rnorm(n)
-y <- 1 + x1 + x2 + rnorm(n)
-# fit unconstrained linear model
-fit.lm <- lm(y ~ x1 + x2)
+## =========================================================================
+## 3. Estimates and their covariance matrix: the GORICA
+## =========================================================================
+## When only the estimates and their covariance matrix are available, the
+## GORICA can be used. Note that vcov() gives the biased covariance matrix;
+## for the same result as with the fitted object, use the unbiased one.
+est   <- coef(fit.lm)
+N     <- nobs(fit.lm)
+VCOV  <- vcov(fit.lm) * fit.lm$df.residual / N   # unbiased (based on N)
 
-# extract unconstrained estimates
-est <- coef(fit.lm)
-# unconstrained variance-covariance matrix
-#biased VCOV
-VCOV <- vcov(fit.lm)
-#unbiased VCOV
-N_min_k <- fit.lm$df.residual
-N <- N_min_k + fit.lm$rank
-VCOV_unbiased <- vcov(fit.lm) * N_min_k / N
+goric(est, VCOV = VCOV, hypotheses = list(H1 = H1, H2 = H2))
 
-## constraint syntax (character)
-h1 <- "x1 > 0"
-h2 <- "x1 > 0; x2 > 0"
-# use fitted unconstrained linear model
-goric(fit.lm, hypotheses = list(h1 = h1, h2 = h2), type = "gorica")
-# use unconstrained estimates
-# unbiased VCOV - then same result as with fit object above
-goric(est, VCOV = VCOV_unbiased, hypotheses = list(h1 = h1, h2 = h2), type = "gorica")
-# biased VCOV
-goric(est, VCOV = VCOV, hypotheses = list(h1 = h1, h2 = h2), type = "gorica")
+## the GORICA on the fitted object gives the same values
+goric(fit.lm, hypotheses = list(H1 = H1, H2 = H2), type = "gorica")
 
-## constraint syntax (matrix notation)
-h1 <- list(constraints = c(0,1,0))
-h2 <- list(constraints = rbind(c(0,1,0), c(0,0,1)), rhs = c(0.5, 1), neq = 0)
-goric(fit.lm, hypotheses = list(h1 = h1, h2 = h2), type = "gorica")
-goric(est, VCOV = VCOV, hypotheses = list(h1 = h1, h2 = h2), type = "gorica")
 
+## =========================================================================
+## 4. One hypothesis: against its complement
+## =========================================================================
+## With a single hypothesis, it is compared to its complement ('not H1') by
+## default: is there more support for the theory than for everything else?
+goric(fit.lm, hypotheses = list(H1 = H1))
+
+## Heq = TRUE adds the equality-restricted version of the hypothesis
+## (here: no difference between the groups) to the set.
+goric(fit.lm, hypotheses = list(H1 = H1), Heq = TRUE)
+
+
+## =========================================================================
+## 5. Small samples and prior weights
+## =========================================================================
+## With a small sample (here, N = 18), the small-sample correction can be used.
+goric(fit.lm, hypotheses = list(H1 = H1, H2 = H2), type = "goricc")
+
+## Unequal prior belief in the hypotheses: the values can be given in the
+## order of the output, or by name (then, the order does not matter).
+goric(fit.lm, hypotheses = list(H1 = H1, H2 = H2),
+      priorICweights = c(H1 = 0.5, H2 = 0.25, unconstrained = 0.25))
+
+
+## =========================================================================
+## 6. Several hypotheses and the complement of the most general one
+## =========================================================================
+## When the other hypotheses are nested within one of them, the complement of
+## that hypothesis can be added in place of the unconstrained hypothesis.
+H_order <- "GroupActive < GroupPassive < GroupNo"      # the ordering
+H_strict <- "GroupActive < GroupPassive; GroupPassive + 2 < GroupNo"
+goric(fit.lm, hypotheses = list(H_order = H_order, H_strict = H_strict),
+      add_Hc = "H_order")   # or: add_Hc = 1
+
+
+## =========================================================================
+## 7. Group means, covariates, and effect sizes
+## =========================================================================
+## With a model that contains an intercept and/or covariates, the group means
+## can be used directly in the hypotheses; group_means() shows their notation.
+fit.anger <- lm(Anger ~ Group + Age, data = AngerManagement)
+group_means(fit.anger)
+
+## the theory: both treatments together work best, and each treatment on its
+## own works better than no treatment
+H.anger <- "mu_Both > (mu_Behavioral, mu_Physical) > mu_No"
+goric(fit.anger, hypotheses = list(H.anger = H.anger))
+
+## Hypotheses can also be formulated in terms of an effect size: here, the
+## difference between the group means is at least medium (Cohen's d = 0.5),
+## with 'sd' the (residual) standard deviation of the model.
+H.es <- "mu_Both - mu_No > 0.5*sd"
+goric(fit.anger, hypotheses = list(H.es = H.es))
+
+
+## =========================================================================
+## 8. Other models
+## =========================================================================
+## a robust linear model (note: method = "MM" is required)
+fit.rlm <- MASS::rlm(Age ~ -1 + Group, data = DATA, method = "MM")
+goric(fit.rlm, hypotheses = list(H1 = H1, H2 = H2))
+
+## a generalized linear model
+DATA$early <- as.numeric(DATA$Age < 11)
+fit.glm <- glm(early ~ -1 + Group, data = DATA, family = binomial)
+goric(fit.glm, hypotheses = list(H1 = "GroupActive > GroupPassive > GroupNo"))
+
+## a multivariate linear model (mlm): the parameter names are those of
+## vcov(model), with ':' replaced by '.'
+fit.mlm <- lm(cbind(Age, early) ~ -1 + Group, data = DATA)
+colnames(fit.mlm$coefficients)   # the response variables
+goric(fit.mlm, hypotheses = list(H1 = "Age.GroupActive < Age.GroupNo"))
+
+## a structural equation model (lavaan): use the labels of the parameters
+model.lav <- "Age ~ a*GroupActive + b*GroupPassive"
+DATA.lav <- data.frame(Age = DATA$Age,
+                       GroupActive = as.numeric(DATA$Group == "Active"),
+                       GroupPassive = as.numeric(DATA$Group == "Passive"))
+fit.lav <- lavaan::sem(model.lav, data = DATA.lav)
+goric(fit.lav, hypotheses = list(H1 = 'a < b'))
+## parameters without a label can be used via their lavaan name (e.g.,
+## 'Age~GroupActive') or the corresponding name in restriktor
+## ('Age.on.GroupActive'); standardized = TRUE uses the standardized estimates.
+
+
+## =========================================================================
+## 9. After the analysis
+## =========================================================================
+\donttest{
+## How high is a ratio of GORIC weights of, say, 3? benchmark() compares the
+## results with what would be found under populations of interest.
+benchmark(fit.goric, model_type = "means", iter = 100)
+
+## Confidence intervals for the GORIC(A) values, weights, and their ratios.
+goric(fit.lm, hypotheses = list(H1 = H1, H2 = H2), CI = TRUE)
+
+## The best hypothesis versus its complement (exploratory, e.g., for future
+## research); this is also done automatically, see the 'posthoc' argument.
+goric_posthoc(fit.goric)
+
+## Aggregating the evidence for a theory over multiple studies: see evSyn().
+}
 }

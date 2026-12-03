@@ -1,5 +1,5 @@
 con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L, 
-                            debug = FALSE, ...) {
+                            debug = FALSE, hint_names = TRUE, ...) {
   
   # VCOV en est worden momenteel niet gebruikt
   
@@ -28,6 +28,33 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     constraints <- con_sd_substitute(constraints, model, parTable)
     
     constraints_usr <- constraints
+    
+    # The parameter names that can be used in the hypotheses (for the error
+    # on unknown names below). If a name of the fitted model contains a ':'
+    # (e.g., 'y1:x1' for a multivariate lm, or 'x1:x2' for an interaction),
+    # it is explained that the ':' is replaced by a '.'.
+    labs <- parTable$label[seq_along(parTable$lhs)]
+    labs <- labs[labs != ""]
+    org_names <- tryCatch(
+      if (is.numeric(model)) names(model) else rownames(as.matrix(vcov(model))),
+      error = function(e) NULL)
+    colon_txt <- paste0(
+      "In the parameter names to be used in the hypotheses, a ':' is replaced by a '.' ",
+      "(e.g., 'y1:x1' becomes 'y1.x1' and 'y1:(Intercept)' becomes 'y1..Intercept.'; ",
+      "the same holds for '(' and ')').")
+    names_hint_txt <- paste0(
+      "The parameter names that can be used are: ", paste(labs, collapse = ", "), ".",
+      if (any(grepl(":", org_names, fixed = TRUE))) paste0(" ", colon_txt))
+    
+    # A ':' (other than in ':=') is not allowed in the hypotheses
+    if (any(grepl(":(?!=)", constraints, perl = TRUE))) {
+      stop(paste0(
+        "restriktor ERROR: The hypotheses contain a ':', which cannot be used in ",
+        "parameter names (and is only allowed in ':=', to define a parameter). ",
+        colon_txt, if (hint_names) paste0(" The parameter names that can be used are: ",
+                                          paste(labs, collapse = ", "), ".")),
+        call. = FALSE)
+    }
     
     # these operators are typical lavaan operators and are not allowed in the
     # restriktor syntax. If a lavaan model is fitted, the constraints are already
@@ -75,10 +102,28 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     
     
     # parse the constraints 
-    CON <- lav_constraints_parse(constraints = constraints,
-                                 partable    = parTable,
-                                 debug       = debug,
-                                 theta       = parTable$est)
+    # An unknown name in the hypotheses gives an error, which then lists the
+    # parameter names that can be used (unless hint_names = FALSE, e.g., when 
+    # the calling function adds such a list itself, as for lavaan objects). 
+    # If a name contains a ':' (e.g., for multivariate lm objects, with 
+    # 'y1:x1', or interactions, with 'x1:x2'), it is explained that the ':' 
+    # is replaced by a '.' in the names.
+    CON <- tryCatch(
+      lav_constraints_parse(constraints = constraints,
+                            partable    = parTable,
+                            debug       = debug,
+                            theta       = parTable$est),
+      error = function(e) {
+        if (!grepl("unknown label", conditionMessage(e))) stop(e)
+        unknown <- sub("^.*unknown label\\(s\\)[^:]*:\\s*", "", conditionMessage(e))
+        if (!hint_names) {
+          stop(paste0("restriktor ERROR: unknown label(s) in the hypotheses: ", unknown, "."),
+               call. = FALSE)
+        }
+        stop(paste0(
+          "restriktor ERROR: The hypotheses contain one or more unknown parameter names: ",
+          unknown, ". ", names_hint_txt), call. = FALSE)
+      })
     CON$constraints <- constraints_usr
     FLAT <- lavParseModelString(constraints)
     CON_FLAT <- attr(FLAT, "constraints")

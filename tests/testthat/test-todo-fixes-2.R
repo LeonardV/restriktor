@@ -393,3 +393,28 @@ test_that("print(): hint to save the goric object when its name is unknown", {
   txt2 <- restriktor:::run_output_info(x, "fit")
   expect_match(txt2, "To see it, use:\n  cat(fit$run_messages", fixed = TRUE)
 })
+
+
+# mlm / ':' in names: no message, only an informative error -------------------
+
+test_that("mlm: no message on the names; error with hint when ':' or an unknown name is used", {
+  set.seed(1); n <- 100
+  x1 <- rnorm(n); y1 <- .3 * x1 + rnorm(n); y2 <- .2 * x1 + rnorm(n)
+  fit <- lm(cbind(y1, y2) ~ x1)
+  g <- goric(fit, hypotheses = list(H1 = "y1.x1 > 0; y2.x1 > 0"))
+  expect_length(g$run_messages, 0)
+  expect_error(goric(fit, hypotheses = list(H1 = "y1:x1 > 0")),
+               "a ':' is replaced by a '.'")
+  e <- tryCatch(goric(fit, hypotheses = list(H1 = "x1 > 0")), error = conditionMessage)
+  expect_match(e, "unknown parameter names: x1", fixed = TRUE)
+  expect_match(e, "y1..Intercept., y1.x1, y2..Intercept., y2.x1", fixed = TRUE)
+  expect_match(e, "a ':' is replaced by a '.'", fixed = TRUE)
+  # interaction in lm
+  d <- data.frame(y = rnorm(n), x1, x2 = rnorm(n))
+  expect_error(goric(lm(y ~ x1 * x2, data = d), hypotheses = list(H1 = "x1:x2 > 0")),
+               "x1.x2")
+  # ':=' is still fine
+  g2 <- goric(c(a = .3, b = .2), VCOV = diag(2) * .01,
+              hypotheses = list(H1 = "d := a - b; d > 0"))
+  expect_s3_class(g2, "con_goric")
+})

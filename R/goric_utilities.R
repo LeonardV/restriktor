@@ -65,12 +65,9 @@ coef_named_vector <- function(x, VCOV = NULL, ...)  {
            "matrix (VCOV) instead.", call. = FALSE)
     }
     names(est) <- vcov_names
-    message("\nrestriktor Message: The coefficients from the fitted model have been converted into a vector. ",
-            "The coefficient names are taken from the row names of the covariance matrix (vcov). ",
-            "Use these names when specifying hypotheses. ",
-            "Note: replace any ':' characters with '.' in hypothesis labels ",
-            "(e.g., 'y1:x1' becomes 'y1.x1' and 'y1:(Intercept)' becomes 'y1..Intercept.')."
-            )
+    # No message on these names: if a name in the hypotheses is unknown, the
+    # error (see con_constraints()) lists the names that can be used, and 
+    # explains that a ':' in a name is replaced by a '.'.
   } else {
     est <- coef(x)
   }

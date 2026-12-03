@@ -58,8 +58,10 @@ test_that("print of leave1studyout() shows weights with fixed decimals (e.g., 1.
 test_that("goric() accepts a numeric matrix of estimates (names from its dimnames or VCOV)", {
   m <- matrix(c(.5, .3, .1, .2), 2, dimnames = list(c("a", "b"), c("c", "d")))
   fit <- NULL
-  expect_message(fit <- goric(m, VCOV = diag(4) * .01, hypotheses = list(H1 = "a.c > b.c")),
-                 "converted into a vector")
+  # no message on the names (only an error if an unknown name is used)
+  expect_no_message(fit <- goric(m, VCOV = diag(4) * .01, hypotheses = list(H1 = "a.c > b.c")))
+  expect_error(goric(m, VCOV = diag(4) * .01, hypotheses = list(H1 = "a > b")),
+               "can be used are: a.c, b.c, a.d, b.d")
   ref <- goric(c(a.c = .5, b.c = .3, a.d = .1, b.d = .2), VCOV = diag(4) * .01,
                hypotheses = list(H1 = "a.c > b.c"))
   expect_equal(fit$result, ref$result)

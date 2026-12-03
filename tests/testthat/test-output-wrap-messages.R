@@ -53,9 +53,11 @@ test_that("the printed output of goric() is wrapped", {
 
 test_that("goric() collects the messages and warnings; print() reports them", {
   est <- c(x1 = .5, x2 = .3, x3 = .1)
-  m <- matrix(c(.5, .3, .1, .2), 2, dimnames = list(c("a", "b"), c("c", "d")))
-  fit <- suppressMessages(goric(m, VCOV = diag(4) * .01, hypotheses = list(H1 = "a.c > b.c")))
-  expect_true(any(grepl("converted into a vector", fit$run_messages)))
+  set.seed(1)
+  d <- data.frame(y = rnorm(60, rep(c(0, .3, .6), each = 20)), g = gl(3, 20))
+  fit <- suppressMessages(goric(lm(y ~ g - 1, data = d), 
+                                hypotheses = list(H1 = "g2 - g1 > 0.2*sd")))
+  expect_true(any(grepl("residual standard deviation", fit$run_messages)))
   expect_length(fit$run_warnings, 0)
   out <- capture.output(print(fit))
   expect_true(any(grepl("message was given when running goric", out)))

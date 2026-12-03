@@ -1445,9 +1445,9 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
 # 67% for rho = 0.5, 83% for rho = -0.5 (checked by simulation: 77, 65, 85), 
 # and 50% for rho = 1 -- whether the estimates are close to 0 or far from it.
 # When only one restriction is relevant (e.g., beta1 = 0.02, beta2 = 0.5, with
-# SE 0.1), the percentile is about 50. The penalty values play no role here 
-# (they are the same in each draw) -- and is not something to strive to eliminate by adjusting
-# 'iter'. Because of this, "is the percentile near 50" is NOT what is
+# SE 0.1), the percentile is about 50. The penalty values play no role here
+# (they are the same in each draw). Such a percentile is not something to
+# strive to eliminate by adjusting 'iter'. Because of this, "is the percentile near 50" is NOT what is
 # checked (or acted on) here; see goric_percentile_test() for a diagnostic
 # that DOES test that directly, kept purely informational for now (returned,
 # not printed, and not used to decide anything).

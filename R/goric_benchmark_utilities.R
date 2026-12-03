@@ -1757,6 +1757,7 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
   est_accum <- vector("list", nr_es)
 
   n_done <- 0L
+  first_draw_message <- NULL
   target <- if (auto_iter) min(iter_min, iter_max) else iter
 
   # Previous round's percentile per output_type, used to detect when it has
@@ -1807,11 +1808,21 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
                     extra_goricac, list(...)))
         }
 
-        new_results <- future_lapply(
-          seq(n_done + 1, target),
-          wrapper_function_asymp,
-          future.seed = TRUE # Ensures safe and reproducible random number generation
-        )
+        # (the first message about a discarded draw is kept, for the error
+        # below in case none of the draws gives a result; the messages
+        # themselves are still shown)
+        new_results <- withCallingHandlers(
+          future_lapply(
+            seq(n_done + 1, target),
+            wrapper_function_asymp,
+            future.seed = TRUE # Ensures safe and reproducible random number generation
+          ),
+          message = function(m) {
+            txt <- conditionMessage(m)
+            if (is.null(first_draw_message) && grepl("in iteration", txt, fixed = TRUE)) {
+              first_draw_message <<- trimws(gsub("\\s+", " ", txt))
+            }
+          })
 
         key <- paste0(name_prefix, rnames[teller_es])
         parallel_function_results[[key]] <- c(parallel_function_results[[key]], new_results)
@@ -1819,6 +1830,20 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
     }, handlers = bm_progress_handler)
 
     n_done <- target
+
+    # A draw is discarded when goric() gives an error or a warning for it (see
+    # parallel_benchmark_draw()). If that happens for every draw of a
+    # population, there is nothing to base the benchmarks on.
+    no_result <- vapply(parallel_function_results, function(res) {
+      length(res) > 0L && all(vapply(res, is.null, logical(1)))
+    }, logical(1))
+    if (any(no_result)) {
+      stop("\nrestriktor ERROR: None of the ", n_done, " benchmark draws gave a result for the population(s) ",
+           paste(sQuote(names(parallel_function_results)[no_result]), collapse = ", "), 
+           ": goric() gave an error or a warning in every draw, and such draws are discarded. ",
+           if (!is.null(first_draw_message)) paste0("The first message was: \"", first_draw_message, "\". ") else "",
+           "Please check the goric object and the specified populations.", call. = FALSE)
+    }
 
     if (!auto_iter) break # fixed iter: exactly one round, done
 

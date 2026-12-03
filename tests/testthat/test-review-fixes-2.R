@@ -281,3 +281,33 @@ test_that("unweighted fit: unchanged", {
   expect_equal(unname(s$s2), rep(sum(residuals(fit)^2) / nrow(d_w), 3))
   expect_false(s$weighted_fit)
 })
+
+
+# --- benchmark(): all draws discarded -------------------------------------------
+
+test_that("benchmark() gives a clear error when every draw is discarded", {
+  g <- goric(est_r2, VCOV = V_r2, hypotheses = list(H1 = "a > b > c"))
+  # let goric() give a warning in every simulated draw (these calls carry a 'wt_bar_cache')
+  tracer <- quote({
+    if (is.list(hypotheses) && is.list(hypotheses[[1]]) && !is.null(hypotheses[[1]]$wt_bar_cache)) {
+      warning("synthetic warning")
+    }
+  })
+  suppressMessages(trace("goric.default", where = asNamespace("restriktor"), print = FALSE, tracer = tracer))
+  traced <- TRUE
+  untrace_draws <- function() {
+    if (traced) suppressMessages(untrace("goric.default", where = asNamespace("restriktor")))
+    traced <<- FALSE
+  }
+  on.exit(untrace_draws(), add = TRUE)
+  err <- NULL
+  utils::capture.output(err <- tryCatch(suppressMessages(benchmark(g, iter = 4, seed = 1)),
+                                        error = function(e) conditionMessage(e)))
+  expect_type(err, "character")
+  expect_match(err, "restriktor ERROR: None of the 4 benchmark draws gave a result")
+  expect_match(err, "synthetic warning")
+  untrace_draws()
+  # without the warning: runs as usual
+  utils::capture.output(b <- suppressMessages(benchmark(g, iter = 4, seed = 1)))
+  expect_s3_class(b, "benchmark")
+})

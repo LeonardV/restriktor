@@ -136,7 +136,10 @@ test_that("conRLM: inactieve restricties reproduceren vcovHC exact (const/HC0/HC
   for (tp in c("const", "HC0", "HC1")) {
     z <- restriktor(fit, constraints = "x1 > -100", se = tp,
                     mix_weights = "none")
-    expect_equal(unname(summary(z)$V), unname(sandwich::vcovHC(fit, type = tp)),
+    # vcovHC() warns about hat values close to 1 (the downweighted outliers);
+    # this is expected here
+    V_ref <- suppressWarnings(sandwich::vcovHC(fit, type = tp))
+    expect_equal(unname(summary(z)$V), unname(V_ref),
                  tolerance = 1e-8, label = paste("conRLM", tp))
   }
 })

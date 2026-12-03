@@ -332,8 +332,10 @@ test_that("standardized = TRUE uses all standardized estimates of parameters wit
   y <- .4 * m + .2 * x1 + rnorm(n)
   d <- data.frame(x1, x2, m, y)
   fit <- lavaan::sem("m ~ a*x1 + a*x2\n y ~ b*m + c*x1\n ind := a*b", data = d)
-  est <- restriktor:::con_gorica_est_lav(fit, standardized = TRUE)
-  ss <- lavaan::standardizedSolution(fit)
+  # lavaan's warning on the ambiguous standardized value of 'ind' is muffled
+  expect_no_warning(est <- restriktor:::con_gorica_est_lav(fit, standardized = TRUE))
+  expect_identical(est$shared_defined, list(ind = "a"))
+  ss <- suppressWarnings(lavaan::standardizedSolution(fit))
   expect_true(all(c("m.on.x1", "m.on.x2") %in% names(est$estimate)))
   expect_false("a" %in% names(est$estimate))
   expect_equal(unname(est$estimate["m.on.x2"]),
@@ -392,4 +394,27 @@ test_that("print(): hint to save the goric object when its name is unknown", {
   expect_match(txt, "cat(<name goric object>$run_messages", fixed = TRUE)
   txt2 <- restriktor:::run_output_info(x, "fit")
   expect_match(txt2, "To see it, use:\n  cat(fit$run_messages", fixed = TRUE)
+})
+
+test_that("standardized = TRUE: message if a defined parameter with a shared label is used", {
+  skip_if_not_installed("lavaan")
+  set.seed(2); n <- 200
+  x1 <- rnorm(n); x2 <- rnorm(n, sd = 2); m <- .3 * x1 + .3 * x2 + rnorm(n)
+  y <- .4 * m + .2 * x1 + rnorm(n)
+  d <- data.frame(x1, x2, m, y)
+  fit <- lavaan::sem("m ~ a*x1 + a*x2\n y ~ b*m + c*x1\n ind := a*b\n ind2 := 2*ind\n cb := c*b",
+                     data = d)
+  est <- suppressWarnings(restriktor:::con_gorica_est_lav(fit, standardized = TRUE))
+  # also via another defined parameter ('ind2' uses 'ind')
+  expect_identical(est$shared_defined, list(ind = "a", ind2 = "a"))
+  # used in the hypotheses: restriktor message, no lavaan warning
+  expect_no_warning(g <- suppressMessages(
+    goric(fit, hypotheses = list(H1 = "ind > 0"), standardized = TRUE)))
+  expect_true(any(grepl("defined parameter 'ind' is ambiguous", g$run_messages, fixed = TRUE)))
+  # not used: no message on it
+  g2 <- suppressMessages(goric(fit, hypotheses = list(H1 = "cb > 0"), standardized = TRUE))
+  expect_false(any(grepl("ambiguous", g2$run_messages)))
+  # unstandardized: nothing
+  est_u <- restriktor:::con_gorica_est_lav(fit, standardized = FALSE)
+  expect_null(est_u$shared_defined)
 })

@@ -3,17 +3,6 @@ capitalize_first_letter <- function(input_string) {
   paste0(toupper(substring(input_string, 1, 1)), substring(input_string, 2))
 }
 
-# used in get_results_benchmark_means()
-remove_single_value_rows <- function(data, value) {
-  rows_to_keep <- apply(data, 1, function(row) !all(row == value))
-  data[rows_to_keep, , drop = FALSE]
-}  
-
-remove_single_value_col <- function(data, value) {
-  cols_to_keep <- apply(data, 2, function(col) !all(col == value))
-  data[, cols_to_keep, drop = FALSE]
-}  
-
 # Function to filter columns based on exact matching of hypothesis_comparison
 filter_columns <- function(data, hypothesis_comparison) {
   colnames_to_keep <- sapply(hypothesis_comparison, function(hypo) {
@@ -199,9 +188,8 @@ compute_overlap_vs_observed <- function(draws_combined) {
 # vector of 1s, one per column) of named numeric vectors (named by
 # hypothesis column). Returns NULL under the same conditions as
 # compute_overlap_vs_observed() (no populations at all), or when there are
-# no columns to compare -- e.g. after remove_single_value_col() has dropped
-# every column because there is only one alternative hypothesis and it is
-# constant across draws).
+# no columns to compare -- e.g. when the preferred hypothesis is the only
+# one, so that no column is left once its self-comparison is dropped).
 compute_overlap_vs_observed_matrix <- function(draws_combined) {
   reference_name <- determine_overlap_reference(names(draws_combined))
   if (is.null(reference_name)) {
@@ -1134,41 +1122,41 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
   }
   
   
+  # Drop the preferred hypothesis' comparison with itself (row 'pref_hypo';
+  # always 1, or 0 on the log/difference scale). By position, not by value: a
+  # genuine comparison can consist of only ones (or zeros) as well, namely
+  # when (nearly) all draws are in agreement with the preferred hypothesis.
   CI_benchmarks_rgw_all_cleaned <- lapply(CI_benchmarks_rgw_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 1)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
   
   CI_benchmarks_rlw_all_cleaned <- lapply(CI_benchmarks_rlw_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 1)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
   
   CI_benchmarks_rlw_ge1_all_cleaned <- lapply(CI_benchmarks_rlw_ge1_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 1)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
-  # rgw_log/rlw_log's self-comparison row is log(1) = 0, not 1 -- clean
-  # against the 0 baseline (like ld/ld_ge0) rather than the 1 baseline used
-  # for rgw/rlw/rlw_ge1 above.
   CI_benchmarks_rgw_log_all_cleaned <- lapply(CI_benchmarks_rgw_log_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
   CI_benchmarks_rlw_log_all_cleaned <- lapply(CI_benchmarks_rlw_log_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
   CI_benchmarks_ld_all_cleaned <- lapply(CI_benchmarks_ld_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
   
   CI_benchmarks_ld_ge0_all_cleaned <- lapply(CI_benchmarks_ld_ge0_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
-  # remove_single_value_rows() drops the preferred hypothesis' self-comparison
-  # row from the benchmarks_* matrices above (ratio/difference vs. itself is
-  # always 1 or 0). The percentile_*_all matrices were never subject to that
-  # filter (a percentile is essentially never exactly 1 or 0), so without this
+  # The preferred hypothesis' self-comparison row is dropped from the
+  # benchmarks_* matrices above (ratio/difference vs. itself is always 1 or
+  # 0). The percentile_*_all matrices still contain that row, so without this
   # they'd have one row more than their benchmarks_* counterpart, and cbind()-ing
   # them together (e.g. in print/summary) would silently misalign rows instead
   # of erroring. Subset by rowname to keep both sets of matrices in lockstep.
@@ -1200,26 +1188,26 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
   rgw_log_combined <- lapply(rgw_combined, function(m) log(m))
   rlw_log_combined <- lapply(rlw_combined, function(m) log(m))
 
+  # Drop the preferred hypothesis' self-comparison column (by position, like
+  # the rows above).
   rgw_combined <- lapply(rgw_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 1)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   rlw_combined <- lapply(rlw_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 1)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
-  # rgw_log/rlw_log's self-column is log(1) = 0 -- trim against the 0
-  # baseline (like ld) rather than the 1 baseline used for rgw/rlw above.
   rgw_log_combined <- lapply(rgw_log_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 0)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   rlw_log_combined <- lapply(rlw_log_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 0)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   ld_combined <- lapply(ld_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 0)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   # Rate at which each alternative hypothesis's ratio-GORIC(A)-weight

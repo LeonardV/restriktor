@@ -39,7 +39,21 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   meq  <- neq
   
   # response variable
-  y <- object$y #as.matrix(object$model[, attr(object$terms, "response")])
+  # (as processed by glm(): e.g., the proportion of successes for a two-column
+  # binomial response, 0/1 for a factor)
+  y <- object$y
+  if (is.null(y)) {
+    # glm(..., y = FALSE): the response is processed as in binomial()$initialize
+    y <- model.response(model.frame(object), "any")
+    if (is.matrix(y) && ncol(y) == 2L) {
+      ntot <- rowSums(y)
+      y <- ifelse(ntot == 0, 0, y[, 1L] / ntot)
+    } else if (is.factor(y)) {
+      y <- as.numeric(y != levels(y)[1L])
+    } else {
+      y <- as.numeric(y)
+    }
+  }
   # model matrix
   X <- model.matrix(object)[,,drop = FALSE]
   # variance-covariance matrix

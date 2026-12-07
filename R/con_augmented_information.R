@@ -16,9 +16,29 @@ con_augmented_information <- function(information  = NULL,
   npar <- NCOL(information)
   OUT <- list()
   
-  if (!isSymmetric(information)) {
+  # work on standardised parameters (theta = S theta_s, S = diag(s)), so that
+  # the numerical tolerances below do not depend on the scale of the
+  # predictors; the result is transformed back at the end.
+  s <- 1 / sqrt(diag(as.matrix(information)))
+  if (any(!is.finite(s)) || any(s <= 0)) {
+    s <- rep(1, npar)
+  }
+  information <- information * tcrossprod(s)
+  
+  # (checked on the standardised scale: rounding errors in a badly scaled
+  # matrix are not a sign of asymmetry)
+  if (!isSymmetric(unname(information), tol = sqrt(.Machine$double.eps))) {
     stop("Information matrix is not symmetric.")
   }
+  information <- (information + t(information)) / 2
+  H <- sweep(rbind(H), 2, s, `*`)
+  rnorm_H <- sqrt(rowSums(H^2))
+  rnorm_H[rnorm_H == 0] <- 1
+  H <- H / rnorm_H
+  if (!is.null(bvec)) bvec <- bvec / rnorm_H
+  if (!is.null(X) && NCOL(X) == npar) X <- sweep(as.matrix(X), 2, s, `*`)
+  if (!is.null(b.unrestr)) b.unrestr <- b.unrestr / s
+  if (!is.null(b.restr)) b.restr <- b.restr / s
   
   if (!all(c(H) == 0L)) { 
     # lagrangean coefs
@@ -93,6 +113,10 @@ con_augmented_information <- function(information  = NULL,
     OUT$information.augmented <- E3
   } else { 
     OUT$information <- try( ginv(information), silent = TRUE )
+  }
+  # back to the original parameter scale
+  if (is.matrix(OUT$information)) {
+    OUT$information <- OUT$information * tcrossprod(s)
   }
   
   OUT

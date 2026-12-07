@@ -260,8 +260,14 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
     if (goric %in% c("goric", "goricc")) {
       ll   <- z$loglik
     } else if (goric %in% c("gorica", "goricac")) {
-      # unconstrained vcov
-      VCOV <- z$Sigma
+      # unconstrained vcov: the same matrix as in goric(type = "gorica"),
+      # i.e., based on N instead of N - k (VCOV.unbiased()); FIML: the FIML
+      # covariance matrix of the estimates
+      VCOV <- if (identical(z$missing, "fiml")) {
+        z$Sigma
+      } else {
+        suppressMessages(VCOV.unbiased(z$model.org))
+      }
       ll <- dmvnorm(c(z$b.unrestr - z$b.restr), sigma = VCOV, log = TRUE)  
     }
     

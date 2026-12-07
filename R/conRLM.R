@@ -30,7 +30,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   }
   
   # original model function call
-  call.org <- as.list(object$call)
+  call.org <- as.list(object$call)[-1L]
   # M or MM estimation?
   method <- call.org[["method"]]
   # loss function

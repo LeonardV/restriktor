@@ -376,8 +376,10 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     
     fit <- do.call("restriktor", CALL)
   } else if (type == "B") {
+    # the null distribution of the type B statistic is evaluated at the least
+    # favourable null (all restrictions active), as for the F-bar mixture
     CALL <- list(object = model.org, constraints = Amat, 
-                 rhs = bvec, neq = meq, 
+                 rhs = bvec, neq = nrow(Amat), 
                  control = control, se = "none", mix_weights = "none")
                     
     fit <- do.call("restriktor", CALL)

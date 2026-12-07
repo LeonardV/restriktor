@@ -1050,19 +1050,19 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
       percentile_rlw_ge1[j, 1] <- Fn(CI_benchmarks_rlw_ge1[j, 1]) * 100
       medianRefPop_rlw_ge1[j, 1] <- if (is_ref_pop) 50 else Fn(ref_median_rlw_ge1[j]) * 100
       #
-      Fn <- ecdf(rgw_log_combined_values[, j])
+      Fn <- ecdf(rgw_log_combined_values[, j], log_scale = TRUE)
       percentile_rgw_log[j, 1] <- Fn(CI_benchmarks_rgw_log[j, 1]) * 100
       medianRefPop_rgw_log[j, 1] <- if (is_ref_pop) 50 else Fn(ref_median_rgw_log[j]) * 100
       #
-      Fn <- ecdf(rlw_log_combined_values[, j])
+      Fn <- ecdf(rlw_log_combined_values[, j], log_scale = TRUE)
       percentile_rlw_log[j, 1] <- Fn(CI_benchmarks_rlw_log[j, 1]) * 100
       medianRefPop_rlw_log[j, 1] <- if (is_ref_pop) 50 else Fn(ref_median_rlw_log[j]) * 100
       #
-      Fn <- ecdf(ld_combined_values[, j])
+      Fn <- ecdf(ld_combined_values[, j], log_scale = TRUE)
       percentile_ld[j, 1] <- Fn(CI_benchmarks_ld[j, 1]) * 100
       medianRefPop_ld[j, 1] <- if (is_ref_pop) 50 else Fn(ref_median_ld[j]) * 100
       #
-      Fn <- ecdf(ld_ge0[, j])
+      Fn <- ecdf(ld_ge0[, j], log_scale = TRUE)
       percentile_ld_ge0[j, 1] <- Fn(CI_benchmarks_ld_ge0[j, 1]) * 100
       medianRefPop_ld_ge0[j, 1] <- if (is_ref_pop) 50 else Fn(ref_median_ld_ge0[j]) * 100
     }

@@ -289,6 +289,11 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
         print(list(information = OUT$information))
       }
     } else if (se == "boot.model.based") {
+      if (!(fam$family == "gaussian" && fam$link == "identity")) {
+        stop("restriktor ERROR: se = \"boot.model.based\" (residual bootstrap) is only ",
+             "available for the gaussian family with identity link. ",
+             "Use se = \"boot.standard\" instead.", call. = FALSE)
+      }
       if (attr(object$terms, "intercept") && any(Amat[,1] == 1)) {
           stop(paste("restriktor ERROR: no restrictions on intercept possible",
                "for 'se = boot.model.based' bootstrap method."))

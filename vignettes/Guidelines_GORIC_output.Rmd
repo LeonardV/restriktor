@@ -147,11 +147,13 @@ I will distinguish different types of set of hypotheses:
 The first distinction is based on the number of informative hypotheses: one or more;
 The second distinction is based on the choice of safeguard hypothesis.
 In the next section (Section 4), I will describe these types of sets and give guidelines for interpreting the results from each of them. I will also remark on how to specify your hypothesis such that the GORIC(A) output helps you even more.
-Subsequently, I will discuss two special situations one should be aware of:
+Subsequently, I will discuss three special situations one should be aware of:
 
 - The case of equal fit, which can happen in case of overlapping hypotheses. This is discussed together with finding support for the boundary of hypotheses;
 
-- The case of just below maximum fit, which can occur when there is at least one equality restriction in (one of) the hypothesis under investigation. 
+- The case of just below maximum fit, which can occur when there is at least one equality restriction in (one of) the hypothesis under investigation;
+
+- The case of not highest fit, where the preferred hypothesis does not have the highest fit, which is an indication for having a too small sample. 
 
 Consequently, be aware of specifying overlapping hypotheses and hypotheses containing one or more equality restrictions.
 
@@ -271,7 +273,7 @@ Therefore, I advise using the *complement* in case of one informative hypothesis
 
 #### Example
 ```{r, message = TRUE, warning = FALSE}
-# H1 vs unconstrained (default)
+# H1 vs unconstrained
 H1 <- "D1 > D2 > D3" # mu1 > mu2 > mu3
 
 # Apply GORIC #
@@ -382,7 +384,7 @@ Be aware of the special cases, like overlapping hypotheses, as will be discussed
 
 #### Example
 ```{r, message = TRUE, warning = FALSE}
-# H1, H2, and unconstrained (default)
+# H1 and H2 (no failsafe)
 H1 <- "D1 > D2" # # => H1: D1 > D2, D3 # mu1 > mu2, mu3
 H2 <- "D1 < D2" # # => H2: D1 < D2, D3 # mu1 < mu2, mu3
 
@@ -867,14 +869,14 @@ and, thus, their loglik.weights are almost the same
 `r round(results_1c$result[1,5], 3)`
 vs
 `r round(results_1c$result[2,5], 3)`; 
-i.e., their ratio is close to 1). Likewise, you can see that the GORICA weights resemble the penalty weights.
+i.e., their ratio is close to 1). Likewise, you can see that the GORIC weights resemble the penalty weights.
 This indicates that there is support for the boundary of the hypotheses. Bear in mind that the overlap of a hypothesis and its complement is the boundary of them.  
 In this example, the boundaries are:  
 $\mu_1 = \mu_2 > \mu_3$,  
 $\mu_1 > \mu_2 = \mu_3$, and  
 $\mu_1 = \mu_2 = \mu_3$.  
 Now, you can take two approaches: i) do an exploratory evaluation of these hypotheses (as done below) or ii) inspect the sample means (by looking at coef(fit)). Here, based on both approaches, you would conclude that there is support for $\mu_1 > \mu_2 = \mu_3$. This hypothesis can then be proposed to be evaluated in future research.  
-If of interest, one can also evaluate this boundary hypothesis versus its complement. Notably, such a boundary hypothesis contains at least one equality (here, there is one), which you may want to rephrase as an about-equality, as discussed in Section 5.2.2; and exemplified in the follow-up analysis in the next subsection (Section 5.1.2.1.1). 
+If of interest, one can also evaluate this boundary hypothesis versus its complement. Notably, such a boundary hypothesis contains at least one equality (here, there is one), which you may want to rephrase as an about-equality, as discussed in Section 5.2.2; and exemplified in the follow-up analysis of the next example (Section 5.1.2.2.1). 
 
 Population information:  
 In the data generation, I used a ratio of population means of 3:2:2; implying that (the boundaries of) $H_1$ and its complement are both correct (where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.71, 0.48, and 0.48. This implies that Cohen's $d$ is approximately .11; thus, there is a small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
@@ -905,7 +907,7 @@ results_b123
 
 #### Example: $H_1$, $H_2$, and the unconstrained
 ```{r, message = TRUE, warning = FALSE}
-# H1, H2, and unconstrained (default) - non-overlapping part true
+# H1, H2, and unconstrained (default) - boundary true
 H1 <- "D1 > D2 > D3" # mu1 > mu2 > mu3
 H2 <- "D1 > D2 < D3" # mu1 > mu2 < mu3
 
@@ -932,7 +934,7 @@ Therefore, $H_1$ and $H_2$ can be compared.
 <!-- From the GORIC weights `goric.weights` (or their ratios in `results_12u$ratio.gw` - H1 vs. H2), you can conclude that $H_1$ is $.477/.364$ times (or $1.31$ times) more supported than $H_1$. -->
 
 From the GORIC weights, we can conclude that $H_1$ is the best.
-When checking the fit/loglik values (or the ratio of their weights), you can see that the fit values of $H_1$ and $H_2$ resemble and, thus, their loglik.weights are almost the same (i.e., the ratio of loglik.weights is close to 1). Likewise, you can see that the GORICA weights of $H_1$ vs $H_2$ (in `results_12u$ratio.gw` - H1 vs. H2) resemble the penalty weights of $H_1$ vs $H_2$  (in `results_12u$ratio.pw` - H1 vs. H2).
+When checking the fit/loglik values (or the ratio of their weights), you can see that the fit values of $H_1$ and $H_2$ resemble and, thus, their loglik.weights are almost the same (i.e., the ratio of loglik.weights is close to 1). Likewise, you can see that the GORIC weights of $H_1$ vs $H_2$ (in `results_12u$ratio.gw` - H1 vs. H2) resemble the penalty weights of $H_1$ vs $H_2$  (in `results_12u$ratio.pw` - H1 vs. H2).
 This indicates that there is support for the overlap of these hypotheses. In this case, the overlap means $\mu_1 > \mu_2$ (i.e., the part $H_1$ and $H_2$ have in common) together with the boundary of $\mu_2 > \mu_3$ and $\mu_2 < \mu_3$, which is $\mu_2 = \mu_3$; hence, $\mu_1 > \mu_2 = \mu_3$. This hypothesis can then be proposed to be evaluated in future research.  
 If of interest, one can evaluate this new hypothesis versus its complement. Notably, this hypothesis contains an equality, which you may want to rephrase as an about-equality, as discussed in Section 5.2.2 and exemplified in the next subsection (Section 5.1.2.2.1). 
 
@@ -962,7 +964,7 @@ Bear in mind that when the ratio of GORIC(A) weights equals the ratio of penalty
 
 Note 2:  
 There are no cut-off values for fit values to resemble or for the ratio of `loglik.weights` being close to 1 (only gut feelings).
-Since the fit values depend on sample size, it is probably better to look at the ratio of `loglik.weights`. Additionally, it could help to check the estimates that belong to those hypotheses (using, e.g., `results_0c$ormle`) and see if they meaningfully differ.  
+Since the fit values depend on sample size, it is probably better to look at the ratio of `loglik.weights`. Additionally, it could help to check the estimates that belong to those hypotheses (using, e.g., `results_1c$ormle`) and see if they meaningfully differ.  
 One could also look into log-likelihood benchmarks, using the `benchmark()` function, as discussed in 'Guidelines_GORIC-benchmarks' on https://github.com/rebeccakuiper/Tutorials. This is still under investigation, so this 'rule' might change.  
 Bear in mind that this check is only needed when support for the boundary is important (see the section 'Checking the fit/loglik (weights): two purposes').
 
@@ -1066,7 +1068,7 @@ When the sample size is not large enough, you could for example use a cut-off va
 
 #### Example
 ```{r, message = TRUE, warning = FALSE}
-# Equality versus its complement
+# About-equality versus its complement
 Hae <- "-0.2 < D1 - D2 < .2, D1 > 0, D2 > 0, D3 > 0"
 # -0.2 < mu1 - mu2 < .2, mu1 > 0, mu2 > 0, mu3 > 0
 
@@ -1080,13 +1082,13 @@ coef(fit)
 ```
 
 From this, you can conclude that $H_1: -0.2 < \mu_1 - \mu_2 < .2,$ $\mu_1 > 0$, $\mu_2 > 0$, $\mu_3 > 0$ is 
-`r round(results_ae$result[1,7], 2)` $/$ `r round(results_ae$result[2,7], 2)` 
+`r round(results_ae$result[1,7], 3)` $/$ `r round(results_ae$result[2,7], 3)` 
 $\approx$ 
 `r round(results_ae$result[1,7] / results_ae$result[2,7], 2)` 
 times more supported than its complement.
 Now, the fit/loglik value of this about-equality hypothesis $H_1$ is the highest (while it will never be the case for an equality hypothesis).  
 Note that the fit values of $H_1$ and its complement are not close: the ratio of loglik.weights is 
-`r round(results_ae$result[1,5], 2)` $/$ `r round(results_ae$result[2,5], 2)` 
+`r round(results_ae$result[1,5], 3)` $/$ `r round(results_ae$result[2,5], 3)` 
 $\approx$ 
 `r round(results_ae$result[1,5] / results_ae$result[2,5], 2)` 
 (notably, this ratio changes with the choice of range). 
@@ -1185,7 +1187,7 @@ fit <- lm(y ~ 0 + D, data=sample)
 
 
 ```{r, message = TRUE, warning = FALSE}
-# Equality versus its complement
+# H1 vs complement
 H1 <- "D1 > D2 > D3" # mu1 > mu2 > mu3
 
 # Apply GORIC #
@@ -1269,7 +1271,7 @@ fit <- lm(y ~ 0 + D, data=sample)
 
 
 ```{r, message = TRUE, warning = FALSE}
-# Equality versus its complement
+# H1 vs complement
 H1 <- "D1 - D2 > .5, D2 > D3" # mu1 - mu2 > .5, mu2 > mu3
 
 # Apply GORIC #
@@ -1299,7 +1301,7 @@ In case of a small sample, the GORIC(A) weights will also reflect this uncertain
 
 Let me also repeat the following:    
 There are no cut-off values for fit values to resemble or for the ratio of `loglik.weights` being close to 1 (only gut feelings).
-Since the fit values depend on sample size, it is probably better to look at the ratio of `loglik.weights`. Additionally, it could help to check the estimates that belong to those hypotheses (using, e.g., `results_0c$ormle`) and see if they meaningfully differ.  
+Since the fit values depend on sample size, it is probably better to look at the ratio of `loglik.weights`. Additionally, it could help to check the estimates that belong to those hypotheses (using, e.g., `results_1c$ormle`) and see if they meaningfully differ.  
 One could also look into log-likelihood benchmarks, using the `benchmark()` function, as discussed in 'Guidelines_GORIC-benchmarks' on https://github.com/rebeccakuiper/Tutorials. This is still under investigation, so this 'rule' might change.  
 Bear in mind that this check is only needed when support for the boundary is important (see the section 'Checking the fit/loglik (weights): two purposes').
 

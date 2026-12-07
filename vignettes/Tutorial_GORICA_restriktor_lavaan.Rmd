@@ -243,7 +243,7 @@ results_mgcfa
 ```
 Conclusion:
 The order-restricted hypothesis ‘H1_mgcfa’ has less support (namely, $< 1$ times more support) than its complement.
-That is, there is support for the latent means being in absolute sense higher in the Pasteur group than in the Grant-White group.
+That is, there is no support for the latent means being in absolute sense higher in the Pasteur group than in the Grant-White group.
 
 
 # Example 3: Structural equation modeling (SEM)

@@ -880,7 +880,7 @@ If of interest, one can also evaluate this boundary hypothesis versus its comple
 
 Population information:  
 In the data generation, I used a ratio of population means of 3:2:2; implying that (the boundaries of) $H_1$ and its complement are both correct (where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.71, 0.482, and 0.48. This implies that Cohen's $d$ is approximately .11; thus, there is a small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
-When I would sample more observations, the fit values will become closer and the GORIC(A) weights will converge to the penalty weights.
+When I would sample more observations, the fit values will remain close: their difference does not go to zero, but keeps varying around zero from sample to sample. Consequently, the GORIC(A) weights do not converge to the penalty weights, but keep varying around them.
 
 
 ##### Follow-up exploratory analysis for boundary
@@ -940,7 +940,7 @@ If of interest, one can evaluate this new hypothesis versus its complement. Nota
 
 Population information:  
 In the data generation, I used a ratio of population means of 3:2:2; implying that (the boundaries of) $H_1$ and $H_2$ are both correct (where both hypotheses are equally parsimonious). More specifically, I used population mean values of approximately 0.71, 0.482, and 0.48. This implies that Cohen's $d$ is approximately .11; thus, there is a small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
-When I would sample more observations, the fit values will become closer and the GORIC(A) weights will converge to the penalty weights.
+When I would sample more observations, the fit values will remain close: their difference does not go to zero, but keeps varying around zero from sample to sample. Consequently, the GORIC(A) weights do not converge to the penalty weights, but keep varying around them.
 
 
 ##### Follow-up exploratory analysis for boundary

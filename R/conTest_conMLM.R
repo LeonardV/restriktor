@@ -58,15 +58,19 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
   # check for intercept                                          
   intercept <- any(attr(terms(model.org), "intercept"))
   if (type == "global") {
+    # the parameter vector stacks the coefficients of the responses; build
+    # the global null per response (every response has its own intercept)
+    pk <- nrow(b.unrestr)
     if (intercept) { 
-      AmatG <- cbind(rep(0, (p - 1)), diag(rep(1, p - 1))) 
+      AmatG1 <- cbind(rep(0, (pk - 1)), diag(rep(1, pk - 1)))
     } else {
-      AmatG <- diag(1, p)
-      for (i in 1:p) {
-        AmatG[i,i-1] <- -1
+      AmatG1 <- diag(1, pk)
+      for (i in 1:pk) {
+        AmatG1[i,i-1] <- -1
       }
-      AmatG <- AmatG[-1,]
+      AmatG1 <- AmatG1[-1,,drop = FALSE]
     }
+    AmatG <- kronecker(diag(ncol(b.unrestr)), AmatG1)
     AmatX <- AmatG %*% (diag(rep(1, p)) - t(Amat) %*%            
                           MASS::ginv(Amat %*% t(Amat)) %*% Amat)
     

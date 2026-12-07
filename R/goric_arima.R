@@ -281,7 +281,13 @@ arima_interface <- function(object, y = NULL, xreg = NULL, envir = parent.frame(
     refit <- function(ynew) {
       f <- stats::arima(ynew, order = c(p, 0, q), include.mean = include_mean,
                         xreg = if (m) X else NULL, method = method)
-      if (f$code != 0) NULL else f
+      if (f$code != 0) return(NULL)
+      # store the data (and method) in the call, such that they can be retrieved
+      # from the refitted object (e.g., for the GORIC in benchmark_tsme())
+      f$call$x <- ynew
+      if (m) f$call$xreg <- X
+      f$call$method <- method
+      f
     }
   }
 

@@ -139,9 +139,11 @@ reason is visible in the Wolak formula: conditional on $k$, large values of
 $T_A$ (which favor $\chi^2_k$ components with large $k$) go together with
 *small* values of $T_B$ (which then has few degrees of freedom left,
 $\chi^2_{q-k}$), so the two statistics are negatively related under the
-null. Treating them as independent misstates the joint error rate — which is
-exactly the rate that matters for the combined claim "type A rejects and
-type B does not".
+null. Treating them as independent misstates the probability that both
+statistics are large at the same time. Note that this is not the
+probability of the combined claim "type A rejects and type B does not"
+(region (b)); under $R\theta = rhs$ that probability follows from the same
+formula as $\Pr[T_A \ge c_A] - \Pr[T_B \ge c_B,\; T_A \ge c_A]$.
 
 # References
 

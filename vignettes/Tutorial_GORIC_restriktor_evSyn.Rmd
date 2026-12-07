@@ -672,7 +672,10 @@ leave1out_Set2$OverallGoricaWeights
 ```
 
 In this example, the results are not sensitive to the choice of set of studies:
-For all configurations, H1 (i.e., $H_{minAbsES}$) is the best hypothesis (or better: central theory), and it receives full support.
+For all configurations, H1 (i.e., $H_{minAbsES}$) is the best hypothesis (or better: central theory), and its overall GORICA weight varies between 
+`r round(min(leave1out_Set2$OverallGoricaWeights[,1]), digits = 3)`
+and 
+`r round(max(leave1out_Set2$OverallGoricaWeights[,1]), digits = 3)`.
 
 
 &nbsp;

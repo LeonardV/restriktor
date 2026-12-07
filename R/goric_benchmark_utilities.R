@@ -812,6 +812,33 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
 
   })
 
+  
+  # When the sample estimates satisfy the preferred hypothesis, its fit equals 
+  # the fit of a less restricted hypothesis (e.g., the unconstrained one). The 
+  # sample value then lies exactly on a point mass of the benchmark distribution: 
+  # many draws have the same log-likelihood difference (0) and the same ratio of 
+  # weights. These values are mathematically equal, but not bit-identical. Ratios 
+  # of weights are computed from normalised weights, so each draw picks up 
+  # floating-point noise of about 1 ulp. stats::ecdf() compares with an exact <=, 
+  # so draws that are 1 ulp above the sample value count as larger. The reported 
+  # percentile then depends on rounding noise; for example, it shows 47 or 90 where 
+  # it should be 100.
+  
+  # The local ecdf() wrapper evaluates the empirical CDF at v + tol, so values 
+  # that are equal up to floating-point noise count as equal. The tolerance is 
+  # relative (1e-9 * |v|) for the weights and their ratios, which are positive and 
+  # can be extremely small (e.g., 1e-22). An absolute tolerance would wrongly absorb 
+  # all draws there. For the log-scale quantities (log ratios, differences in 
+  # log-likelihood), where the point mass can lie at 0, the tolerance is 
+  # 1e-9 * max(1, |v|).  
+  ecdf <- function(x, log_scale = FALSE) {
+    Fn <- stats::ecdf(x)
+    function(v) {
+      tol <- 1e-9 * if (log_scale) pmax(1, abs(v)) else abs(v)
+      Fn(ifelse(is.finite(v), v + tol, v))
+    }
+  }
+  
   # Percentile of the observed goric(a) weight ('Sample' value) within its
   # own benchmark distribution, for each pop_es category (0-100 scale,
   # matching the others). Column/print header is "Pctl. Sample".

@@ -39,7 +39,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   meq  <- neq
   
   # response variable
-  y <- as.matrix(object$model[, attr(object$terms, "response")])
+  y <- object$y #as.matrix(object$model[, attr(object$terms, "response")])
   # model matrix
   X <- model.matrix(object)[,,drop = FALSE]
   # variance-covariance matrix

@@ -31,6 +31,9 @@ conGLM_fit <- function(x, y, weights = rep(1, nobs), start = NULL,
   else x
   valideta <- unless.null(family$valideta, function(eta) TRUE)
   validmu <- unless.null(family$validmu, function(mu) TRUE)
+  # family$initialize sets 'n' (and mustart; it may change y and weights),
+  # as in stats::glm.fit(); 'n' is used by family$aic() below
+  n <- NULL
   if (is.null(mustart)) {
     eval(family$initialize)
   }

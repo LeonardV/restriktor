@@ -2136,7 +2136,7 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
     # s = 1 (study 1)
     CumulativeWeights[1, ] <- priorICweights * Weights[1,] / sum(priorICweights * Weights[1,])
     for (s in seq_len(S)[-1]) { # (no iterations when S = 1)
-      stW <- (study_weights[1:s] / sum(study_weights[1:s]))
+      stW <- (study_weights_S[1:s] / sum(study_weights_S[1:s])) # study_weights_S follows the (re-)ordered studies
       # The product of the weights (to the power of the study weights) is 
       # computed on the log scale (as a sum of logs): a product of very small 
       # weights would otherwise underflow to 0 (and give NaN).

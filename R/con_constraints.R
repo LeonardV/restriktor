@@ -29,6 +29,12 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     
     constraints_usr <- constraints
     
+    # a colon in a parameter name (interaction effects, e.g., 'x1:x2') is
+    # replaced by a dot, as in the labels of the parameters (see con_partable());
+    # otherwise 'x1:x2' is evaluated as the R sequence operator. The
+    # operator ':=' is left as is.
+    constraints <- gsub(":(?!=)", ".", constraints, perl = TRUE)
+
     # these operators are typical lavaan operators and are not allowed in the
     # restriktor syntax. If a lavaan model is fitted, the constraints are already
     # in the fitted object of class lavaan. 
@@ -127,9 +133,9 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     if (any(grepl("abs\\(.*\\)", c(LIST$lhs, LIST$rhs)))) {
       LIST2 <- LIST
       
-      # remove abs( and ) from string
-      LIST2$lhs <- gsub("abs\\(|\\)", "", LIST2$lhs)
-      LIST2$rhs <- gsub("abs\\(|\\)", "", LIST2$rhs)
+      # remove abs from string (the parentheses are kept: 'abs(x1)' -> '(x1)')
+      LIST2$lhs <- gsub("(?<![A-Za-z0-9._])abs\\(", "(", LIST2$lhs, perl = TRUE)
+      LIST2$rhs <- gsub("(?<![A-Za-z0-9._])abs\\(", "(", LIST2$rhs, perl = TRUE)
       
       parTable_org$free <- seq_len(length(parTable_org$lhs))
       cin.function <- lav_partable_constraints_ciq(partable = parTable_org, con = LIST2)

@@ -2,7 +2,7 @@
 \alias{con_weights_boot}
 
 \title{function for computing the chi-bar-square weights based on 
-Monte Carlo simulation.}
+Monte Carlo simulation}
 \description{The null-distribution of the test statistics under 
 inequality constraints takes the form of mixtures of F-distributions. 
 This function computes these mixing weights (a.k.a chi-bar-square weights
@@ -21,12 +21,13 @@ and level probabilities).
   case of one constraint) and defines the left-hand side of the 
   constraint \eqn{R\theta \ge rhs}, where each row represents one 
   constraint. The number of columns needs to correspond to the 
-  number of parameters estimated (\eqn{\theta}). The rows should 
-  be linear independent, otherwise the function gives an 
-  error. For more information about constructing the matrix \eqn{R} 
-  and \eqn{rhs} see \code{\link{restriktor}}.}
+  number of parameters estimated (\eqn{\theta}). The first \code{meq} 
+  rows (the equality constraints) should be linearly independent, 
+  otherwise the function gives an error; linearly dependent inequality 
+  rows are allowed. For more information about constructing the matrix 
+  \eqn{R} and \eqn{rhs} see \code{\link{restriktor}}.}
   
-  \item{meq}{integer (default = 0) treating the number of 
+  \item{meq}{integer treating the number of 
   constraints rows as equality constraints instead of inequality 
   constraints. For example, if \code{meq = 2}, this means that the 
   first two rows of the constraints matrix \eqn{R} are treated as 
@@ -92,8 +93,11 @@ advisable to increase the number of \code{mix_weights_bootstrap_limit}.
 }
 
 
-\value{If convergence is reached, the function returns a vector with the mixing 
-weights with the following attributes:
+\value{A vector with the mixing weights of the levels 0, 1, \ldots, 
+\code{ncol(VCOV)} (i.e., the probability that the projection of a draw onto 
+the cone defined by the constraints has that number of free parameters), 
+also when the weights have not converged (see the attribute 
+\code{converged}), with the following attributes:
 
 \item{total_bootstrap_draws}{total number of bootstrap draws}
 \item{converged}{have the chi-bar-square weights converged}
@@ -104,7 +108,6 @@ weights with the following attributes:
 \code{mix_weights_bootstrap_limit} and \code{chunk_size}}
 \item{chunk_iter}{number of iterations run}
 \item{error.idx}{which bootstrap samples were not successful}
-\item{mix_weights_bootstrap_limit}{the maximum number of bootstrap draws}
 \item{engine}{which computational engine produced the weights: "nnls"
 (default) or "quadprog"}
 \item{mc_se}{the estimated Monte Carlo standard error of each weight}

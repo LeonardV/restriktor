@@ -48,10 +48,11 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
   case of one constraint) and defines the left-hand side of the 
   constraint \eqn{R\theta \ge rhs}, where each row represents one 
   constraint. The number of columns needs to correspond to the 
-  number of parameters estimated (\eqn{\theta}) by model. The rows 
-  should be linear independent, otherwise the function gives an 
-  error. For more information about constructing the matrix \eqn{R} and 
-  \eqn{rhs} see the details in the \code{\link{restriktor}} function.}
+  number of parameters estimated (\eqn{\theta}) by model. Linearly 
+  dependent rows are allowed; the chi-bar-square weights are then computed 
+  with \code{mix_weights = "boot"}. For more information about constructing 
+  the matrix \eqn{R} and \eqn{rhs} see the details in the 
+  \code{\link{restriktor}} function.}
   
   \item{data}{the data frame containing the observed variables being used to 
     fit the lavaan model.}

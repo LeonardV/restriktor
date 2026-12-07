@@ -200,9 +200,9 @@ in the set and are comparable to the Akaike weights.
   case of one constraint) and defines the left-hand side of the constraint
   \eqn{R\theta \ge rhs}, where each row represents one constraint. The number of
   columns needs to correspond to the number of parameters estimated (\eqn{\theta})
-  by model. The rows should be linear independent, otherwise the function gives an
-  error. For more information about constructing the matrix \eqn{R} and \eqn{rhs}
-  see details.}
+  by model. Linearly dependent rows are allowed (see the note on not full
+  row-rank below). For more information about constructing the matrix \eqn{R}
+  and \eqn{rhs} see details.}
 
   \item{comparison}{The default behavior depends on the number of user-specified
   order-restricted hypotheses. If a single hypothesis is specified, it is compared

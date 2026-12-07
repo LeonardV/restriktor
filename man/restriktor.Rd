@@ -59,9 +59,13 @@ restriktor(object, constraints = NULL, \dots)
   case of one constraint) and defines the left-hand side of the 
   constraint \eqn{R\theta \ge rhs}, where each row represents one 
   constraint. The number of columns needs to correspond to the 
-  number of parameters estimated (\eqn{\theta}) by model. The rows 
-  should be linear independent, otherwise the function gives an 
-  error. For more information about constructing the matrix \eqn{R} and 
+  number of parameters estimated (\eqn{\theta}) by model. Linearly 
+  dependent rows are allowed (e.g., redundant restrictions, or a range 
+  restriction such as \code{-1 < x1 < 1}). Standard errors can then only be 
+  bootstrapped (\code{se = "boot.standard"} or \code{"boot.model.based"}; 
+  otherwise no standard errors are computed, with a warning), and the 
+  chi-bar-square weights are computed with \code{mix_weights = "boot"}. 
+  For more information about constructing the matrix \eqn{R} and 
   \eqn{rhs} see details.}
   
   \item{se}{if "\code{standard}" (default), conventional standard errors 

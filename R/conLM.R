@@ -382,6 +382,9 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
       is.augmented <- FALSE
     } 
     
+    if (se %in% c("boot.model.based", "boot.standard") && !is.null(seed)) {
+      set.seed(seed)
+    }
     if (!(se %in% c("boot.model.based", "boot.standard"))) {
       information.inv <- try(con_augmented_information(information  = OUT$information, 
                                                        is.augmented = is.augmented,

@@ -172,10 +172,6 @@ inaccurate when hypotheses have the same maximum order-restricted log likelihood
 data sets. Alternatively, the MI estimates (i.e., the estimates pooled over the imputed data sets with 
 Rubin's rules) and their covariance matrix (the total covariance matrix from Rubin's rules) can be used as 
 input to \code{\link{goric}} (via \code{VCOV}); this evaluates the hypotheses once, on the pooled estimates.
-
-A more exact alternative, which would not need \code{rho}, is a joint case bootstrap (re-running all 
-analyses on the same bootstrap samples of the cases), which requires the data (e.g., fitted models on the 
-same data frame); this is not (yet) available.
 }
 
 \subsection{Dependent studies (\code{cluster} in \code{evSyn})}{

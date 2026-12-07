@@ -44,7 +44,9 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
   computed based on the parametric bootstrap. By default, samples 
   are drawn from a normal distribution with mean zero and variance 
   one. See \code{p.distr} for other distributional options. If 
-  \code{"model.based"}, a model-based bootstrap method is used. 
+  \code{"model.based"}, a model-based bootstrap method is used. For type 
+    "B", the data are generated under the model with all restrictions active 
+    (the least favourable null). 
   Instead of computing the p-value via simulation, the p-value
   can also be computed using the chi-bar-square weights. If 
   \code{"no"}, the p-value is computed based on the weights 
@@ -80,7 +82,9 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
   parallel = "snow". If not supplied, a cluster on the local 
   machine is created for the duration of the conTest call.}
   
-  \item{seed}{seed value. The default value is set to 1234.}
+  \item{seed}{seed value for the bootstrap (draw \code{b} uses \code{seed + b}). 
+    The default value is set to 1234. The random number state of the user is 
+    restored afterwards.}
   
   \item{verbose}{logical; if TRUE, information is shown at each 
   bootstrap draw.}

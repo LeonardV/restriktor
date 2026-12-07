@@ -88,7 +88,8 @@ restriktor(object, constraints = NULL, \dots)
   \code{sandwich::vcovHAC(fit.restr)}. If "\code{boot.standard}", bootstrapped standard
   errors are computed using standard bootstrapping. If "\code{boot.model.based}" 
   or "\code{boot.residual}", bootstrapped standard errors are computed 
-  using model-based bootstrapping. If "\code{none}", no standard errors
+  using model-based bootstrapping (for \code{glm} objects only available for
+  the gaussian family with identity link). If "\code{none}", no standard errors
   are computed. Note that for objects of class "mlm" only "\code{none}"
   (default) and "\code{standard}" are available (yet).}
   \item{B}{integer; number of bootstrap draws for \code{se}. The 
@@ -143,7 +144,9 @@ restriktor(object, constraints = NULL, \dots)
   \item{cl}{an optional parallel or snow cluster for use if 
   parallel = "snow". If not supplied, a cluster on the local machine 
   is created for the duration of the \code{restriktor} call.}
-  \item{seed}{seed value.}
+  \item{seed}{seed value, used for the bootstrapped standard errors and for
+  the chi-bar-square weights computed with \code{mix_weights = "boot"}. The
+  default (\code{NULL}) does not set a seed.}
   \item{control}{a list of control arguments: 
     \itemize{
       \item \code{absval} tolerance criterion for convergence 

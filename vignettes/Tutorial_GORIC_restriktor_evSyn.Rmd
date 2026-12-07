@@ -929,7 +929,7 @@ Hypo_studies <- list(Hpos = H1, Hneg = H2)
 #
 # Note that the labeling of the central theories matters:
 # hypotheses with the same name are combined, whatever their order in the set.
-# Only when the hypotheses have no names, the order of hypotheses in the set matters.
+# Only when the hypotheses have no names, they are combined by their order in the set.
 # The labeling of the hypotheses sets does not matter.
 #
 # You can use one of the following:

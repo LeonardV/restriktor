@@ -2151,9 +2151,11 @@ recompute_percentile_table <- function(existing_mat, combined_data, percentiles)
     new_mat <- matrix(c(sample_col, q), nrow = nrow(existing_mat))
   } else {
     # rgw/rlw/rgw_log/rlw_log/ld case: one column of draws per row (hypothesis).
-    q <- t(vapply(seq_len(nrow(existing_mat)), function(j) {
+    # (one row per hypothesis and one column per percentile, also when there
+    # is only one percentile)
+    q <- matrix(as.numeric(unlist(lapply(seq_len(nrow(existing_mat)), function(j) {
       quantile(combined_data[, j], probs = percentiles, na.rm = TRUE)
-    }, numeric(length(percentiles))))
+    }))), nrow = nrow(existing_mat), ncol = length(percentiles), byrow = TRUE)
     new_mat <- cbind(sample_col, q)
   }
   colnames(new_mat) <- c("Sample", pct_names)

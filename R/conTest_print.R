@@ -261,6 +261,9 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
 
 
 print.conTestLavaan <- function(x, digits = max(3, getOption("digits") - 2), ...) {
+  # fixed-format result lines, printed as is (not wrapped by the masked cat(),
+  # which would split the p-value from its alpha)
+  cat <- base::cat
   object <- x
   cat("\nRestriktor: restricted hypothesis tests:\n\n")
   cat("  Variable names in model         :", unlist(object$fit.h2@Data@ov.names[1]), "\n")
@@ -371,4 +374,5 @@ print.conTestLavaan <- function(x, digits = max(3, getOption("digits") - 2), ...
     cat("\n  No double bootstrap method is set. The results may be spurious.\n\n")
   }
   
+  invisible(x)
 }

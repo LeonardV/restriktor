@@ -42,7 +42,15 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     }
   }
   
-  colnames(Amat) <- names(b.unrestr)
+  if (is.matrix(b.unrestr) && is.null(names(b.unrestr)) && 
+      !is.null(dimnames(b.unrestr))) {
+    # multivariate model: response.parameter, in the order of as.vector()
+    colnames(Amat) <- paste(rep(colnames(b.unrestr), each = nrow(b.unrestr)),
+                            rep(rownames(b.unrestr), times = ncol(b.unrestr)),
+                            sep = ".")
+  } else {
+    colnames(Amat) <- names(b.unrestr)
+  }
   out.rest <- cbind(round(Amat, 4), c(rep("   ==", meq), rep("   >=", nrow(Amat) - 
                                                      meq)), bvec, " ")
   

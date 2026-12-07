@@ -165,6 +165,10 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
   }
   
   model.org <- model$model.org
+  if (inherits(model.org, "mlm")) {
+    stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
+         "multivariate linear models (mlm).", call. = FALSE)
+  }
   fam <- family(model.org)
   
   X <- model.matrix(model)[,,drop=FALSE]
@@ -344,6 +348,10 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   }
   
   model.org <- model$model.org
+  if (inherits(model.org, "mlm")) {
+    stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
+         "multivariate linear models (mlm).", call. = FALSE)
+  }
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
   X <- model.matrix(model.org)[,,drop=FALSE]
   n <- dim(X)[1]

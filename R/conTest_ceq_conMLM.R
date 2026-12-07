@@ -1,0 +1,50 @@
+conTest_ceq.conMLM <- function(object, test = "LRT", boot = "no", 
+                               R = 9999, p.distr = rnorm, 
+                               parallel = "no", ncpus = 1L, cl = NULL, 
+                               seed = 1234, verbose = FALSE, ...) {
+  
+  if (!inherits(object, "conMLM")) {
+    stop("object must be of class conMLM.")
+  }
+  
+  test <- tolower(test)
+  if (test == "default") {
+    test <- "lrt"
+  }
+  if (test != "lrt") {
+    stop("restriktor ERROR: test ", sQuote(test), " unknown. Only LRT available for now.",
+         call. = FALSE)
+  }
+  if (boot != "no") {
+    stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
+         "multivariate linear models (mlm).", call. = FALSE)
+  }
+  
+  CON  <- object$CON
+  CON$Amat <- Amat <- object$constraints
+  CON$bvec <- object$rhs
+  CON$meq  <- meq <- object$neq
+  
+  if (nrow(Amat) != meq) {
+    stop("test not applicable with inequality constraints.")
+  }
+  
+  OUT <- CON
+  OUT$test <- "LRT"
+  # log-likelihood of the equality restricted and the unrestricted model
+  ll0 <- object$loglik
+  ll1 <- loglik_unrestr_lm(object$model.org)
+  OUT$Ts <- -2*(ll0 - ll1)
+  OUT$df <- qr(Amat)$rank
+  OUT$pvalue    <- 1 - pchisq(OUT$Ts, df = OUT$df)
+  OUT$b.restr   <- object$b.restr
+  OUT$b.unrestr <- object$b.unrestr
+  OUT$boot      <- boot
+  OUT$R2.org     <- object$R2.org
+  OUT$R2.reduced <- object$R2.reduced
+  OUT$model.org  <- object$model.org
+  
+  class(OUT) <- "conTest"
+  
+  OUT
+}

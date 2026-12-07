@@ -924,8 +924,9 @@ Hypo_studies <- list(Hpos = H1, Hneg = H2)
 # If you have study-specific sets for your 3 studies,
 # then you should specify 3 lists in one list.
 #
-# Note that the order of hypotheses in the set matters,
-# as well as the labeling of the central theories.
+# Note that the labeling of the central theories matters:
+# hypotheses with the same name are combined, whatever their order in the set.
+# Only when the hypotheses have no names, the order of hypotheses in the set matters.
 # The labeling of the hypotheses sets does not matter.
 #
 # You can use one of the following:
@@ -962,7 +963,8 @@ Hypo_studies <- list(list(Hpos = H1_St1, Hneg = H2_St1),
 Hypo_studies <- list(list(Hpos = H1_St1, Hneg = H2_St1), 
                      list(Hpos = H1_St2, Hneg = H2_St2),
                      list(Hneg = H1_St3, Hpos = H2_St3))
-# Note: The order of hypotheses in the sets should be the same.
+# Note: The hypotheses are combined by name (without a warning);
+# so, here, H1_St3 is combined with H2_St1 and H2_St2.
 ```
 
 ```{verbatim}

@@ -55,5 +55,7 @@ VCOV_est <- vcov(fit.lm)
 H1 <- "groupA < groupB < groupC"
 results <- goric(est, VCOV = VCOV_est, hypotheses = list(H1), 
                  comparison = "complement", type = "gorica")
-calculate_IC_weights(results$result[,3])
+# The IC value is -2 x log-likelihood + 2 x PT, so the PT part of the IC is 2 x PT
+# (this gives the same values as results$result$penalty.weights):
+calculate_IC_weights(2 * results$result[,3])
 }

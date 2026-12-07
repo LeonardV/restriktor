@@ -255,6 +255,8 @@ in the set and are comparable to the Akaike weights.
   This renders the (biased) restricted sample covariance matrix and not the unbiased sample covariance matrix (based on 'N').
   To obtain the unbiased one, one should make an adjustment based on samples size and the rank of the model (i.e., number of predictors including intercept);
   as shown in an example below.
+  If the estimates are named and the row and column names of \code{VCOV} are these names in another order, 
+  \code{VCOV} is put in the order of the estimates; otherwise, it is used by position.
   }
 
   \item{sample_nobs}{the number of observations, only needed if \code{type = "goricac"}. Note that,

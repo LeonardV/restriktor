@@ -324,6 +324,15 @@ goric.default <- function(object, ..., hypotheses = NULL,
       }
       stop(paste(msg, collapse = "\n"), call. = FALSE)
     }
+    # VCOV with row and column names that are the names of the estimates, but
+    # in another order: put it in the order of the estimates (otherwise, it
+    # would be used by position).
+    if (is.numeric(object) && !is.null(names(object)) && !is.null(rownames(VCOV)) &&
+        identical(rownames(VCOV), colnames(VCOV)) && !anyDuplicated(names(object)) &&
+        length(object) == nrow(VCOV) && setequal(rownames(VCOV), names(object)) &&
+        !identical(rownames(VCOV), names(object))) {
+      VCOV <- VCOV[names(object), names(object), drop = FALSE]
+    }
   }
 
   ldots <- list(...)

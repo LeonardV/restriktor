@@ -2717,9 +2717,17 @@ evSyn_escalc <- function(data, yi_col = "yi", vi_cols = "vi",
                          outcome_col = NULL, ...) {
   
   if (is.null(outcome_col)) {
-    message("\nrestriktor Message: By default (i.e., if 'outcome_col' is null), ", 
-            "the function assumes that the parameter label used in the hypothesis ",
-            "is 'theta' (one outcome variable).")
+    if ("outcome" %in% names(data)) {
+      # extract_est_vcov_outcomes() then uses the column 'outcome' (see below)
+      message("\nrestriktor Message: Since 'outcome_col' is null and the data contains a column ", 
+              "called 'outcome', that column is used as the outcome identifier: the parameter ",
+              "labels used in the hypothesis should be its values (", 
+              paste(sQuote(unique(data[["outcome"]]), FALSE), collapse = ", "), ").")
+    } else {
+      message("\nrestriktor Message: By default (i.e., if 'outcome_col' is null), ", 
+              "the function assumes that the parameter label used in the hypothesis ",
+              "is 'theta' (one outcome variable).")
+    }
   }
   
   results <- extract_est_vcov_outcomes(

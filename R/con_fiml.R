@@ -357,7 +357,7 @@ fiml_em_sat <- function(Z, max.iter = 5000L, tol = 1e-09, verbose = FALSE) {
   ll_old <- fiml_sat_loglik(mu, Sigma, pats)
   if (!converged) {
     warning("restriktor WARNING: the EM algorithm for the saturated model did not converge.",
-            " You may increase the number of iterations via control = list(max.iter = ...).",
+            " You may increase the number of iterations via control = list(fiml = list(max.iter = ...)).",
             call. = FALSE)
   }
 
@@ -594,7 +594,7 @@ fiml_ecm_restricted <- function(fiml, Amat, bvec, meq,
   ll_old <- fiml_sat_loglik(mu, Sigma, pats)
   if (!converged) {
     warning("restriktor WARNING: the restricted FIML (ECM) algorithm did not converge.",
-            " You may increase the number of iterations via control = list(max.iter = ...).",
+            " You may increase the number of iterations via control = list(fiml = list(max.iter = ...)).",
             call. = FALSE)
   }
 

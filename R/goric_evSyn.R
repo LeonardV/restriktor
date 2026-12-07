@@ -1338,8 +1338,9 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
       ratio.weight_mu[] <- sweep(ratio.weight_mu, 2, 
                                  priorICweights / priorICweights[NrHypos_incl], "*")
     } else if (comparison == "complement") {
-      # ratio of IC weights of the hypothesis versus its complement
-      ratio.weight_mu[] <- ratio.weight_mu * priorICweights[1] / priorICweights[2]
+      # ratio of IC weights of the hypothesis (the one before the complement;
+      # not Heq, which comes first when Heq = TRUE) versus its complement
+      ratio.weight_mu[] <- ratio.weight_mu * priorICweights[NrHypos_incl - 1L] / priorICweights[NrHypos_incl]
     }
   }
   

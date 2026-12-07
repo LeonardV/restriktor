@@ -39,7 +39,7 @@ options(width = 200)
 
 
 ```{r packages, include=FALSE}
-# Zorgt dat de vignette ook buiten jouw dev-setup draait
+# Makes sure that the vignette also runs outside your own development setup
 stopifnot(requireNamespace("restriktor", quietly = TRUE))
 # bain is a suggested package: the bain examples are only run when it is installed
 has_bain <- requireNamespace("bain", quietly = TRUE)
@@ -95,7 +95,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
   # Construct betas
   betas <- b.ratios*x
 }
-## Check - als steeds verschil van d in betas
+## Check - in case of a constant difference of d in betas
 ## es = d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # d = betas[1] - betas[2]
 #k <- n.coef
@@ -103,7 +103,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
 #d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # ES = 0.2660913
 # 
-# Ik doe nu niets met de correlaties van -1... Alleen de var van 1
+# I do nothing with the correlations of -1 now... Only with the var of 1
 #
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
@@ -527,8 +527,8 @@ Notably, if you use a higher bound (in case of an $>$ restriction) than needed, 
 - In case you want to inspect an absolute difference, you can make use of the abs() function.  
 E.g., $|\beta_1| > |\beta_2|$ can be reflected in the code - using b1 and b2 - by abs(b1) > abs(b2); or, when using bounds/thresholds, abs(b1) - abs(b2) > .1; and $|\beta_1 - \beta_2| >$ .1 can be reflected in the code by abs(b1 - b2) > .1.
 <!-- NB  -->
-<!-- abs(b1-b2)>.1 leidt naar ineq, zeg, b1-b2>.1 -->
-<!-- Als juist about-eq, bijv, -.1<(b1-b2)<.1, dat leidt naar eq(!) in PT (en about-eq in LL) -->
+<!-- abs(b1-b2)>.1 leads to an ineq, say, b1-b2>.1 -->
+<!-- In case of an about-eq, e.g., -.1<(b1-b2)<.1, that leads to an eq(!) in PT (and an about-eq in LL) -->
 
 Extra:  
 If you have many parameters and you want to use their absolute value, you could use the following code:
@@ -616,7 +616,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
   # Construct betas
   betas <- b.ratios*x
 }
-## Check - als steeds verschil van d in betas
+## Check - in case of a constant difference of d in betas
 ## es = d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # d = betas[1] - betas[2]
 #k <- n.coef
@@ -793,7 +793,7 @@ As a very simple example: The overlap/boundary of $\beta_1 > 0$ and its compleme
 Consequently, when non-overlapping hypotheses have (approximately) the same fit values (and thus when the ratio of loglik.weights (approximately) equal 1), you know that there is support for the boundary of these hypotheses.
 
 Note: Depending on your interest and specification of your hypotheses, you may or may not be interested in checking the support for a boundary/border.
-As a very simple example: When evaluating $\beta_1 > 0$ versus its complement (here, $\beta_1 < 0$), you may want to rule out that the support for $H_1$ is actually support for the boundary $\beta_1 = 0$. However, when evaluating $\beta_1 > 0.1$ versus its complement (here, $\beta_1 < 0.1$), you may not be interested in possible support for the boundary $\beta_1 = 0.1$; since you specified a minimum support to rule out support for the null $\beta_1 = 0$.
+As a very simple example: When evaluating $\beta_1 > 0$ versus its complement (here, $\beta_1 < 0$), you may want to rule out that the support for $H_1$ is actually support for the boundary $\beta_1 = 0$. However, when evaluating $\beta_1 > 0.1$ versus its complement (here, $\beta_1 < 0.1$), you may not be interested in possible support for the boundary $\beta_1 = 0.1$; since you specified a minimum effect to rule out support for the null $\beta_1 = 0$.
 
 
 
@@ -1249,7 +1249,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
   # Construct betas
   betas <- b.ratios*x
 }
-## Check - als steeds verschil van d in betas
+## Check - in case of a constant difference of d in betas
 ## es = d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # d = betas[1] - betas[2]
 #k <- n.coef

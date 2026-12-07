@@ -21,7 +21,7 @@ knitr::opts_chunk$set(
   warning = FALSE,
   message = FALSE,
   tidy = FALSE,
-  # figuren: leesbaar + responsive
+  # figures: readable + responsive
   fig.width  = 8,
   fig.height = 5,
   dpi        = 96,
@@ -118,12 +118,12 @@ Conclusion: The order-restricted hypothesis ‘H1_cfa’ has $< 1$ times more, s
 
 # Example 2: Multiple Group CFA
 
-In this example, we will extend the [CFA with a multi-group structure](https://www.lavaan.ugent.be/tutorial/groups.html). There are two groups: 1. Pasteur and 2. Grant-White. Each will have there own parameter estimates and thus also need there own labeling.
+In this example, we will extend the [CFA with a multi-group structure](https://www.lavaan.ugent.be/tutorial/groups.html). There are two groups: 1. Pasteur and 2. Grant-White. Each will have their own parameter estimates and thus also need their own labeling.
 In this example, we will evaluate hypothesis regarding the latent means of the two schools. Before we do, we need to establish measurement invariance, such that we can fairly compare the means.
 
 ## Measurement invariance
 
-We could use the GORICA to check for measurement invariance. When you can specify ranges of values for which the parameters, say, loadings, are the same for each group, then there is an added value of using the GORICA. Here, we will inspect the case where we set the the parameters, say, loadings, to be equal across groups. Then, one can use the AIC as well, where we will also determine the AIC weights for a more in-depth comparison.  
+We could use the GORICA to check for measurement invariance. When you can specify ranges of values for which the parameters, say, loadings, are the same for each group, then there is an added value of using the GORICA. Here, we will inspect the case where we set the parameters, say, loadings, to be equal across groups. Then, one can use the AIC as well, where we will also determine the AIC weights for a more in-depth comparison.  
 Note that we compare parameters across groups, so they are already on a comparable scale, since they denote the same relationship in each group. Therefore, we do not need the standardized values.
 
 
@@ -195,7 +195,7 @@ HS.model_mgcfa <- '
    speed   ~ c(mean_s_P, mean_s_GW) * 1
 '
 # where below we ensure:
-# intercepts equal across groups $
+# intercepts equal across groups
 # loadings equal across groups: 
 # group.equal = c("intercepts", "loadings")
 # and
@@ -251,7 +251,7 @@ That is, there is no support for the latent means being in absolute sense higher
 In this example, we will look at the [structural equation modeling (SEM) lavaan example](https://www.lavaan.ugent.be/tutorial/sem.html).
 
 Here, we assume that we are interested in (some of) the regression parameters; so, we only need to label these. We want to compare the strengths of the predictive relationships; hence, we need standardized estimates for a meaningful comparison; that is, add `standardized = TRUE` in the `goric` function. One can compare strengths of relationships of various independent variables for a specific dependent variable, but one over different dependent variables.  
-Here, we compare the strengths of relationships for one dependent variable, namely dem65. More specially, we expect that the predictive relationship of dem60 for dem65 (beta_dem65_dem60) is (in absolute sense) stronger than that of ind60 for dem65 (beta_dem65_ind60).  
+Here, we compare the strengths of relationships for one dependent variable, namely dem65. More specifically, we expect that the predictive relationship of dem60 for dem65 (beta_dem65_dem60) is (in absolute sense) stronger than that of ind60 for dem65 (beta_dem65_ind60).  
 
 
 ```{r}
@@ -394,7 +394,7 @@ results_growth <- goric(fit_growth,
 results_growth
 ```
 Conclusion:
-The order-restricted hypothesis ‘H1_growth’ has many more ($>>  1$ times more) support than its complement.
+The order-restricted hypothesis ‘H1_growth’ has much more ($>>  1$ times more) support than its complement.
 Thus, we found support that the strength of x2 on the slope s is (in absolute sense) higher than that of x1.
 
 
@@ -403,7 +403,7 @@ Thus, we found support that the strength of x2 on the slope s is (in absolute se
 In this example, we will look at the [mediation lavaan example](https://www.lavaan.ugent.be/tutorial/mediation.html).
 
 Let us say we want to evaluate whether there is partial mediation or full mediation. It can be helpful to specify what you believe is the minimum effect. Here, we assume that an (in)direct effect between -0.1 and 0.1 can be seen as no effect.
-More examples can found on [this github page of Rebecca](https://github.com/rebeccakuiper/Tutorials/tree/main/GORICA%20for%20mediation).
+More examples can be found on [this github page of Rebecca](https://github.com/rebeccakuiper/Tutorials/tree/main/GORICA%20for%20mediation).
 
 
 ```{r}

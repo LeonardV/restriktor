@@ -396,7 +396,7 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
     -0.5 * (sum(log(v + t2)) + log(sum(w)) + sum(w * (z - mu)^2))
   }
   upper <- max(10 * stats::var(z), 10 * max(v), 1e-8)
-  t2 <- stats::optimize(rl, c(0, upper), maximum = TRUE)$maximum
+  t2 <- stats::optimize(rl, c(0, upper), maximum = TRUE, tol = 1e-8 * upper)$maximum
   if (rl(0) >= rl(t2)) t2 <- 0
   w <- 1 / (v + t2)
   list(mu = sum(w * z) / sum(w), se_mu = sqrt(1 / sum(w)), tau = sqrt(t2), method = "REML")

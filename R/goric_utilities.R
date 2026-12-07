@@ -335,25 +335,79 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
 }
 
 # compute penalty term, where range restrictions are treated as ceq.
+# PT_Amat_meq <- function(Amat, meq) {
+#   PT_meq  <- meq
+#   # check for linear dependence
+#   RREF <- GaussianElimination(t(Amat)) # qr(Amat)$rank
+#   # remove linear dependent rows
+#   PT_Amat <- Amat[RREF$pivot, , drop = FALSE] 
+#   
+#   if (nrow(Amat) > 1) {
+#     # check for range restrictions, e.g., -1 < beta < 1
+#     idx_range_restrictions <- detect_range_restrictions(Amat)
+#     # range restrictions are treated as equalities for computing PT (goric)
+#     n_range_restrictions <- nrow(idx_range_restrictions)
+#     PT_meq <- meq + n_range_restrictions
+#     # reorder PT_Amat: ceq first, ciq second, needed for QP.solve()
+#     meq_order_idx <- RREF$pivot %in% c(idx_range_restrictions)
+#     PT_Amat <- rbind(PT_Amat[meq_order_idx, ], PT_Amat[!meq_order_idx, ])
+#   }
+#   
+#   return(list(PT_meq = PT_meq, PT_Amat = PT_Amat, RREF = RREF))
+# }
 PT_Amat_meq <- function(Amat, meq) {
-  PT_meq  <- meq
   # check for linear dependence
   RREF <- GaussianElimination(t(Amat)) # qr(Amat)$rank
-  # remove linear dependent rows
-  PT_Amat <- Amat[RREF$pivot, , drop = FALSE] 
-  
-  if (nrow(Amat) > 1) {
+  nr <- nrow(Amat)
+  eq_idx <- seq_len(meq)
+  drop_idx <- integer(0)
+  if (nr > 1) {
     # check for range restrictions, e.g., -1 < beta < 1
     idx_range_restrictions <- detect_range_restrictions(Amat)
-    # range restrictions are treated as equalities for computing PT (goric)
-    n_range_restrictions <- nrow(idx_range_restrictions)
-    PT_meq <- meq + n_range_restrictions
-    # reorder PT_Amat: ceq first, ciq second, needed for QP.solve()
-    meq_order_idx <- RREF$pivot %in% c(idx_range_restrictions)
-    PT_Amat <- rbind(PT_Amat[meq_order_idx, ], PT_Amat[!meq_order_idx, ])
+    # range restrictions are treated as equalities for computing PT (goric):
+    # the first row of each pair becomes an equality, the second is dropped
+    eq_idx   <- unique(c(eq_idx, idx_range_restrictions[, 1]))
+    drop_idx <- setdiff(idx_range_restrictions[, 2], eq_idx)
   }
+  # equalities: keep a linearly independent set (a dependent equality is
+  # redundant)
+  if (length(eq_idx) > 0L) {
+    eq_idx <- eq_idx[GaussianElimination(t(Amat[eq_idx, , drop = FALSE]))$pivot]
+  }
+  PT_meq <- length(eq_idx)
+  # inequalities: only those that are implied by the equalities (i.e., in the
+  # row space of the equalities) are dropped. Other linearly dependent rows
+  # are not necessarily redundant (e.g., '(x1, x2) < (x3, x4)') and are kept;
+  # the level probabilities are then computed with mix_weights = "boot".
+  iq_idx <- setdiff(seq_len(nr), c(eq_idx, drop_idx, seq_len(meq)))
+  if (PT_meq > 0L && length(iq_idx) > 0L) {
+    Aeq <- Amat[eq_idx, , drop = FALSE]
+    res <- qr.resid(qr(t(Aeq)), t(Amat[iq_idx, , drop = FALSE]))
+    iq_idx <- iq_idx[colSums(abs(res)) > sqrt(.Machine$double.eps) *
+                       pmax(1, rowSums(abs(Amat[iq_idx, , drop = FALSE])))]
+  }
+  # an inequality row that is a nonnegative combination of the other
+  # inequality rows (plus any combination of the equality rows) is implied by
+  # them (Farkas' lemma) and can be left out without changing the cone, e.g.,
+  # 'x1 > x3' in 'x1 > x2; x2 > x3; x1 > x3', or a rescaled copy of a row.
+  # What is left can often be handled by mix_weights = "pmvnorm".
+  if (length(iq_idx) > 1L && qr(Amat)$rank < length(eq_idx) + length(iq_idx)) {
+    G <- t(Amat[iq_idx, , drop = FALSE])
+    if (PT_meq > 0L) G <- qr.resid(qr(t(Amat[eq_idx, , drop = FALSE])), G)
+    keep <- rep(TRUE, ncol(G))
+    for (k in rev(seq_len(ncol(G)))) {
+      oth <- keep
+      oth[k] <- FALSE
+      if (!any(oth)) next
+      dev <- nnls::nnls(G[, oth, drop = FALSE], G[, k])$deviance
+      if (dev < 1e-12 * max(1, sum(G[, k]^2))) keep[k] <- FALSE
+    }
+    iq_idx <- iq_idx[keep]
+  }
+  # ceq first, ciq second, needed for QP.solve()
+  PT_Amat <- Amat[c(eq_idx, iq_idx), , drop = FALSE]
   
-  return(list(PT_meq = PT_meq, PT_Amat = PT_Amat, RREF = RREF))
+  list(PT_meq = PT_meq, PT_Amat = PT_Amat, RREF = RREF)
 }
 
 

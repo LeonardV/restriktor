@@ -61,7 +61,7 @@ importFrom("MASS",
 
 importFrom("utils", packageDescription, capture.output, tail)
 
-importFrom("stats", qnorm, plogis, qlogis, ecdf, dbinom, dgamma, dpois,
+importFrom("stats", reformulate, qnorm, plogis, qlogis, ecdf, dbinom, dgamma, dpois,
            model.offset, model.response,
            coef, df.residual, dchisq, dnorm, fitted,
            formula, frequency, integrate, median, model.matrix,

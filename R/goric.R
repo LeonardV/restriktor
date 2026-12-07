@@ -308,7 +308,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
       )
     }
     
-    if (min(ev) < tol_sing) {
+    if (min(ev) <= tol_sing) {
       msg <- c(
         "\nrestriktor ERROR: The covariance matrix of the estimates (VCOV) is ",
         "(near-)singular. Probably, a parameter is included using two different ",
@@ -320,9 +320,9 @@ goric.default <- function(object, ..., hypotheses = NULL,
         msg <- c(msg, 
                  "In a lavaan model, one could have included, for example, the labeled parameter ", 
                  "'c' and the defined parameter 'direct', where 'direct := c'."
-      )
-      stop(paste(msg, collapse = "\n"), call. = FALSE)
+        )
       }
+      stop(paste(msg, collapse = "\n"), call. = FALSE)
     }
   }
 

@@ -263,6 +263,25 @@ rbind_named_row <- function(df, new_row) {
 # }
 
 
+# set numerically zero estimates to exactly zero. By default the threshold is
+# relative to the standard error of the estimate (for standard errors < 1), so
+# that a coefficient that is small only because its predictor is on a large
+# scale is not set to zero. control$tol (absolute) is used when specified.
+con_zap_small <- function(b, VCOV, tol = NULL) {
+  thr <- tol
+  if (is.null(thr)) {
+    se <- try(sqrt(diag(as.matrix(VCOV))), silent = TRUE)
+    thr <- sqrt(.Machine$double.eps)
+    if (!inherits(se, "try-error") && length(se) == length(b) &&
+        all(is.finite(se))) {
+      thr <- thr * pmin(1, se)
+    }
+  }
+  b[abs(b) < thr] <- 0L
+  b
+}
+
+
 logLik.restriktor <- function(object, ...) {
   return(object$loglik)
 }
@@ -377,6 +396,18 @@ identify_messages <- function(x) {
     }
   }
   return(messages_info)
+}
+
+
+# can all restrictions be active (hold as equalities) at the same time? Not, 
+# for example, for range restrictions such as 0 < x1 < 1 (x1 = 0 and x1 = 1).
+con_all_active_feasible <- function(Amat, bvec, tol = sqrt(.Machine$double.eps)) {
+  Amat <- as.matrix(Amat)
+  if (nrow(Amat) == 0L || all(bvec == 0)) {
+    return(TRUE)
+  }
+  x <- MASS::ginv(Amat) %*% bvec
+  all(abs(Amat %*% x - bvec) <= tol * max(1, abs(bvec)))
 }
 
 

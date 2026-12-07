@@ -39,7 +39,21 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   meq  <- neq
   
   # response variable
-  y <- object$y #as.matrix(object$model[, attr(object$terms, "response")])
+  # (as processed by glm(): e.g., the proportion of successes for a two-column
+  # binomial response, 0/1 for a factor)
+  y <- object$y
+  if (is.null(y)) {
+    # glm(..., y = FALSE): the response is processed as in binomial()$initialize
+    y <- model.response(model.frame(object), "any")
+    if (is.matrix(y) && ncol(y) == 2L) {
+      ntot <- rowSums(y)
+      y <- ifelse(ntot == 0, 0, y[, 1L] / ntot)
+    } else if (is.factor(y)) {
+      y <- as.numeric(y != levels(y)[1L])
+    } else {
+      y <- as.numeric(y)
+    }
+  }
   # model matrix
   X <- model.matrix(object)[,,drop = FALSE]
   # variance-covariance matrix
@@ -56,9 +70,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   weights <- weights(object, "working")
   # unconstrained estimates
   b.unrestr <- coef(object)
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), 
-                                    sqrt(.Machine$double.eps), 
-                                    control$tol)] <- 0L
+  b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
   # number of parameters
   p <- length(coef(object))
   # sample size
@@ -194,9 +206,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
     
     # restricted estimates
     b.restr <- fit.glmc$coefficients
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol), 
-                                  sqrt(.Machine$double.eps), 
-                                  control$tol)] <- 0L
+    b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
     b.restr <- as.vector(b.restr)
       names(b.restr) <- names(b.unrestr)
     fitted <- fit.glmc$fitted
@@ -204,7 +214,9 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
     # weights
     weights <- weights(fit.glmc, "working")
     # compute restricted dispersion
-    df.residual <- n - (p - qr(Amat[seq_len(meq), , drop = FALSE])$rank)
+    # (object$df.residual does not count observations with a zero weight)
+    df.residual <- object$df.residual +
+      qr(Amat[seq_len(meq), , drop = FALSE])$rank
     
     if (fit.glmc$family$family %in% c("poisson", "binomial")) {
       dispersion <- 1
@@ -217,6 +229,11 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
     
     # restricted log-likelihood
     ll.restr <- con_loglik_glm(fit.glmc)
+    # active constraints (the last QP of the IWLS starts in the solution and
+    # therefore reports no active constraints)
+    slack <- abs(Amat %*% b.restr - bvec)
+    fit.glmc$iact <- which(slack < sqrt(.Machine$double.eps))
+    if (length(fit.glmc$iact) == 0L) { fit.glmc$iact <- 0L }
 
     if (debug) {
       print(list(loglik.restr = ll.restr))
@@ -238,7 +255,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
                 dispersion        = dispersion,
                 loglik            = ll.restr,
                 aic               = fit.glmc$aic,
-                deviance.null     = fit.glmc$null.deviance,
+                deviance.null     = object$null.deviance,
                 deviance          = fit.glmc$deviance,
                 Sigma             = Sigma,
                 constraints       = Amat, 
@@ -268,6 +285,9 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
       is.augmented <- FALSE
     } 
     
+    if (se %in% c("boot.model.based", "boot.standard") && !is.null(seed)) {
+      set.seed(seed)
+    }
     if (!(se %in% c("boot.model.based","boot.standard"))) {
       information.inv <- try(con_augmented_information(information  = OUT$information,
                                                        is.augmented = is.augmented,
@@ -291,6 +311,11 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
         print(list(information = OUT$information))
       }
     } else if (se == "boot.model.based") {
+      if (!(fam$family == "gaussian" && fam$link == "identity")) {
+        stop("restriktor ERROR: se = \"boot.model.based\" (residual bootstrap) is only ",
+             "available for the gaussian family with identity link. ",
+             "Use se = \"boot.standard\" instead.", call. = FALSE)
+      }
       if (attr(object$terms, "intercept") && any(Amat[,1] == 1)) {
           stop(paste("restriktor ERROR: no restrictions on intercept possible",
                "for 'se = boot.model.based' bootstrap method."))

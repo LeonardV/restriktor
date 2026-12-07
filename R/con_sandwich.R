@@ -10,8 +10,25 @@ sandwich <- function(x, bread. = bread, meat. = meatHC, ...) {
   if (is.list(x) && !is.null(x$na.action)) { class(x$na.action) <- "omit" }
   if (is.function(bread.)) { bread. <- bread.(x) }
   if (is.function(meat.)) { meat. <- meat.(x, ...) }
-  n <- NROW(estfun(x))
+  # observations with a zero prior weight are not part of the fit; they are
+  # not counted (as in the bread, which is based on the residual df)
+  n <- sum(con_positive_weights(x, NROW(estfun(x))))
   return(1/n * (bread. %*% meat. %*% bread.))
+}
+
+
+# logical vector: which observations have a positive prior weight (all TRUE
+# for an unweighted model)
+con_positive_weights <- function(x, n) {
+  w <- if (inherits(x, "conGLM")) {
+    x$model.org$prior.weights
+  } else {
+    weights(x$model.org)
+  }
+  if (is.null(w) || length(w) != n) {
+    return(rep(TRUE, n))
+  }
+  w > 0
 }
 
 
@@ -28,13 +45,15 @@ bread.conLM <- function(x, ...) {
 
 bread.conRLM <- function(x, ...) {
   xmat <- model.matrix(x)
-  wts <- weights(x)
-  if (is.null(wts)) { wts <- 1 }
-  res <- residuals(x)
+  # prior weights as they enter the estimating equations (see
+  # con_rlm_weights()); the derivative of the estimating function of
+  # observation i is psi'(e_i) * w_i * x_i x_i' / scale.
+  rw <- con_rlm_weights(x$model.org, NROW(xmat))
+  res <- rw$sqw * as.vector(residuals(x))
   # x$scale is re-estimated under the restrictions; it equals x$model.org$s
   # when no restrictions are violated.
   psi_deriv <- function(z) x$model.org$psi(z, deriv = 1)
-  rval <- sqrt(abs(as.vector(psi_deriv(res / x$scale) / x$scale))) * wts * xmat
+  rval <- sqrt(abs(as.vector(psi_deriv(res / x$scale) / x$scale)) * rw$w) * xmat
   rval <- chol2inv(qr.R(qr(rval))) * nrow(xmat)
   rval <- solve(rval)
 
@@ -95,11 +114,13 @@ estfun.conLM <- function(x, ...) {
 estfun.conRLM <- function(x, ...) {
   xmat <- model.matrix(x)
   xmat <- naresid(x$na.action, xmat)
-  wts <- weights(x)
-  if (is.null(wts)) { wts <- 1 }
-  res <- residuals(x)
+  # prior weights (see con_rlm_weights()): sqrt(w_i) * psi(e_i) * x_i, so that
+  # the crossproduct (the meat) counts a case weight w_i as w_i observations
+  # and an inverse-variance weight as in the weighted fit.
+  rw <- con_rlm_weights(x$model.org, NROW(xmat))
+  res <- rw$sqw * as.vector(residuals(x))
   psi <- function(z) x$model.org$psi(z) * z
-  rval <- as.vector(psi(res / x$scale)) * wts * xmat
+  rval <- as.vector(psi(res / x$scale)) * sqrt(rw$w) * xmat
   attr(rval, "assign") <- NULL
   attr(rval, "contrasts") <- NULL
 
@@ -202,13 +223,15 @@ meatHC <- function(x,
   df <- n - (NCOL(X) - qr(x$constraints[seq_len(x$neq), , drop = FALSE])$rank)
 
   ### get hat values ###
+  diaghat <- NULL
   # hatvalues() cannot be applied to restricted model objects, hence the
   # diagonal of the hat matrix is computed directly via a QR factorization
   # of the (weighted) model matrix.
   if (type %in% c("HC2", "HC3", "HC4", "HC4m", "HC5")) {
     if (inherits(x, "conRLM")) {
-      # weights from the IWLS process (psi(resid/scale))
-      rW <- sqrt(x$wgt)
+      # weights from the IWLS process (psi(resid/scale)), times the prior
+      # weights
+      rW <- sqrt(x$wgt * con_rlm_weights(x$model.org, n)$w)
     } else if (inherits(x, "conGLM")) {
       # working weights
       rW <- sqrt(x$weights)
@@ -288,6 +311,16 @@ meatHC <- function(x,
              residuals^2 / sqrt((1 - diaghat)^delta)
            }}
     )
+  }
+
+  ## observations with a zero prior weight are not part of the fit
+  keep <- con_positive_weights(x, n)
+  if (!all(keep)) {
+    X <- X[keep, , drop = FALSE]
+    res <- res[keep]
+    if (!is.null(diaghat)) { diaghat <- diaghat[keep] }
+    n <- sum(keep)
+    df <- n - (NCOL(X) - qr(x$constraints[seq_len(x$neq), , drop = FALSE])$rank)
   }
 
   ## process omega

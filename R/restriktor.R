@@ -35,7 +35,16 @@ restriktor <- function(object, constraints = NULL, ...) {
     }
   }
 
-  if (class(object)[1] %in% c("lm", "aov")) {
+  # aliased (NA) coefficients, e.g., because of linearly dependent predictors
+  if (anyNA(coef(object))) {
+    cf <- coef(object)
+    nms <- if (is.matrix(cf)) rownames(cf)[rowSums(is.na(cf)) > 0] else names(cf)[is.na(cf)]
+    stop("restriktor ERROR: the model has aliased (NA) coefficients: ", 
+         paste(sQuote(nms), collapse = ", "), ". This is caused by linearly ",
+         "dependent predictors; remove them from the model.", call. = FALSE)
+  }
+
+  out <- if (class(object)[1] %in% c("lm", "aov")) {
     conLM(object, constraints, ...)
   } else if (class(object)[1] == "rlm") {
     conRLM(object, constraints, ...)
@@ -47,4 +56,12 @@ restriktor <- function(object, constraints = NULL, ...) {
     stop("Restriktor Error: I don't know how to handles objects of class", 
          paste(class(object), sep = ","), call. = FALSE)
   } 
+  # the call as given by the user (instead of the internal call, which shows
+  # the arguments passed via '...' as ..1, ..2); not when the arguments are 
+  # objects themselves (e.g., via do.call()), which would make the call huge
+  mc <- match.call()
+  if (utils::object.size(mc) < 1e4) {
+    out$call <- mc
+  }
+  out
 }

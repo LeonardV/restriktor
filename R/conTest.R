@@ -11,6 +11,8 @@ conTestC        <- function(object, ...) UseMethod("conTestC")
 conTest <- function(object, constraints = NULL, type = "summary", test = "F", 
                     rhs = NULL, neq = 0L, ...) {
   
+  test.missing <- missing(test)
+  
   
   if (inherits(object, "restriktor")) {
     if (!is.null(object$missing) && object$missing == "fiml") {
@@ -21,6 +23,10 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     test <- tolower(test)
     type <- tolower(type)
     stopifnot(type %in% c("global","a","b","c","summary"))
+    # for multivariate linear models, only the LRT is available (yet)
+    if (test.missing && inherits(object, "conMLM")) {
+      test <- "lrt"
+    }
 
     ldots <- list(...)
     Amat <- object$constraints
@@ -28,6 +34,14 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     
     if (all(Amat == 0)) {
       stop("restriktor ERROR: no constraints specified!")
+    } else if (nrow(Amat) > meq && type %in% c("a", "global") &&
+               !con_all_active_feasible(Amat, object$rhs)) {
+      stop("restriktor ERROR: hypothesis test type ", 
+           if (type == "a") "A" else "global", " is not available for these ",
+           "restrictions: its null hypothesis sets all restrictions to equalities, ",
+           "which is impossible here (e.g., for a range restriction such as ",
+           "0 < x1 < 1, x1 would have to equal both bounds). Use type = \"B\" ",
+           "(or \"C\").", call. = FALSE)
     } else if (nrow(Amat) > meq) {
       boot <- ldots$boot
       if (!is.null(boot) && boot == "no") {
@@ -70,7 +84,7 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
           } 
         } else if (class(object)[2] %in% "conGLM") {
           if (!(test %in% c("f","lrt","score"))) {
-            stop("restriktor ERROR: test ", sQuote(test), " unknown. Choose Wald, LRT or score.")  
+            stop("restriktor ERROR: test ", sQuote(test), " unknown. Choose F, LRT or score.")  
           } 
           if (test == "f") {
             conTestF(object, type = type, ...)
@@ -98,7 +112,7 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
         stop("type ", sQuote(type), " unknown.") 
       }
     } else if (nrow(Amat) == meq) {
-      conTest_ceq(object, ...) 
+      conTest_ceq(object, test = test, ...) 
     } else {
       stop("restriktor ERROR: constraints and neq do not match.")
     }
@@ -119,8 +133,18 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     m.test <- match(names(ldots), c("neq.alt", "boot", "R", "p.distr", "df", 
                                     "parallel", "ncpus", "cl", "seed", "control", 
                                     "verbose"), 0L)
-    CALL.test <- c(list(object = fit.restr, test = test, type = type), 
-                   ldots[m.test > 0L])
+    # also forward the distributional parameters for p.distr (parametric bootstrap)
+    p.distr <- ldots$p.distr
+    if (is.null(p.distr)) {
+      p.distr <- rnorm
+    } else if (!is.function(p.distr)) {
+      p.distr <- get(p.distr, mode = "function")
+    }
+    m.distr <- pmatch(names(ldots), setdiff(names(formals(p.distr)), "n"), 
+                      nomatch = 0L)
+    CALL.test <- c(list(object = fit.restr, type = type), 
+                   if (!test.missing) list(test = test),
+                   ldots[m.test > 0L | m.distr > 0L])
     do.call("conTest", CALL.test)
   } 
   # else if (inherits(object, "character") && !is.null(constraints)) {

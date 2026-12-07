@@ -42,7 +42,15 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     }
   }
   
-  colnames(Amat) <- names(b.unrestr)
+  if (is.matrix(b.unrestr) && is.null(names(b.unrestr)) && 
+      !is.null(dimnames(b.unrestr))) {
+    # multivariate model: response.parameter, in the order of as.vector()
+    colnames(Amat) <- paste(rep(colnames(b.unrestr), each = nrow(b.unrestr)),
+                            rep(rownames(b.unrestr), times = ncol(b.unrestr)),
+                            sep = ".")
+  } else {
+    colnames(Amat) <- names(b.unrestr)
+  }
   out.rest <- cbind(round(Amat, 4), c(rep("   ==", meq), rep("   >=", nrow(Amat) - 
                                                      meq)), bvec, " ")
   
@@ -59,11 +67,14 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
   out.rest <- as.data.frame(out.rest)
   
   
-  if (length(x) > 1L) {
+  if (length(x) > 1L || !is.null(attr(x, "not.available"))) {
     cat("\nConstraint matrix:\n")
     print(out.rest, quote = FALSE, scientific = FALSE)
     
     cat("\n\nOverview of all available hypothesis tests:\n")
+    if (is.null(x$global) && is.null(x$A)) {
+      cat("\n")
+    }
     
     if (!is.null(x$global)) {
       cat("\nGlobal test: H0: all parameters are restricted to be equal (==)\n", 
@@ -145,6 +156,11 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
         cat("Note: All tests are based on a mixture of F-distributions", 
             "\n      (Type C test is not applicable because of equality restrictions.)\n\n")
       }
+    }
+    if (!is.null(attr(x, "not.available"))) {
+      cat("Note: The global test and the type A test are not available, because",
+          "\n      not all restrictions can be equalities at the same time",
+          "\n      (e.g., range restrictions such as 0 < x1 < 1).\n\n")
     }
 
   } else {
@@ -261,6 +277,9 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
 
 
 print.conTestLavaan <- function(x, digits = max(3, getOption("digits") - 2), ...) {
+  # fixed-format result lines, printed as is (not wrapped by the masked cat(),
+  # which would split the p-value from its alpha)
+  cat <- base::cat
   object <- x
   cat("\nRestriktor: restricted hypothesis tests:\n\n")
   cat("  Variable names in model         :", unlist(object$fit.h2@Data@ov.names[1]), "\n")
@@ -371,4 +390,5 @@ print.conTestLavaan <- function(x, digits = max(3, getOption("digits") - 2), ...
     cat("\n  No double bootstrap method is set. The results may be spurious.\n\n")
   }
   
+  invisible(x)
 }

@@ -67,6 +67,11 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   
   # response variable
   y <- as.matrix(object$model[, attr(object$terms, "response")])
+  # an offset is a fixed part of the linear predictor
+  offset <- object$offset
+  if (!is.null(offset)) {
+    y <- y - offset
+  }
   ## model matrix
   X <- model.matrix(object)[,,drop = FALSE]
   # model summary
@@ -77,8 +82,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   weights <- weights(object)
   # unconstrained estimates
   b.unrestr <- coef(object)
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), sqrt(.Machine$double.eps), 
-                                    control$tol)] <- 0L
+  b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
   # ML unconstrained MSE
   Sigma <- vcov(object)
   # number of parameters
@@ -98,8 +102,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   if (missing == "fiml") {
     # replace the complete-case quantities by their FIML counterparts
     b.unrestr <- fiml$est
-    b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), sqrt(.Machine$double.eps),
-                                      control$tol)] <- 0L
+    b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
     Sigma <- fiml$VCOV
     s2    <- fiml$sigma2
     n     <- fiml$N
@@ -190,7 +193,9 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   start.time <- proc.time()[3]
   
   # compute residual degrees of freedom, corrected for equality constraints.
-  df.residual <- n - (p - qr(Amat[seq_len(meq), , drop = FALSE])$rank)
+  # (object$df.residual does not count observations with a zero weight)
+  df.residual <- (if (missing == "fiml") n - p else object$df.residual) +
+    qr(Amat[seq_len(meq), , drop = FALSE])$rank
   
   
   # check if the constraints are not in line with the data, else skip optimization
@@ -229,9 +234,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
                                  verbose  = verbose)
       b.restr <- ecm$b.restr
         names(b.restr) <- names(b.unrestr)
-      b.restr[abs(b.restr) < ifelse(is.null(control$tol),
-                                    sqrt(.Machine$double.eps),
-                                    control$tol)] <- 0L
+      b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
 
       timing$optim <- (proc.time()[3] - start.time)
       start.time <- proc.time()[3]
@@ -269,9 +272,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
     out.QP <- out.solver$qp
     b.restr <- out.QP$solution
       names(b.restr) <- names(b.unrestr)
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol),
-                                  sqrt(.Machine$double.eps),
-                                  control$tol)] <- 0L
+    b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
 
     timing$optim <- (proc.time()[3] - start.time)
     start.time <- proc.time()[3]
@@ -312,6 +313,9 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
       }
     } else {
       stop("mlm not supported. Switch to conMLM.")
+    }
+    if (!is.null(offset)) {
+      fitted <- fitted + offset
     }
     iact <- out.QP$iact
     }
@@ -378,6 +382,9 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
       is.augmented <- FALSE
     } 
     
+    if (se %in% c("boot.model.based", "boot.standard") && !is.null(seed)) {
+      set.seed(seed)
+    }
     if (!(se %in% c("boot.model.based", "boot.standard"))) {
       information.inv <- try(con_augmented_information(information  = OUT$information, 
                                                        is.augmented = is.augmented,

@@ -59,9 +59,13 @@ restriktor(object, constraints = NULL, \dots)
   case of one constraint) and defines the left-hand side of the 
   constraint \eqn{R\theta \ge rhs}, where each row represents one 
   constraint. The number of columns needs to correspond to the 
-  number of parameters estimated (\eqn{\theta}) by model. The rows 
-  should be linear independent, otherwise the function gives an 
-  error. For more information about constructing the matrix \eqn{R} and 
+  number of parameters estimated (\eqn{\theta}) by model. Linearly 
+  dependent rows are allowed (e.g., redundant restrictions, or a range 
+  restriction such as \code{-1 < x1 < 1}). Standard errors can then only be 
+  bootstrapped (\code{se = "boot.standard"} or \code{"boot.model.based"}; 
+  otherwise no standard errors are computed, with a warning), and the 
+  chi-bar-square weights are computed with \code{mix_weights = "boot"}. 
+  For more information about constructing the matrix \eqn{R} and 
   \eqn{rhs} see details.}
   
   \item{se}{if "\code{standard}" (default), conventional standard errors 
@@ -88,7 +92,8 @@ restriktor(object, constraints = NULL, \dots)
   \code{sandwich::vcovHAC(fit.restr)}. If "\code{boot.standard}", bootstrapped standard
   errors are computed using standard bootstrapping. If "\code{boot.model.based}" 
   or "\code{boot.residual}", bootstrapped standard errors are computed 
-  using model-based bootstrapping. If "\code{none}", no standard errors
+  using model-based bootstrapping (for \code{glm} objects only available for
+  the gaussian family with identity link). If "\code{none}", no standard errors
   are computed. Note that for objects of class "mlm" only "\code{none}"
   (default) and "\code{standard}" are available (yet).}
   \item{B}{integer; number of bootstrap draws for \code{se}. The 
@@ -143,7 +148,9 @@ restriktor(object, constraints = NULL, \dots)
   \item{cl}{an optional parallel or snow cluster for use if 
   parallel = "snow". If not supplied, a cluster on the local machine 
   is created for the duration of the \code{restriktor} call.}
-  \item{seed}{seed value.}
+  \item{seed}{seed value, used for the bootstrapped standard errors and for
+  the chi-bar-square weights computed with \code{mix_weights = "boot"}. The
+  default (\code{NULL}) does not set a seed.}
   \item{control}{a list of control arguments: 
     \itemize{
       \item \code{absval} tolerance criterion for convergence 
@@ -151,7 +158,10 @@ restriktor(object, constraints = NULL, \dots)
       \item \code{maxit} the maximum number of iterations for the 
       optimizer (default = 10000). 
       \item \code{tol} numerical tolerance value. Estimates smaller 
-      than \code{tol} are set to 0.
+      (in absolute value) than \code{tol} are set to 0. By default, the 
+      threshold is \code{sqrt(.Machine$double.eps)} times the standard error 
+      of the estimate (if that is smaller than 1), so that a coefficient that 
+      is small only because its predictor is on a large scale is not set to 0.
     }
     Control options for calculating the chi-bar-square weights:
     \itemize{

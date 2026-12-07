@@ -26,7 +26,7 @@ print.summary.restriktor <- function(x, digits = max(3, getOption("digits") - 2)
   if (rdf > 5L) {
     nam <- c("Min", "1Q", "Median", "3Q", "Max")
     # residuals may contain NAs when the model was fitted with missing = "fiml"
-    rq <- if (length(dim(resid)) == 2L) {
+    rq <- if (length(dim(resid)) == 2L && ncol(resid) > 1L) {
       structure(apply(t(resid), 1L, quantile, na.rm = TRUE),
                 dimnames = list(nam, dimnames(resid)[[2L]]))
     } else {
@@ -69,6 +69,8 @@ print.summary.restriktor <- function(x, digits = max(3, getOption("digits") - 2)
       se.type <- "standard"
     }
     cat("\nBootstrapped standard errors:", se.type ,"\n")
+  } else if (se.type == "none") {
+    cat("\nStandard errors: none \n")
   } else if (se.type %in% c("HAC", "kernHAC", "NeweyWest")) {
     cat("\nHeteroskedasticity and autocorrelation robust standard errors:",
         se.type, "\n")

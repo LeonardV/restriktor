@@ -44,17 +44,18 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
   computed based on the parametric bootstrap. By default, samples 
   are drawn from a normal distribution with mean zero and variance 
   one. See \code{p.distr} for other distributional options. If 
-  \code{"model.based"}, a model-based bootstrap method is used. 
+  \code{"model.based"}, a model-based bootstrap method is used. For type 
+    "B", the data are generated under the model with all restrictions active 
+    (the least favourable null). 
   Instead of computing the p-value via simulation, the p-value
   can also be computed using the chi-bar-square weights. If 
   \code{"no"}, the p-value is computed based on the weights 
   obtained via simulation (\code{mix_weights = "boot"}) or using the 
   multivariate normal distribution function (\code{mix_weights = "pmvnorm"}).
   Note that, these weights are already available in the restriktor object and
-  do not need to be estimated again. However, there are two exceptions for objects 
-  of class \code{conRLM}, namely for computing the p-value for the robust 
-  \code{test} = \code{"Wald"} and the robust \code{"score"}. In these cases 
-  the weights need to be recalculated.
+  do not need to be estimated again. However, there is one exception for objects 
+  of class \code{conRLM}: for the p-value of the robust \code{"score"} test, 
+  the weights are recalculated.
   }
 
   \item{R}{integer; number of bootstrap draws for \code{boot}. 
@@ -80,7 +81,9 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
   parallel = "snow". If not supplied, a cluster on the local 
   machine is created for the duration of the conTest call.}
   
-  \item{seed}{seed value. The default value is set to 1234.}
+  \item{seed}{seed value for the bootstrap (draw \code{b} uses \code{seed + b}). 
+    The default value is set to 1234. The random number state of the user is 
+    restored afterwards.}
   
   \item{verbose}{logical; if TRUE, information is shown at each 
   bootstrap draw.}
@@ -88,7 +91,7 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
   \item{control}{a list of control arguments: 
     \itemize{
       \item \code{absval} tolerance criterion for convergence 
-      (default = sqrt(.Machine$double.eps)). Only used for model 
+      (default = 1e-09). Only used for model 
       of class lm.
       \item \code{maxit} the maximum number of iterations for the 
       optimizer (default = 10000). Only used for model of class 
@@ -137,10 +140,15 @@ t-distribution (one-sided). Its power can be poor in case of many
 inequality constraints. Its main role is to prevent wrong 
 conclusions from significant results from hypothesis test Type A.
 
-The exact finite sample distributions of the non-robust F-, 
-score- and LR-test statistics based on restricted OLS estimates 
-and normally distributed errors, are a mixture of F-distributions 
-under the null hypothesis (Wolak, 1987). In agreement with 
+The exact finite sample distribution of the non-robust F-bar 
+statistic based on restricted OLS estimates and normally distributed 
+errors is a mixture of F-distributions under the null hypothesis 
+(Wolak, 1987). The same mixture is used for the LR- and score-test 
+statistics, for which it is an approximation: in small samples the 
+score-test is conservative, and the LR-test can be liberal or 
+conservative depending on the significance level; use 
+\code{test = "F"} or a bootstrap p-value for exact or more accurate 
+results. In agreement with 
 Silvapulle (1992), we found that the results based on these 
 mixtures of F-distributions approximate the tail probabilities of 
 the robust tests better than their asymptotic distributions. 
@@ -158,7 +166,7 @@ F-distributions.
   \item{bvec}{vector of right-hand side elements.}
   \item{meq}{number of equality constraints.}
   \item{meq_alt}{same as input neq.alt.}
-  \item{iact}{number of active constraints.}
+  \item{iact}{indices of the active constraints.}
   \item{type}{same as input.}
   \item{test}{same as input.}
   \item{Ts}{test-statistic value.}
@@ -172,7 +180,8 @@ F-distributions.
   \item{b_restr_alt}{restricted regression coefficients under HA 
   if some equality constraints are maintained. Only available for 
   \code{type = "B"} else \code{b_restr_alt = NULL}.}
-  \item{Sigma}{variance-covariance matrix of unrestricted model.}
+  \item{Sigma}{variance-covariance matrix of unrestricted model (only returned 
+  by the type C test).}
   \item{R2_org}{unrestricted R-squared, not available for objects of class \code{conGLM}.}
   \item{R2_reduced}{restricted R-squared, not available for objects of class \code{conGLM}.}
   \item{boot}{same as input.}

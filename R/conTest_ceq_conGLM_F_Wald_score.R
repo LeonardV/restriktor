@@ -8,7 +8,10 @@ conTest_ceq.conGLM <- function(object, test = "F", boot = "no",
   }
   
   test <- tolower(test)
-  stopifnot(test %in% c("f","wald","score"))
+  if (!(test %in% c("default", "f", "wald", "lrt", "score"))) {
+    stop("restriktor ERROR: test ", sQuote(test), " unknown. Choose F, Wald, LRT or score.",
+         call. = FALSE)
+  }
   
   CON  <- object$CON
   CON$Amat <- Amat <- object$constraints
@@ -46,6 +49,17 @@ conTest_ceq.conGLM <- function(object, test = "F", boot = "no",
       OUT$df.residual <- object$df.residual
       OUT$pvalue <- 1 - pf(OUT$Ts, OUT$df, OUT$df.residual)
       OUT$b.restr <- object$b.restr
+      OUT$b.unrestr <- object$b.unrestr
+    } else if (test == "lrt") {
+      OUT <- CON
+      OUT$test <- "LRT"
+      # log-likelihood of the unrestricted and the equality restricted model
+      ll1 <- con_loglik_glm(object$model.org)
+      ll0 <- object$loglik
+      OUT$Ts <- -2*(ll0 - ll1)
+      OUT$df <- qr(Amat)$rank
+      OUT$pvalue    <- 1 - pchisq(OUT$Ts, df = OUT$df)
+      OUT$b.restr   <- object$b.restr
       OUT$b.unrestr <- object$b.unrestr
     } else if (test == "score") {
       OUT <- CON

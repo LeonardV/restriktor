@@ -3,10 +3,11 @@
 \alias{conTest_ceq.conLM}
 \alias{conTest_ceq.conRLM}
 \alias{conTest_ceq.conGLM}
+\alias{conTest_ceq.conMLM}
 
 \title{Tests for iht with equality constraints only}
 \description{\code{conTest_ceq} tests linear equality restricted hypotheses for
-(robust) linear models by F-, Wald-, and score-tests. It can be used directly 
+(robust) linear models and generalized linear models by F-, Wald-, LR- and score-tests. It can be used directly 
 and is called by the \code{conTest} function if all restrictions are equalities.
 }
 
@@ -23,18 +24,27 @@ and is called by the \code{conTest} function if all restrictions are equalities.
 \method{conTest_ceq}{conGLM}(object, test = "F", boot = "no", 
             R = 9999, p.distr = rnorm, parallel = "no", 
             ncpus = 1L, cl = NULL, seed = 1234, verbose = FALSE, \dots)            
+
+\method{conTest_ceq}{conMLM}(object, test = "LRT", boot = "no", 
+            R = 9999, p.distr = rnorm, parallel = "no", 
+            ncpus = 1L, cl = NULL, seed = 1234, verbose = FALSE, \dots)
 }
 
 \arguments{
-  \item{object}{an object of class \code{conLM}, \code{conRLM} or \code{conGLM}.} 
+  \item{object}{an object of class \code{conLM}, \code{conRLM}, \code{conGLM} or 
+  \code{conMLM}.} 
   
   \item{test}{test statistic; for information about the 
    null-distribution see details.
     \itemize{
       \item for object of class lm and glm; if "F" (default), the 
       classical F-statistic is computed. If "Wald", the classical 
-      Wald-statistic is computed. If "score", the classical score 
+      Wald-statistic is computed. If "LRT", the classical likelihood 
+      ratio test statistic is computed. If "score", the classical score 
       test statistic is computed. 
+      
+      \item for object of class mlm; only "LRT" (default) is available, 
+      and no bootstrap p-values. 
       
       \item for object of class rlm; if "F" (default), a robust 
       likelihood ratio type test statistic (Silvapulle, 1992a) is 

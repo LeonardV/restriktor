@@ -22,11 +22,11 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
          double.bootstrap = "standard", double.bootstrap.R = 249, 
          double.bootstrap.alpha = 0.05, 
          parallel = c("no", "multicore", "snow"), 
-         ncpus = 1L, cl = NULL, verbose = FALSE, \dots)        
+         ncpus = 1L, cl = NULL, verbose = FALSE, seed = NULL, \dots)        
 }
 
 \arguments{
-  \item{object}{an object of class \code{lm} or \code{rlm}. In this 
+  \item{object}{an object of class \code{lm}, \code{mlm}, \code{rlm} or \code{glm}. In this 
   case, the constraint syntax needs to be specified
   
   OR
@@ -48,10 +48,11 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
   case of one constraint) and defines the left-hand side of the 
   constraint \eqn{R\theta \ge rhs}, where each row represents one 
   constraint. The number of columns needs to correspond to the 
-  number of parameters estimated (\eqn{\theta}) by model. The rows 
-  should be linear independent, otherwise the function gives an 
-  error. For more information about constructing the matrix \eqn{R} and 
-  \eqn{rhs} see the details in the \code{\link{restriktor}} function.}
+  number of parameters estimated (\eqn{\theta}) by model. Linearly 
+  dependent rows are allowed; the chi-bar-square weights are then computed 
+  with \code{mix_weights = "boot"}. For more information about constructing 
+  the matrix \eqn{R} and \eqn{rhs} see the details in the 
+  \code{\link{restriktor}} function.}
   
   \item{data}{the data frame containing the observed variables being used to 
     fit the lavaan model.}
@@ -87,6 +88,10 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
       computed. Note that, in case of equality constraints only, 
       the usual unconstrained F-, Wald-, LR- and score-test 
       statistic is computed. 
+      
+      \item for object of class mlm; only the likelihood ratio test 
+      statistic is available (yet), so "LRT" is the default. Bootstrap 
+      p-values are not available (yet) for this class.
     }
   }
  
@@ -103,7 +108,10 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
   equality constraints. Note: only used if constraints input is a 
   matrix or vector.}
   \item{neq.alt}{integer: number of equality constraints that are maintained under 
-    the alternative hypothesis (for hypothesis test type "B").}
+    the alternative hypothesis (for hypothesis test type "B"). Not supported by 
+    \code{conTestD}, where it must be 0.}
+  \item{seed}{for \code{conTestD}: an integer to set the seed of the bootstrap 
+    (passed to \code{\link{bootstrapD}}), or \code{NULL} (default).}
 
   \item{R}{Integer; number of bootstrap draws. The default value is set to 1000.}
   \item{bootstrap.type}{If \code{"parametric"}, the parametric bootstrap is used. 
@@ -161,10 +169,15 @@ t-distribution (one-sided). Its power can be poor in case of many
 inequality constraints. Its main role is to prevent wrong 
 conclusions from significant results from hypothesis test Type A.
 
-The exact finite sample distributions of the non-robust F-, 
-score- and LR-test statistics based on restricted OLS estimates 
-and normally distributed errors, are a mixture of F-distributions 
-under the null hypothesis (Wolak, 1987). For the robust tests, we 
+The exact finite sample distribution of the non-robust F-bar 
+statistic based on restricted OLS estimates and normally distributed 
+errors is a mixture of F-distributions under the null hypothesis 
+(Wolak, 1987). The same mixture is used for the LR- and score-test 
+statistics, for which it is an approximation: in small samples the 
+score-test is conservative, and the LR-test can be liberal or 
+conservative depending on the significance level; use 
+\code{test = "F"} or a bootstrap p-value for exact or more accurate 
+results. For the robust tests, we 
 found that the results based on these mixtures of F-distributions 
 approximate the tail probabilities better than their asymptotic 
 distributions. 

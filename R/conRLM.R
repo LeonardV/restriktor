@@ -30,7 +30,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   }
   
   # original model function call
-  call.org <- as.list(object$call)
+  call.org <- as.list(object$call)[-1L]
   # M or MM estimation?
   method <- call.org[["method"]]
   # loss function
@@ -38,15 +38,12 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   if (is.null(method)) { 
     object$call[["method"]] <- "M"
   }
-  # check (only tukey's bisquare supported)
-  if (is.null(psi)) {
-    if (object$call[["method"]] == "M") {
-      stop("restriktor ERROR: only tukey's bisquare loss function is supported, use method = \"MM\".", call. = FALSE)
-    }
-  } else {
-    if (psi != "psi.bisquare") {
-      stop("restriktor ERROR: only tukey's bisquare loss function is supported, use method = \"MM\".", call. = FALSE)
-    }
+  # check (only tukey's bisquare supported). The psi function of the fitted
+  # object is compared (not the call), so that, e.g., psi = MASS::psi.bisquare
+  # is recognized as well.
+  if (!identical(body(object$psi), body(MASS::psi.bisquare))) {
+    stop("restriktor ERROR: only tukey's bisquare loss function is supported, use method = \"MM\" ",
+         "or psi = psi.bisquare.", call. = FALSE)
   }
   
   # timing
@@ -69,21 +66,25 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   weights <- weights(object)
   # unrestrikted coefficients
   b.unrestr <- coef(object)
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), 
-                                    sqrt(.Machine$double.eps), 
-                                    control$tol)] <- 0L
+  b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
   # unrestrikted estimate of scale
   scale <- object$s
   # vcov(object) incorrect! The rlm() function uses a robust sum of squares. 
   ## Yohai (1987, p. 648). Eq. 4.2, 4.3 and 4.4.
   # (for homoscedastic regression)
   cc <- ifelse(is.null(call.org$c), 4.685061, call.org$c)
-  res <- y - X %*% b.unrestr
+  # prior weights. inverse-variance weights (default): rlm() fits sqrt(w) * y 
+  # on sqrt(w) * X. case weights (wt.method = "case"): observation i counts 
+  # w_i times. in both cases the information is based on sqrt(w) * X.
+  rw <- con_rlm_weights(object, nrow(X))
+  Xw <- sqrt(rw$w) * X
+  res <- rw$sqw * (y - X %*% b.unrestr)
   rstar <- res / scale
-  a <- mean(tukeyChi(rstar, cc, deriv = 1)^2)
-  b <- mean(tukeyChi(rstar, cc, deriv = 2))
+  a <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 1)^2) / sum(rw$cw)
+  b <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 2)) / sum(rw$cw)
   tau2 <- scale^2 * a/b^2
-  Sigma <- tau2 * solve(crossprod(X))
+  Sigma <- tau2 * solve(crossprod(Xw))
+  dimnames(Sigma) <- list(colnames(X), colnames(X))
   # a scale estimate used for the standard errors
   stddev <- sqrt(tau2) #so$stddev
   # residuals
@@ -245,9 +246,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
     # constrained coefs
     b.restr <- coefficients(rfit)
       names(b.restr) <- names(b.unrestr)
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol), 
-                                  sqrt(.Machine$double.eps), 
-                                  control$tol)] <- 0L
+    b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
     fitted <- rfit$fitted
     residuals <- rfit$residuals
     # psi(resid/scale) these are the weights used for downweighting the cases.
@@ -261,10 +260,10 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
     
     # compute correct stddev
     scale <- rfit$s
-    res <- y - X %*% b.restr
+    res <- rw$sqw * (y - X %*% b.restr)
     rstar <- res / scale
-    a <- mean(tukeyChi(rstar, cc, deriv = 1)^2)
-    b <- mean(tukeyChi(rstar, cc, deriv = 2))
+    a <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 1)^2) / sum(rw$cw)
+    b <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 2)) / sum(rw$cw)
     tau2 <- scale^2 * a/b^2
     stddev <- sqrt(tau2)
     
@@ -309,7 +308,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   
   OUT$model.org <- object
   OUT$se <- se 
-  OUT$information <- 1 / stddev^2 * crossprod(X)
+  OUT$information <- 1 / stddev^2 * crossprod(Xw)
   if (se != "none") {
     is.augmented <- TRUE
     if (all(c(Amat) == 0)) { 
@@ -317,6 +316,9 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
       is.augmented <- FALSE
     } 
     
+    if (se %in% c("boot.model.based", "boot.standard") && !is.null(seed)) {
+      set.seed(seed)
+    }
     if (!(se %in% c("boot.model.based","boot.standard"))) {
       information.inv <- try(con_augmented_information(information  = OUT$information,
                                                        is.augmented = is.augmented,
@@ -430,4 +432,22 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   
   OUT
 
+}
+
+
+# prior weights of an rlm object, in the form in which they enter the
+# estimating equations: sum_i cw_i * sqw_i * psi(e_i) * x_i = 0, with
+# e_i = sqw_i * r_i / s (note that cw_i * sqw_i^2 = w_i). for inverse-variance weights (default):
+# sqw = sqrt(w) and cw = 1; for case weights (wt.method = "case"): sqw = 1 and
+# cw = w. without weights all are 1.
+con_rlm_weights <- function(object, n) {
+  w <- weights(object)
+  if (is.null(w)) {
+    w <- rep(1, n)
+  }
+  wt.method <- object$call[["wt.method"]]
+  is.case <- !is.null(wt.method) && identical(as.character(wt.method), "case")
+  list(w   = w,
+       sqw = if (is.case) rep(1, n) else sqrt(w),
+       cw  = if (is.case) w else rep(1, n))
 }

@@ -92,7 +92,7 @@ con_partable_est <- function(object, label = FALSE, est = FALSE,
   if (!is.null(names(object))) {
     predNames <- names(predCoef)
   } else {
-    predNames <- paste0("V", seq_len(length(est)))
+    predNames <- paste0("V", seq_len(length(predCoef)))
   }
   
   lhs <- rep(responseName, length(predNames))
@@ -112,7 +112,8 @@ con_partable_est <- function(object, label = FALSE, est = FALSE,
   
   # include 'label' column?
   if (label) {
-    partable$label <- c(predNames, responseName)
+    # one label per parameter (as in con_partable())
+    partable$label <- predNames
     # convert all ':' to '.'
     partable$label <- gsub("[:()]", ".", partable$label)
   }

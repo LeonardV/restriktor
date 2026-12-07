@@ -8,7 +8,10 @@ conTest_ceq.conRLM <- function(object, test = "F", boot = "no",
   }
   
   test <- tolower(test)
-  stopifnot(test %in% c("f","wald","score"))
+  if (!(test %in% c("default", "f","wald","score"))) {
+    stop("restriktor ERROR: test ", sQuote(test), " unknown. Choose F, Wald or score.",
+         call. = FALSE)
+  }
   
   model.org <- object$model.org
   y <- as.matrix(object$model.org$model[, attr(object$model.org$terms, "response")])

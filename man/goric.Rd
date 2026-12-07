@@ -98,7 +98,9 @@ in the set and are comparable to the Akaike weights.
     loss function).
     \item a numeric (named) vector containing the unconstrained estimates resulting from any
     statistical analysis, together with their covariance matrix (\code{VCOV}). Then, only
-    the \code{"gorica"} and \code{"goricac"} are available.
+    the \code{"gorica"} and \code{"goricac"} are available. If the vector has no names, 
+    the row names of \code{VCOV} are used or, if these are absent, the names \code{V1}, 
+    \code{V2}, \ldots (a message lists the names to use in the hypotheses).
     \item a fitted object of class \code{lavaan}. See examples on how to specify the hypotheses: 
     using the labels of the parameters (e.g., \code{a} in \code{y ~ a*x1}), the names of 
     defined parameters (\code{:=}), or, for parameters without a label, lavaan's own names 
@@ -200,9 +202,9 @@ in the set and are comparable to the Akaike weights.
   case of one constraint) and defines the left-hand side of the constraint
   \eqn{R\theta \ge rhs}, where each row represents one constraint. The number of
   columns needs to correspond to the number of parameters estimated (\eqn{\theta})
-  by model. The rows should be linear independent, otherwise the function gives an
-  error. For more information about constructing the matrix \eqn{R} and \eqn{rhs}
-  see details.}
+  by model. Linearly dependent rows are allowed (see the note on not full
+  row-rank below). For more information about constructing the matrix \eqn{R}
+  and \eqn{rhs} see details.}
 
   \item{comparison}{The default behavior depends on the number of user-specified
   order-restricted hypotheses. If a single hypothesis is specified, it is compared

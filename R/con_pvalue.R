@@ -145,8 +145,30 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
   old_options <- options()
   on.exit(options(old_options))
   options(warn = warn)
+
+  # the conTest*() functions pass the number of equalities that are maintained
+  # under the alternative as 'meq.alt'
+  ldots <- list(...)
+  if (!is.null(ldots$meq.alt)) {
+    neq.alt <- ldots$meq.alt
+  }
+  
+  # do not leave the RNG of the user in a fixed state (set.seed(seed + b))
+  if (!is.null(seed)) {
+    if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      old_seed <- get(".Random.seed", envir = .GlobalEnv)
+      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
+    } else {
+      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+                rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
+    }
+  }
   
   model.org <- model$model.org
+  if (inherits(model.org, "mlm")) {
+    stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
+         "multivariate linear models (mlm).", call. = FALSE)
+  }
   fam <- family(model.org)
   
   X <- model.matrix(model)[,,drop=FALSE]
@@ -193,6 +215,10 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
     }  
   }
 
+  # prior weights of a weighted (robust) linear model; the bootstrap errors
+  # are scaled by 1/sqrt(w) (not for glm, nor for rlm frequency weights)
+  boot.w <- con_pvalue_boot_weights(model.org)
+
   Ts.boot <- vector("numeric", R)
    fn <- function(b) {
     if (!is.null(seed)) {
@@ -203,15 +229,13 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
       RNGstate <- .Random.seed
 
     ystar <- p.distr(n)
+    # weighted (robust) linear model: var(e_i) = sigma^2 / w_i
+    if (!is.null(boot.w)) {
+      ystar <- ystar / sqrt(boot.w)
+    }
     # shift ystar
     ystar.shifted <- ystar - ystar.shift
-    xcol <- which(rowSums(attr(model.org$terms, "factors")) > 0)
-    terms <- attr(model.org$terms, "term.labels")[attr(model.org$terms, "order") == 1]
-    DATA <- data.frame(ystar.shifted, model.org$model[ ,xcol])
-      colnames(DATA) <- c(as.character("ystar"), terms)  
-    form <- formula(model.org)
-    form[[2]] <- as.name("ystar")
-    boot.model <- update(model.org, formula = form, data = DATA)
+    boot.model <- con_pvalue_boot_refit(model.org, ystar.shifted)
     
     CALL <- list(object = boot.model, constraints = Amat, 
                  rhs = bvec, neq = meq, se = "none", 
@@ -304,8 +328,30 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   old_options <- options()
   on.exit(options(old_options))
   options(warn = warn)
+
+  # the conTest*() functions pass the number of equalities that are maintained
+  # under the alternative as 'meq.alt'
+  ldots <- list(...)
+  if (!is.null(ldots$meq.alt)) {
+    neq.alt <- ldots$meq.alt
+  }
+  
+  # do not leave the RNG of the user in a fixed state (set.seed(seed + b))
+  if (!is.null(seed)) {
+    if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      old_seed <- get(".Random.seed", envir = .GlobalEnv)
+      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
+    } else {
+      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+                rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
+    }
+  }
   
   model.org <- model$model.org
+  if (inherits(model.org, "mlm")) {
+    stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
+         "multivariate linear models (mlm).", call. = FALSE)
+  }
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
   X <- model.matrix(model.org)[,,drop=FALSE]
   n <- dim(X)[1]
@@ -340,8 +386,13 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     
     fit <- do.call("restriktor", CALL)
   } else if (type == "B") {
+    # the null distribution of the type B statistic is evaluated at the least
+    # favourable null (all restrictions active), as for the F-bar mixture. If 
+    # not all restrictions can be active at the same time (e.g., range 
+    # restrictions), the inequality restricted fit is used.
     CALL <- list(object = model.org, constraints = Amat, 
-                 rhs = bvec, neq = meq, 
+                 rhs = bvec, 
+                 neq = if (con_all_active_feasible(Amat, bvec)) nrow(Amat) else meq, 
                  control = control, se = "none", mix_weights = "none")
                     
     fit <- do.call("restriktor", CALL)
@@ -364,6 +415,9 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     r <- y - as.numeric(yhat)
   }
   
+  # prior weights of a weighted (robust) linear model (see above)
+  boot.w <- con_pvalue_boot_weights(model.org)
+
   Ts.boot <- vector("numeric", R)
   fn <- function(b) {
     if (!is.null(seed))
@@ -373,15 +427,13 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     RNGstate <- .Random.seed
 
     idx   <- sample(dim(X)[1], replace = TRUE)
-    ystar <- as.matrix(c(yhat + r[idx]))
-    xcol  <- which(rowSums(attr(model.org$terms, "factors")) > 0)
-    terms <- attr(model.org$terms, "term.labels")[attr(model.org$terms, "order") == 1]
-    DATA  <- data.frame(ystar, model.org$model[,xcol])
-      colnames(DATA) <- c(as.character("ystar"), terms)
-    form <- formula(model.org)
-    form[[2]] <- as.name("ystar")
-    
-    boot.model <- update(model.org, formula = form, data = DATA)
+    if (!is.null(boot.w)) {
+      # resample the weighted residuals (homoscedastic) and scale back
+      ystar <- as.matrix(c(yhat + (sqrt(boot.w) * r)[idx] / sqrt(boot.w)))
+    } else {
+      ystar <- as.matrix(c(yhat + r[idx]))
+    }
+    boot.model <- con_pvalue_boot_refit(model.org, ystar)
     CALL <- list(object = boot.model, constraints = Amat, rhs = bvec, 
                  neq = meq, control = control, se = "none",
                  mix_weights = "none")
@@ -454,4 +506,63 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   OUT <- pvalue
   
   OUT
+}
+
+
+# prior weights that scale the error variance (var(e_i) = sigma^2 / w_i) of a 
+# weighted linear model or rlm; NULL for glm (the bootstrap response is 
+# generated by p.distr) and for rlm frequency weights (wt.method = "case").
+con_pvalue_boot_weights <- function(model.org) {
+  if (inherits(model.org, "glm")) {
+    return(NULL)
+  }
+  if (inherits(model.org, "rlm")) {
+    wt.method <- model.org$call[["wt.method"]]
+    if (!is.null(wt.method) && identical(as.character(wt.method), "case")) {
+      return(NULL)
+    }
+  }
+  model.org$model[["(weights)"]]
+}
+
+
+# refit the original model to a bootstrap response. The model is refitted on
+# the columns of the original model matrix, so that formulas with functions
+# of variables (log(x), factor(g), poly(x, 2)), weights, offsets and subsets
+# are handled correctly. The order of the coefficients is unchanged.
+con_pvalue_boot_refit <- function(model.org, ystar) {
+  X <- model.matrix(model.org)
+  intercept <- attr(terms(model.org), "intercept") == 1L
+  if (intercept) {
+    X <- X[, colnames(X) != "(Intercept)", drop = FALSE]
+  }
+  xnames <- paste0("x.boot.", seq_len(ncol(X)))
+  DATA <- data.frame(ystar = as.vector(ystar), X)
+  names(DATA) <- c("ystar", xnames)
+  rhs <- xnames
+  off <- model.offset(model.org$model)
+  if (!is.null(off)) {
+    DATA$offset.boot. <- off
+    rhs <- c(rhs, "offset(offset.boot.)")
+  }
+  if (length(rhs) == 0L) {
+    rhs <- "1"
+  }
+  env <- environment(formula(model.org))
+  form <- reformulate(rhs, response = "ystar", intercept = intercept)
+  environment(form) <- env
+  cl <- getCall(model.org)
+  cl$formula   <- form
+  cl$data      <- DATA
+  cl$subset    <- NULL
+  cl$contrasts <- NULL
+  cl$offset    <- NULL
+  cl$weights   <- NULL
+  w <- model.org$model[["(weights)"]]
+  if (!is.null(w)) {
+    DATA$weights.boot. <- w
+    cl$data    <- DATA
+    cl$weights <- as.name("weights.boot.")
+  }
+  eval(cl, env)
 }

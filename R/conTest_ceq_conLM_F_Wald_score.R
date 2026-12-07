@@ -11,7 +11,10 @@ conTest_ceq.conLM <- function(object, test = "F", boot = "no",
   }
   
   test <- tolower(test)
-  stopifnot(test %in% c("f","wald","lrt","score"))
+  if (!(test %in% c("default", "f","wald","lrt","score"))) {
+    stop("restriktor ERROR: test ", sQuote(test), " unknown. Choose F, Wald, LRT or score.",
+         call. = FALSE)
+  }
   
   CON  <- object$CON
   CON$Amat <- Amat <- object$constraints

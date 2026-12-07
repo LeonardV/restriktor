@@ -31,6 +31,12 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
   meq  <- z$neq
   p    <- z$model.org$rank
   rdf  <- z$df.residual
+  # equality constraints reduce the number of free parameters; the residual
+  # variance (conLM) and dispersion (conGLM) are already based on this df.
+  if (inherits(z, c("conLM", "conGLM")) && !inherits(z, "conRLM") &&
+      !identical(z$missing, "fiml") && meq > 0L) {
+    rdf <- rdf + qr(Amat[seq_len(meq), , drop = FALSE])$rank
+  }
   b.restr <- z$b.restr
   r <- weighted.residuals(z)
   
@@ -108,7 +114,10 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
       if (any(z$parTable$op == ":=")) {
         b.def <- z$CON$def.function(b.restr)
         JAC <- lav_func_jacobian_complex(func = z$CON$def.function, x = b.restr)
-        bootout.def <- matrix(apply(z$bootout$t, 1, function(x) JAC %*% x), nrow(JAC))
+        # evaluate the definitions in every bootstrap draw (also correct for
+        # definitions with a constant and for non-linear definitions)
+        bootout.def <- matrix(apply(z$bootout$t, 1, function(x) z$CON$def.function(x)), 
+                              nrow(JAC))
         se.def <- apply(bootout.def, 1, function(x) sd(x))
         cis.def <- matrix(0, length(b.def), 2)
         colnames(cis) <- c("lower", "upper")
@@ -126,6 +135,18 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
         } 
         ans$coefficients <- rbind(ans$coefficients, cbind(b.def, se.def, cis.def))
       }
+  } else if (!bootCIs && (ans$se.type %in% c("boot.model.based", "boot.standard"))) {
+      # bootstrapped standard errors without confidence intervals
+      se <- apply(z$bootout$t, 2, sd)
+      ans$coefficients <- cbind(b.restr, se)
+      if (any(z$parTable$op == ":=")) {
+        b.def <- z$CON$def.function(b.restr)
+        bootout.def <- matrix(apply(z$bootout$t, 1, function(x) z$CON$def.function(x)), 
+                              length(b.def))
+        ans$coefficients <- rbind(ans$coefficients, 
+                                  cbind(b.def, apply(bootout.def, 1, sd)))
+      }
+      colnames(ans$coefficients) <- c("Estimate", "Std. Error")
   } else if (is.null(z$bootout) && se.type == "none" && !any(z$parTable$op == ":=")) {
     ans$coefficients <- cbind(b.restr)
     if (!(inherits(z,"conMLM"))) {
@@ -239,8 +260,14 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
     if (goric %in% c("goric", "goricc")) {
       ll   <- z$loglik
     } else if (goric %in% c("gorica", "goricac")) {
-      # unconstrained vcov
-      VCOV <- z$Sigma
+      # unconstrained vcov: the same matrix as in goric(type = "gorica"),
+      # i.e., based on N instead of N - k (VCOV.unbiased()); FIML: the FIML
+      # covariance matrix of the estimates
+      VCOV <- if (identical(z$missing, "fiml")) {
+        z$Sigma
+      } else {
+        suppressMessages(VCOV.unbiased(z$model.org))
+      }
       ll <- dmvnorm(c(z$b.unrestr - z$b.restr), sigma = VCOV, log = TRUE)  
     }
     

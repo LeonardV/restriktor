@@ -14,11 +14,16 @@ conTest_summary.restriktor <- function(object, test = "F", ...) {
   CALL <- c(list(object = object, test = test), ldots)
   
   OUT <- list()
+  # the global and type A tests set all restrictions to equalities, which is
+  # impossible for, e.g., range restrictions (0 < x1 < 1)
+  all.active <- con_all_active_feasible(Amat, object$rhs)
   # fit all available hypothesis tests
-  CALL$type <- "global"
-  OUT$global <- do.call("conTest", CALL)
-  CALL$type <- "A"
-  OUT$A <- do.call("conTest", CALL)
+  if (all.active) {
+    CALL$type <- "global"
+    OUT$global <- do.call("conTest", CALL)
+    CALL$type <- "A"
+    OUT$A <- do.call("conTest", CALL)
+  }
   CALL$type <- "B"
   OUT$B <- do.call("conTest", CALL)
   
@@ -35,7 +40,7 @@ conTest_summary.restriktor <- function(object, test = "F", ...) {
   # available when the marginal p-values are based on the chi-bar-square
   # weights (no bootstrap) and under the full null (neq.alt = 0).
   wt.bar <- object$wt.bar
-  if ((is.null(ldots$boot) || ldots$boot == "no") &&
+  if (all.active && (is.null(ldots$boot) || ldots$boot == "no") &&
       (is.null(ldots$neq.alt) || ldots$neq.alt == 0L) &&
       inherits(object, c("conLM", "conGLM", "conRLM")) &&
       !is.null(wt.bar) && !is.null(attr(wt.bar, "method")) &&
@@ -44,6 +49,9 @@ conTest_summary.restriktor <- function(object, test = "F", ...) {
   }
 
   class(OUT) <- c("conTest")
+  if (!all.active) {
+    attr(OUT, "not.available") <- c("global", "A")
+  }
 
   OUT
 }

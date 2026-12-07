@@ -6,7 +6,7 @@ con_boot_data <- function(data, indices, ...) {
   # resample data
   DATA <- data[indices, ]
   # update lm object with boot data
-  ldots$object <- update(z, formula = formula(z), data = DATA)
+  ldots$object <- con_boot_refit(z, DATA)
   # calll restriktor
   OUT <- do.call("restriktor", ldots)$b.restr
   

@@ -359,8 +359,8 @@ conTestLRT.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                      mix_weights = "none")
         glm.fit <- do.call("restriktor", CALL)
         
-        ll0 <- glm.fit$loglik
-        ll1 <- object$loglik
+        ll0 <- object$loglik
+        ll1 <- glm.fit$loglik
         
         Ts <- -2*(ll0 - ll1)
       }
@@ -669,8 +669,8 @@ conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
         
         res0 <- residuals(object, "working")
         res1 <- residuals(glm.fit, "working")
-        wres0 <- as.vector(res0) * weights(glm.fit, "working")
-        wres1 <- as.vector(res1) * weights(object, "working")
+        wres0 <- as.vector(res0) * weights(object, "working")
+        wres1 <- as.vector(res1) * weights(glm.fit, "working")
         
         df0 <- n - (p - qr(Amat[0:meq,])$rank)
         df1 <- n - (p - qr(Amat[0:meq,])$rank)

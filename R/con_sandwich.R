@@ -10,8 +10,25 @@ sandwich <- function(x, bread. = bread, meat. = meatHC, ...) {
   if (is.list(x) && !is.null(x$na.action)) { class(x$na.action) <- "omit" }
   if (is.function(bread.)) { bread. <- bread.(x) }
   if (is.function(meat.)) { meat. <- meat.(x, ...) }
-  n <- NROW(estfun(x))
+  # observations with a zero prior weight are not part of the fit; they are
+  # not counted (as in the bread, which is based on the residual df)
+  n <- sum(con_positive_weights(x, NROW(estfun(x))))
   return(1/n * (bread. %*% meat. %*% bread.))
+}
+
+
+# logical vector: which observations have a positive prior weight (all TRUE
+# for an unweighted model)
+con_positive_weights <- function(x, n) {
+  w <- if (inherits(x, "conGLM")) {
+    x$model.org$prior.weights
+  } else {
+    weights(x$model.org)
+  }
+  if (is.null(w) || length(w) != n) {
+    return(rep(TRUE, n))
+  }
+  w > 0
 }
 
 
@@ -206,6 +223,7 @@ meatHC <- function(x,
   df <- n - (NCOL(X) - qr(x$constraints[seq_len(x$neq), , drop = FALSE])$rank)
 
   ### get hat values ###
+  diaghat <- NULL
   # hatvalues() cannot be applied to restricted model objects, hence the
   # diagonal of the hat matrix is computed directly via a QR factorization
   # of the (weighted) model matrix.
@@ -293,6 +311,16 @@ meatHC <- function(x,
              residuals^2 / sqrt((1 - diaghat)^delta)
            }}
     )
+  }
+
+  ## observations with a zero prior weight are not part of the fit
+  keep <- con_positive_weights(x, n)
+  if (!all(keep)) {
+    X <- X[keep, , drop = FALSE]
+    res <- res[keep]
+    if (!is.null(diaghat)) { diaghat <- diaghat[keep] }
+    n <- sum(keep)
+    df <- n - (NCOL(X) - qr(x$constraints[seq_len(x$neq), , drop = FALSE])$rank)
   }
 
   ## process omega

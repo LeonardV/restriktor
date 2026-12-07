@@ -1393,7 +1393,19 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
         " (the add_Hc safeguard) is preferred."
       )
     } else {
-      H_pref <- hypos[[pref_hypo]]
+      # Row of the result of the hypothesis versus its complement (below) that
+      # contains the error probability: that of the complement.
+      row_err <- 2L
+      if (pref_hypo == nr_hypos && object$comparison == "complement") {
+        # The complement itself is the preferred one (possible here when
+        # Heq = TRUE: three rows). Then, the hypothesis itself (not Heq) is
+        # evaluated against its complement, and the error probability is the
+        # weight of the hypothesis.
+        H_pref <- hypos[[setdiff(names(hypos), "Heq")[1]]]
+        row_err <- 1L
+      } else {
+        H_pref <- hypos[[pref_hypo]]
+      }
       # 'object' is the re-computed GORICA(C) object (see the note above), so
       # the same type (with its sample size and number of nuisance
       # parameters) is used here.
@@ -1408,7 +1420,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
                                   penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
                                   control = control,
                                   ...)
-      error_prob <- results_goric_pref$result[2, 7]
+      error_prob <- results_goric_pref$result[row_err, 7]
     }
   }
   return(error_prob)

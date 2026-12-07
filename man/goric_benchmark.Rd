@@ -99,7 +99,8 @@
   the GORIC object is based on estimates and their covariance matrix (instead 
   of on a model/fit object) or \code{alt_sample_size} is not \code{NULL}. 
   If the sample size is available from the GORIC object (for a fitted model: the 
-  sample size of that model), that one is used and \code{sample_size} is ignored; 
+  sample size of that model, or, when \code{missing = "fiml"} was used in
+  \code{goric}, the number of cases used by FIML), that one is used and \code{sample_size} is ignored; 
   this is then reported in a message and in the printed output.}
   \item{alt_sample_size}{A scalar to denote an alternative sample size if you 
   want to use a different sample size from the one in the data. This can be used, 

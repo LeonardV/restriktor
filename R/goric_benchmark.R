@@ -668,7 +668,15 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   sample_size_note <- NULL
   N_model <- NULL
   if (!is.null(object$model.org)) {
-    N_model <- tryCatch(stats::nobs(object$model.org), error = function(e) NULL)
+    # With missing = "fiml" in goric(), the covariance matrix of the estimates
+    # is based on the FIML sample size (all cases), not on the number of
+    # complete cases of the fitted model.
+    fiml_N <- object$objectList[[1]]$fiml$N
+    N_model <- if (!is.null(fiml_N)) {
+      fiml_N
+    } else {
+      tryCatch(stats::nobs(object$model.org), error = function(e) NULL)
+    }
     if (!(is.numeric(N_model) && length(N_model) == 1L && is.finite(N_model) && N_model > 0)) {
       N_model <- NULL
     }

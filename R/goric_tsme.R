@@ -412,7 +412,8 @@ tsme_lik_fits <- function(mi, res, psi_fun, b_inv) {
     ormle["unconstrained", ] <- psi_unc
   }
   if ("complement" %in% models) {
-    h  <- hyp_names[1]
+    # the complement of the hypothesis itself (with Heq = TRUE, 'Heq' is the first one)
+    h  <- setdiff(hyp_names, "Heq")[1]
     A  <- res$constraints[[h]]; b <- res$rhs[[h]]; meq <- res$neq[[h]]
     cm <- tsme_complement_fit(mi, A, b, meq, psi_unc, theta_unc, ll_unc, starts,
                               psi_fun, n_scale)

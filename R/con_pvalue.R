@@ -145,6 +145,14 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
   old_options <- options()
   on.exit(options(old_options))
   options(warn = warn)
+
+  # the conTest*() functions pass the number of equalities that are maintained
+  # under the alternative as 'meq.alt'
+  ldots <- list(...)
+  if (!is.null(ldots$meq.alt)) {
+    neq.alt <- ldots$meq.alt
+  }
+  
   
   model.org <- model$model.org
   fam <- family(model.org)
@@ -304,6 +312,14 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   old_options <- options()
   on.exit(options(old_options))
   options(warn = warn)
+
+  # the conTest*() functions pass the number of equalities that are maintained
+  # under the alternative as 'meq.alt'
+  ldots <- list(...)
+  if (!is.null(ldots$meq.alt)) {
+    neq.alt <- ldots$meq.alt
+  }
+  
   
   model.org <- model$model.org
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])

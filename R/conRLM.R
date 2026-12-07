@@ -38,15 +38,12 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   if (is.null(method)) { 
     object$call[["method"]] <- "M"
   }
-  # check (only tukey's bisquare supported)
-  if (is.null(psi)) {
-    if (object$call[["method"]] == "M") {
-      stop("restriktor ERROR: only tukey's bisquare loss function is supported, use method = \"MM\".", call. = FALSE)
-    }
-  } else {
-    if (psi != "psi.bisquare") {
-      stop("restriktor ERROR: only tukey's bisquare loss function is supported, use method = \"MM\".", call. = FALSE)
-    }
+  # check (only tukey's bisquare supported). The psi function of the fitted
+  # object is compared (not the call), so that, e.g., psi = MASS::psi.bisquare
+  # is recognized as well.
+  if (!identical(body(object$psi), body(MASS::psi.bisquare))) {
+    stop("restriktor ERROR: only tukey's bisquare loss function is supported, use method = \"MM\" ",
+         "or psi = psi.bisquare.", call. = FALSE)
   }
   
   # timing

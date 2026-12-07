@@ -2253,11 +2253,21 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   # Which hypothesis is the best, for each study
   #
   # Note that because of a previous step, each study will have at least one 1
+  # (when the type of input is determined by evSyn(); not necessarily when 
+  # input_type = "icratios" is specified, see below).
   # So, for each study, determine for which hypothesis/-es there is a one:
   refHypo_s <- lapply(object, function(x){unname(which(x == 1))})
   # Candidates for Href: the hypotheses with a ratio of 1 in the first study.
   # Href is the first candidate that has a ratio of 1 in all studies.
   candidates <- refHypo_s[[1]]
+  # No ratio of exactly 1 in the first study (e.g., ratios versus a hypothesis 
+  # that is not in the set, or rounded ratios): use the first hypothesis with 
+  # positive, finite ratios in all studies (if any; otherwise, the first one) 
+  # as Href. Only the mutual ratios matter for the evidence synthesis.
+  if (length(candidates) == 0L) {
+    usable <- which(colSums(!(is.finite(Weights) & Weights > 0)) == 0)
+    candidates <- if (length(usable) > 0L) unname(usable[1]) else 1L
+  }
   common <- candidates[vapply(candidates, function(h) {
     all(vapply(refHypo_s, function(x) h %in% x, logical(1)))
   }, logical(1))]
@@ -2273,7 +2283,12 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
     # must be rescaled as well; otherwise the study-specific ratios (GwRatio_m)
     # and IC differences (ICdiff_m, Cumulative_ICdiff) are not versus Href.
     Weights <- Weights / Weights[, Href]
-    message("\nrestriktor Message: Not all studies used the same reference hypothesis. \n",
+    message("\nrestriktor Message: ", 
+            if (any(lengths(refHypo_s) == 0L)) {
+              "Not all studies contain a ratio of exactly 1 (i.e., the reference hypothesis is not part of the set of hypotheses, or the ratios are rounded). \n"
+            } else {
+              "Not all studies used the same reference hypothesis. \n"
+            },
             "Now, evidence synthesis is done using Href = ", hypo_names[Href],
             " as the reference hypothesis (i.e., all ratios are now versus ", hypo_names[Href], "). \n",
             "Note that the choice for Href does not affect the ratio of final IC weights.")

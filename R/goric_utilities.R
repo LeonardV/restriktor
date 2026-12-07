@@ -138,7 +138,8 @@ VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
     message(paste0(
     "\nrestriktor Message: The (specified) 'sample_nobs' (or its sum = ", sample_nobs, 
     ") differs from the sample size determined from the fitted model (", N, "). ",
-    "The unbiased covariance matrix is computed using the model-based value."
+    "The model-based value is used, for the unbiased covariance matrix and ",
+    "(for type = 'goricc' or 'goricac') the penalties."
     ))
   }
   

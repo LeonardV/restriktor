@@ -144,9 +144,13 @@ in the set and are comparable to the Akaike weights.
   (a.k.a. level probabilities) are computed based on the multivariate normal
   distribution function with additional Monte Carlo steps; if \code{"boot"},
   they are computed using parametric bootstrapping (see \code{\link{restriktor}}).
-  The accompanying arguments \code{seed}, \code{B} (the number of bootstrap draws
-  for \code{mix_weights = "boot"}), and \code{parallel}, \code{ncpus} and \code{cl}
-  are passed on as well; see \code{\link{restriktor}}.
+  The accompanying argument \code{seed} is passed on as well. The (maximum)
+  number of bootstrap draws for \code{mix_weights = "boot"} is set via
+  \code{control = list(mix_weights_bootstrap_limit = ...)}, see below (not via
+  \code{B}). For a fitted \code{lm}-type object, \code{B}, \code{parallel},
+  \code{ncpus} and \code{cl} are passed on to \code{\link{restriktor}}, but they
+  have no effect on the results of \code{goric}; with estimates as input, they
+  are not supported.
 
   Parameters passed to the truncated multivariate normal distribution. By default,
   restriktor (i.e. \code{con_weights_boot} function) uses no truncation points

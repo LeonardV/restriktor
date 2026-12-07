@@ -1379,11 +1379,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
     # from the estimates and their covariance matrix (also when goric() was 
     # run with type = "goric(c)"), so the error probability is based on the
     # GORICA(C), like the benchmarks themselves.
-    if (object$type == 'goric') {
-      error_prob <- 1 - object$result$goric.weights[pref_hypo]
-    } else {
-      error_prob <- 1 - object$result$gorica.weights[pref_hypo]
-    }
+    error_prob <- 1 - object$result[pref_hypo, 7]
   } else {
     if (pref_hypo == nr_hypos && object$comparison == "unconstrained") {
       error_prob <- "The unconstrained (i.e., the failsafe) containing all possible orderings is preferred."
@@ -1398,32 +1394,21 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
       )
     } else {
       H_pref <- hypos[[pref_hypo]]
-      if (is.null(object$model.org)) {
-        results_goric_pref <- goric(est, VCOV = VCOV,
-                                    hypotheses = list(H_pref = H_pref),
-                                    CI = FALSE, posthoc = FALSE,
-                                    comparison = "complement",
-                                    type = "gorica", 
-                                    # the same penalty factor as in the goric object
-                                    penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
-                                    control = control, 
-                                    ...)
-      } else {
-        fit_data <- object$model.org
-        results_goric_pref <- goric(fit_data,
-                                    hypotheses = list(H_pref = H_pref),
-                                    CI = FALSE, posthoc = FALSE,
-                                    comparison = "complement",
-                                    type = object$type,
-                                    penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
-                                    control = control, 
-                                    ...)
-      }
-      if (object$type == 'goric') {
-        error_prob <- results_goric_pref$result$goric.weights[2]
-      } else {
-        error_prob <- results_goric_pref$result$gorica.weights[2]
-      }
+      # 'object' is the re-computed GORICA(C) object (see the note above), so
+      # the same type (with its sample size and number of nuisance
+      # parameters) is used here.
+      results_goric_pref <- goric(est, VCOV = VCOV,
+                                  hypotheses = list(H_pref = H_pref),
+                                  CI = FALSE, posthoc = FALSE,
+                                  comparison = "complement",
+                                  type = object$type,
+                                  sample_nobs = object$sample_nobs,
+                                  nr_nuis_param = nr_nuis_param_object(object),
+                                  # the same penalty factor as in the goric object
+                                  penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
+                                  control = control,
+                                  ...)
+      error_prob <- results_goric_pref$result[2, 7]
     }
   }
   return(error_prob)

@@ -98,7 +98,7 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
         stop("type ", sQuote(type), " unknown.") 
       }
     } else if (nrow(Amat) == meq) {
-      conTest_ceq(object, ...) 
+      conTest_ceq(object, test = test, ...) 
     } else {
       stop("restriktor ERROR: constraints and neq do not match.")
     }

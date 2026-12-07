@@ -100,8 +100,10 @@ agreement with that hypothesis; reported as \code{n_same_loglik}, the number of 
 in which this holds): the differences in GORICA values are then not normally
 distributed and the normal-based CIs are too narrow. Notably, when a hypothesis is
 contained in the other one (e.g., in the unconstrained hypothesis), the ratio of
-weights has a maximum (determined by the difference in penalties), which then also
-bounds the CI.
+weights has a maximum (determined by the difference in penalties). The percentile
+bootstrap CIs (\code{boot_type = "percentile"}) respect this bound; the centered
+bootstrap CIs (the default from 5 studies onwards) and the normal-based CIs do not,
+so their limits can lie beyond it.
 
 The bootstrap distribution of a difference in GORICA values is shifted relative to its sampling 
 distribution (by roughly the number of active constraints per study). In one study, this shift is 

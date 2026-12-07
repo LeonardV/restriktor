@@ -47,19 +47,23 @@ expand_parentheses <- function(hyp) {
     stop("Not all opening parentheses are matched by a closing parenthesis, or vice versa.")
   }
   
-  # Vind de locaties van haakjes
-  parenth_locations <- gregexpr("[\\(\\)]", hyp)[[1]]
-  
-  if (parenth_locations[1] != -1) {
-    # Haal de inhoud tussen de eerste set haakjes op
-    inner_content <- substring(hyp, parenth_locations[1] + 1, parenth_locations[2] - 1)
-    
-    # Controleer of er komma's in de inhoud staan
+  # Vind de locaties van haakjes: the first (innermost) group that contains a
+  # comma. A group without a comma, e.g. '(a)' in '(a) > (b, c)', is
+  # arithmetic grouping; it is skipped, and is no reason to stop looking.
+  grp <- gregexpr("\\([^()]*\\)", hyp)[[1]]
+
+  if (grp[1] != -1) {
+    grp_txt <- regmatches(hyp, list(grp))[[1]]
+    k <- which(grepl(",", grp_txt))[1]
+
     # Geen komma = rekenkundige groepering -> niet uitbreiden
-    if (!grepl(",", inner_content)) {
+    if (is.na(k)) {
       return(hyp)
     }
-    
+    # Haal de inhoud tussen deze set haakjes op
+    parenth_locations <- c(grp[k], grp[k] + attr(grp, "match.length")[k] - 1L)
+    inner_content <- substring(hyp, parenth_locations[1] + 1, parenth_locations[2] - 1)
+
     # Komma aanwezig = bain-stijl uitbreiding
     expanded_contents <- strsplit(inner_content, ",\\s*")[[1]]
     

@@ -22,7 +22,7 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
          double.bootstrap = "standard", double.bootstrap.R = 249, 
          double.bootstrap.alpha = 0.05, 
          parallel = c("no", "multicore", "snow"), 
-         ncpus = 1L, cl = NULL, verbose = FALSE, \dots)        
+         ncpus = 1L, cl = NULL, verbose = FALSE, seed = NULL, \dots)        
 }
 
 \arguments{
@@ -104,7 +104,10 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
   equality constraints. Note: only used if constraints input is a 
   matrix or vector.}
   \item{neq.alt}{integer: number of equality constraints that are maintained under 
-    the alternative hypothesis (for hypothesis test type "B").}
+    the alternative hypothesis (for hypothesis test type "B"). Not supported by 
+    \code{conTestD}, where it must be 0.}
+  \item{seed}{for \code{conTestD}: an integer to set the seed of the bootstrap 
+    (passed to \code{\link{bootstrapD}}), or \code{NULL} (default).}
 
   \item{R}{Integer; number of bootstrap draws. The default value is set to 1000.}
   \item{bootstrap.type}{If \code{"parametric"}, the parametric bootstrap is used. 

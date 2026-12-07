@@ -4,9 +4,13 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
                      double.bootstrap = "standard", double.bootstrap.R = 249, 
                      double.bootstrap.alpha = 0.05, 
                      parallel = c("no", "multicore", "snow"), 
-                     ncpus = 1L, cl = NULL, verbose = FALSE, ...) {
+                     ncpus = 1L, cl = NULL, verbose = FALSE, seed = NULL, ...) {
 
   stopifnot(!is.null(constraints), all(type %in% c("A", "B")))
+  if (!isTRUE(all.equal(neq.alt, 0))) {
+    stop("restriktor ERROR: neq.alt is not supported by conTestD(); ", 
+         "use neq.alt = 0.", call. = FALSE)
+  }
 
   # fit unrestricted model
   fit.h2 <- sem(model, ..., data = data, test = "standard") #se = "none"
@@ -51,7 +55,8 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
                         double.bootstrap = double.bootstrap, 
                         double.bootstrap.R = double.bootstrap.R, 
                         double.bootstrap.alpha = double.bootstrap.alpha, 
-                        parallel = parallel, ncpus = ncpus, cl = cl)
+                        parallel = parallel, ncpus = ncpus, cl = cl,
+                        seed = seed)
   }
   
   if ("B" %in% type) {
@@ -62,7 +67,8 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
                         double.bootstrap = double.bootstrap, 
                         double.bootstrap.R = double.bootstrap.R, 
                         double.bootstrap.alpha = double.bootstrap.alpha, 
-                        parallel = parallel, ncpus = ncpus, cl = cl)
+                        parallel = parallel, ncpus = ncpus, cl = cl,
+                        seed = seed)
   }
   
   

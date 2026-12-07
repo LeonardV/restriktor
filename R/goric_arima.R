@@ -48,7 +48,11 @@ goric_arima <- function(object, ...) {
     stop("\nrestriktor ERROR: the object must be of class 'Arima' (from stats::arima()).",
          call. = FALSE)
   }
-  goric.Arima(object, ...)
+  # evaluated in the frame of the caller, such that the data are looked up
+  # there (as with goric(object, ...))
+  cl <- sys.call()
+  cl[[1L]] <- goric.Arima
+  eval(cl, parent.frame())
 }
 
 

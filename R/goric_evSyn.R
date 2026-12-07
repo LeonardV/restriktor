@@ -567,7 +567,7 @@ evSyn <- function(object, input_type = NULL, ...) {
   
   # cluster / dependence: dependent studies (see .evSyn_cluster()); not passed 
   # on to the evSyn_xxx() functions.
-  cluster <- args$cluster
+  cluster <- args[["cluster"]] #args$cluster
   args$cluster <- NULL
   dependence <- if (is.null(args$dependence)) "cluster" else args$dependence
   args$dependence <- NULL

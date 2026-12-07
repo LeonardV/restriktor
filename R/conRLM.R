@@ -83,7 +83,15 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   a <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 1)^2) / sum(rw$cw)
   b <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 2)) / sum(rw$cw)
   tau2 <- scale^2 * a/b^2
-  Sigma <- tau2 * solve(crossprod(Xw))
+  # (X'X)^-1 from the QR decomposition (as in lm), which does not break down 
+  # for predictors on very different scales
+  qr.Xw <- qr(Xw)
+  XtX.inv <- matrix(NA_real_, ncol(Xw), ncol(Xw), dimnames = list(colnames(Xw), colnames(Xw)))
+  XtX.inv[qr.Xw$pivot, qr.Xw$pivot] <- chol2inv(qr.R(qr.Xw))
+  if (qr.Xw$rank < ncol(Xw)) {
+    XtX.inv <- solve(crossprod(Xw))
+  }
+  Sigma <- tau2 * XtX.inv
   dimnames(Sigma) <- list(colnames(X), colnames(X))
   # a scale estimate used for the standard errors
   stddev <- sqrt(tau2) #so$stddev

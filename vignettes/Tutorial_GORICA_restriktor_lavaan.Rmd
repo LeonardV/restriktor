@@ -303,7 +303,7 @@ results_sem$ormle
 ```
 Conclusion:
 The order-restricted hypothesis ‘H1_sem’ has ($> 1$ times) more support than its complement.
-Thus, we found support that the predictive relationship of ind60 for dem60 is (in absolute sense) higher that that for dem65.
+Thus, we found support that the predictive relationship of dem60 for dem65 is (in absolute sense) stronger than that of ind60 for dem65.
 
 
 # Example 4: Multilevel SEM
@@ -395,7 +395,7 @@ results_growth
 ```
 Conclusion:
 The order-restricted hypothesis ‘H1_growth’ has many more ($>>  1$ times more) support than its complement.
-Thus, we found support that the intercept of the slope s is (in absolute sense) higher than the intercept of the intercept i.
+Thus, we found support that the strength of x2 on the slope s is (in absolute sense) higher than that of x1.
 
 
 # Example 6: Mediation

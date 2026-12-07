@@ -750,6 +750,13 @@ evSyn <- function(object, input_type = NULL, ...) {
   priorICweights_study
 }
 
+# Helper: is an element of 'hypotheses' a set of hypotheses (for one study)?
+# A hypothesis in matrix form, list(constraints = , rhs = , neq = ), is a list 
+# as well, but it is one hypothesis (as in goric()), not a set of hypotheses.
+.evSyn_is_hypo_set <- function(h) {
+  is.list(h) && !any(tolower(names(h)) %in% c("constraints", "rhs", "neq"))
+}
+
 evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
                       type_ev = c("added", "equal", "average"), 
                       comparison = c("unconstrained", "complement", "none"),
@@ -767,7 +774,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   comparison_missing <- missing(comparison)
   .check_penalty_factor(penalty_factor)
   if (comparison_missing) {
-    if (length(hypotheses) == 1) {
+    if (length(hypotheses) == 1 && !.evSyn_is_hypo_set(hypotheses[[1]])) {
       comparison <- "complement"
     } else {
       comparison <- "unconstrained"
@@ -865,7 +872,8 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   study_weights_S <- S * study_weights / sum(study_weights)
   
   # Ensure hypotheses are nested
-  if (!all(vapply(hypotheses, is.list, logical(1)))) {
+  # (a hypothesis in matrix form is a list as well, but not a set of hypotheses)
+  if (!all(vapply(hypotheses, .evSyn_is_hypo_set, logical(1)))) {
     hypotheses <- rep(list(hypotheses), S)
   }
   

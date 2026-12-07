@@ -119,8 +119,17 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     m.test <- match(names(ldots), c("neq.alt", "boot", "R", "p.distr", "df", 
                                     "parallel", "ncpus", "cl", "seed", "control", 
                                     "verbose"), 0L)
+    # also forward the distributional parameters for p.distr (parametric bootstrap)
+    p.distr <- ldots$p.distr
+    if (is.null(p.distr)) {
+      p.distr <- rnorm
+    } else if (!is.function(p.distr)) {
+      p.distr <- get(p.distr, mode = "function")
+    }
+    m.distr <- pmatch(names(ldots), setdiff(names(formals(p.distr)), "n"), 
+                      nomatch = 0L)
     CALL.test <- c(list(object = fit.restr, test = test, type = type), 
-                   ldots[m.test > 0L])
+                   ldots[m.test > 0L | m.distr > 0L])
     do.call("conTest", CALL.test)
   } 
   # else if (inherits(object, "character") && !is.null(constraints)) {

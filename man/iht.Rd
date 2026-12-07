@@ -165,10 +165,15 @@ t-distribution (one-sided). Its power can be poor in case of many
 inequality constraints. Its main role is to prevent wrong 
 conclusions from significant results from hypothesis test Type A.
 
-The exact finite sample distributions of the non-robust F-, 
-score- and LR-test statistics based on restricted OLS estimates 
-and normally distributed errors, are a mixture of F-distributions 
-under the null hypothesis (Wolak, 1987). For the robust tests, we 
+The exact finite sample distribution of the non-robust F-bar 
+statistic based on restricted OLS estimates and normally distributed 
+errors is a mixture of F-distributions under the null hypothesis 
+(Wolak, 1987). The same mixture is used for the LR- and score-test 
+statistics, for which it is an approximation: in small samples the 
+score-test is conservative, and the LR-test can be liberal or 
+conservative depending on the significance level; use 
+\code{test = "F"} or a bootstrap p-value for exact or more accurate 
+results. For the robust tests, we 
 found that the results based on these mixtures of F-distributions 
 approximate the tail probabilities better than their asymptotic 
 distributions. 

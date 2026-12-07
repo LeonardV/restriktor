@@ -11,6 +11,8 @@ conTestC        <- function(object, ...) UseMethod("conTestC")
 conTest <- function(object, constraints = NULL, type = "summary", test = "F", 
                     rhs = NULL, neq = 0L, ...) {
   
+  test.missing <- missing(test)
+  
   
   if (inherits(object, "restriktor")) {
     if (!is.null(object$missing) && object$missing == "fiml") {
@@ -21,6 +23,10 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     test <- tolower(test)
     type <- tolower(type)
     stopifnot(type %in% c("global","a","b","c","summary"))
+    # for multivariate linear models, only the LRT is available (yet)
+    if (test.missing && inherits(object, "conMLM")) {
+      test <- "lrt"
+    }
 
     ldots <- list(...)
     Amat <- object$constraints
@@ -70,7 +76,7 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
           } 
         } else if (class(object)[2] %in% "conGLM") {
           if (!(test %in% c("f","lrt","score"))) {
-            stop("restriktor ERROR: test ", sQuote(test), " unknown. Choose Wald, LRT or score.")  
+            stop("restriktor ERROR: test ", sQuote(test), " unknown. Choose F, LRT or score.")  
           } 
           if (test == "f") {
             conTestF(object, type = type, ...)
@@ -128,7 +134,8 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     }
     m.distr <- pmatch(names(ldots), setdiff(names(formals(p.distr)), "n"), 
                       nomatch = 0L)
-    CALL.test <- c(list(object = fit.restr, test = test, type = type), 
+    CALL.test <- c(list(object = fit.restr, type = type), 
+                   if (!test.missing) list(test = test),
                    ldots[m.test > 0L | m.distr > 0L])
     do.call("conTest", CALL.test)
   } 

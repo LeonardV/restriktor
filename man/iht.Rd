@@ -26,7 +26,7 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
 }
 
 \arguments{
-  \item{object}{an object of class \code{lm} or \code{rlm}. In this 
+  \item{object}{an object of class \code{lm}, \code{mlm}, \code{rlm} or \code{glm}. In this 
   case, the constraint syntax needs to be specified
   
   OR
@@ -88,6 +88,10 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
       computed. Note that, in case of equality constraints only, 
       the usual unconstrained F-, Wald-, LR- and score-test 
       statistic is computed. 
+      
+      \item for object of class mlm; only the likelihood ratio test 
+      statistic is available (yet), so "LRT" is the default. Bootstrap 
+      p-values are not available (yet) for this class.
     }
   }
  

@@ -54,8 +54,9 @@ bread.conRLM <- function(x, ...) {
   # when no restrictions are violated.
   psi_deriv <- function(z) x$model.org$psi(z, deriv = 1)
   rval <- sqrt(abs(as.vector(psi_deriv(res / x$scale) / x$scale)) * rw$w) * xmat
-  rval <- chol2inv(qr.R(qr(rval))) * nrow(xmat)
-  rval <- solve(rval)
+  # (was: solve(chol2inv(qr.R(qr(rval))) * n), which is the same matrix but
+  # breaks down for predictors on very different scales)
+  rval <- crossprod(rval) / nrow(xmat)
 
   is.augmented <- TRUE
   if (all(c(x$constraints) == 0)) { is.augmented <- FALSE }

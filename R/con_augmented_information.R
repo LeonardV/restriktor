@@ -16,11 +16,36 @@ con_augmented_information <- function(information  = NULL,
   npar <- NCOL(information)
   OUT <- list()
   
-  if (!isSymmetric(information)) {
+  # the inputs on the original scale (for the returned augmented matrix)
+  org <- list(information = information, H = rbind(H), bvec = bvec, X = X,
+              b.unrestr = b.unrestr, b.restr = b.restr)
+
+  # work on standardised parameters (theta = S theta_s, S = diag(s)), so that
+  # the numerical tolerances below do not depend on the scale of the
+  # predictors; the result is transformed back at the end.
+  s <- 1 / sqrt(diag(as.matrix(information)))
+  if (any(!is.finite(s)) || any(s <= 0)) {
+    s <- rep(1, npar)
+  }
+  information <- information * tcrossprod(s)
+  
+  # (checked on the standardised scale: rounding errors in a badly scaled
+  # matrix are not a sign of asymmetry)
+  if (!isSymmetric(unname(information), tol = sqrt(.Machine$double.eps))) {
     stop("Information matrix is not symmetric.")
   }
+  information <- (information + t(information)) / 2
+  H <- sweep(rbind(H), 2, s, `*`)
+  rnorm_H <- sqrt(rowSums(H^2))
+  rnorm_H[rnorm_H == 0] <- 1
+  H <- H / rnorm_H
+  if (!is.null(bvec)) bvec <- bvec / rnorm_H
+  if (!is.null(X) && NCOL(X) == npar) X <- sweep(as.matrix(X), 2, s, `*`)
+  if (!is.null(b.unrestr)) b.unrestr <- b.unrestr / s
+  if (!is.null(b.restr)) b.restr <- b.restr / s
   
-  if (!all(c(H) == 0L)) { 
+  # the augmented information matrix (Schoenberg, 1997)
+  build_E3 <- function(information, H, bvec, X, b.unrestr, b.restr) {
     # lagrangean coefs
     lambda <- as.numeric(ginv(H %*% solve(t(X) %*% X) %*% t(H)) %*% 
                            (H %*% b.unrestr-bvec))
@@ -82,6 +107,11 @@ con_augmented_information <- function(information  = NULL,
                  cbind(     H.active, t(H25), t(H35), t(H45),         H55,           H56),
                  cbind(   H.inactive, t(H26),    2*Z, t(H46),      t(H56),           H66)
                )
+    E3
+  }
+
+  if (!all(c(H) == 0L)) { 
+    E3 <- build_E3(information, H, bvec, X, b.unrestr, b.restr)
   }
   
   if (is.augmented) {
@@ -90,9 +120,19 @@ con_augmented_information <- function(information  = NULL,
                                                                             drop = FALSE], 
                             silent = TRUE )
     OUT$information[abs(OUT$information) < sqrt(.Machine$double.eps)] <- 0L
-    OUT$information.augmented <- E3
+    # returned on the original parameter scale
+    OUT$information.augmented <- try(build_E3(org$information, org$H, org$bvec, 
+                                              org$X, org$b.unrestr, org$b.restr),
+                                     silent = TRUE)
+    if (inherits(OUT$information.augmented, "try-error")) {
+      OUT$information.augmented <- NULL
+    }
   } else { 
     OUT$information <- try( ginv(information), silent = TRUE )
+  }
+  # back to the original parameter scale
+  if (is.matrix(OUT$information)) {
+    OUT$information <- OUT$information * tcrossprod(s)
   }
   
   OUT

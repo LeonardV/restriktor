@@ -31,6 +31,12 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
   meq  <- z$neq
   p    <- z$model.org$rank
   rdf  <- z$df.residual
+  # equality constraints reduce the number of free parameters; the residual
+  # variance (conLM) and dispersion (conGLM) are already based on this df.
+  if (inherits(z, c("conLM", "conGLM")) && !inherits(z, "conRLM") &&
+      !identical(z$missing, "fiml") && meq > 0L) {
+    rdf <- rdf + qr(Amat[seq_len(meq), , drop = FALSE])$rank
+  }
   b.restr <- z$b.restr
   r <- weighted.residuals(z)
   

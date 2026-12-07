@@ -228,6 +228,8 @@ in the set and are comparable to the Akaike weights.
   Then, either the unbiased covariance matrix of the estimates (based on 'N'; e.g., for an lm object) is used
   or the biased one obtained via the vcov function (e.g., for a \code{lavaan} object).
   In the latter case, a corresponding message will be printed.
+  For a binomial or poisson \code{glm}, the covariance matrix obtained via the vcov function is used as is:
+  it does not contain an estimated dispersion parameter, so there is no adjustment from 'N - k' to 'N'.
   If \code{"goricc"} or \code{"goricac"},
   then the small-sample-size correction is applied.
   

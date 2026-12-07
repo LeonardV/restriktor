@@ -55,6 +55,11 @@ its minimum otherwise; this bound also bounds the CI.
 
 For \code{type_ev = "average"}, the final ratio is shown without a CI, since the analyses
 (of the same data) are dependent (see \code{\link{evSyn_CI}}).
+
+The forest plot is not available for a two-level evidence synthesis of dependent studies 
+(\code{evSyn(..., cluster = )} with the default \code{dependence = "cluster"}, when studies 
+share a cluster): the study-specific results are then those of the clusters. It is available 
+for \code{dependence = "rve"}.
 }
 \value{
 A \code{ggplot} object, which can be printed or adjusted further. The plotted data are

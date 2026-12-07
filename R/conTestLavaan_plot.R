@@ -19,167 +19,136 @@ plot.conTestLavaan <- function(x, ...,
                                cex.legend = 1,
                                loc.legend = "topright") {
   object <- x
-  return.test <- object$return.test
-  double.bootstrap <- object$double.bootstrap
-  double.bootstrap.alpha <- object$double.bootstrap.alpha
-  pvalue <- c(object$bootA[1], object$bootB[1])
-  
-  oldpar <- par(no.readonly = TRUE)
-  on.exit(par(oldpar)) 
-  
-  par(mfrow = c(1, 2))
-  if (length(type) == 2) {
-    par(mfrow = c(2, 2))
+  type.missing <- missing(type)
+  type <- match.arg(type, several.ok = TRUE)
+
+  # hypothesis test types (A and/or B) available in the object
+  boots <- list(A = object$bootA, B = object$bootB)
+  boots <- boots[!vapply(boots, is.null, logical(1L))]
+  if (length(boots) == 0L) {
+    stop("restriktor ERROR: no bootstrap results found in the object.")
   }
-  
-  type <- match.arg(type)
-  
-  if (return.test && (type == "test" || length(type) == 2)) {
-    D.obs  <- c(attr(object$bootA, "D.original"),
-                attr(object$bootB, "D.original"))
-    D.A <- attr(object$bootA, "D")
-    D.B <- attr(object$bootB, "D")
-    if (length(D.A) - length(D.B) < 0L) {
-      D <- as.data.frame(cbind(c(D.A, rep(as.numeric(NA), length(D.B) -
-                                                length(D.A))), D.B))
-    } else {
-      D <- as.data.frame(cbind(D.A, c(D.B, rep(as.numeric(NA),
-                                                     length(D.A) -
-                                                       length(D.B)))))
+
+  # bootstrapped D values are only available if return.test = TRUE
+  has.test <- isTRUE(object$return.test) &&
+    all(vapply(boots, function(b) !is.null(attr(b, "D")), logical(1L)))
+  # plug-in p-values are only available for the standard double bootstrap
+  has.ppv <- identical(object$double.bootstrap, "standard") &&
+    all(vapply(boots, function(b) !is.null(attr(b, "plugin.pvalues")), logical(1L)))
+
+  if (!has.test && "test" %in% type) {
+    if (!type.missing) {
+      stop("restriktor ERROR: type = \"test\" requires bootstrapped D values; ",
+           "use conTestD(..., return.test = TRUE).")
     }
-    names(D) <- c("D.A", " D.B")
-    
-    if (xlab == "xlabel") {
-      xlab.D <- c("Bootstrapped D values")
+    type <- setdiff(type, "test")
+  }
+  if (!has.ppv && "ppv" %in% type) {
+    if (!type.missing) {
+      stop("restriktor ERROR: type = \"ppv\" requires plug-in p-values; ",
+           "use conTestD(..., double.bootstrap = \"standard\").")
     }
-    if (main == "main") {
-      main.D <- c("Distr. of D values - Type A",
-                    "Distr. of D values - Type B")
+    type <- setdiff(type, "ppv")
+  }
+  if (length(type) == 0L) {
+    stop("restriktor ERROR: nothing to plot; use conTestD(..., return.test = TRUE) ",
+         "and/or double.bootstrap = \"standard\".")
+  }
+
+  oldpar <- par(no.readonly = TRUE)
+  on.exit(par(oldpar))
+  par(mfrow = c(length(type), length(boots)))
+
+  draw_hist <- function(values, main.i, xlab.i, at = NULL) {
+    values <- values[is.finite(values)]
+    if (length(values) == 0L) {
+      stop("restriktor ERROR: no successful bootstrap draws to plot.")
     }
-    
-    for (i in 1:2) {
-      plot <- hist(D[,i], plot = FALSE, breaks = breaks)
-      plot(plot, ...,
-           freq     = freq,
-           main     = main.D[i],
-           xlab     = xlab.D,
-           ylab     = ylab,
-           cex.axis = cex.axis,
-           cex.main = cex.main,
-           cex.lab  = cex.lab,
-           col      = col,
-           border   = border,
-           axes     = FALSE,
-           xaxt     = "n")
-      
+    h <- hist(values, plot = FALSE, breaks = breaks)
+    plot(h, ...,
+         freq     = freq,
+         main     = main.i,
+         xlab     = xlab.i,
+         ylab     = ylab,
+         cex.axis = cex.axis,
+         cex.main = cex.main,
+         cex.lab  = cex.lab,
+         col      = col,
+         border   = border,
+         axes     = FALSE,
+         xaxt     = "n")
+    if (is.null(at)) {
       axis(side = 1)
-      axis(side = 2)
-      box(lty = 1, col = "black")
-      
+    } else {
+      axis(side = 1, at = at)
+    }
+    axis(side = 2)
+    box(lty = 1, col = "black")
+  }
+
+  if ("test" %in% type) {
+    xlab.D <- if (xlab == "xlabel") "Bootstrapped D values" else xlab
+    for (i in names(boots)) {
+      b <- boots[[i]]
+      main.D <- if (main == "main") paste("Distr. of D values - Type", i) else main
+      D.obs <- attr(b, "D.original")
+      draw_hist(attr(b, "D"), main.D, xlab.D)
+
       if (vline) {
-        abline(v   = D.obs[i],
+        abline(v   = D.obs,
                col = vline.col[1],
                lty = lty[1],
                lwd = lwd)
       }
       if (legend) {
-        ppvalue  <- sprintf("%.2f", pvalue[i])
-        obs.D  <- sprintf("%.2f", D.obs[i])
-        ppval    <- paste0("plug-in p value = ", ppvalue)
-        obs.D  <- paste0("observed D = ", obs.D)
-        legend.obj <- c(obs.D, ppval)
-        if (!vline) {
-          legend(loc.legend, legend.obj,
-                 lty = c(0, 0),
-                 lwd = lwd,
-                 cex = cex.legend,
-                 bty = bty)
-        } else {
-          legend(loc.legend, legend.obj,
-                 lty = c(lty[1], 0),
-                 col = vline.col[1],
-                 lwd = lwd,
-                 cex = cex.legend,
-                 bty = bty)
-        }
+        legend.obj <- c(paste0("observed D = ", sprintf("%.2f", D.obs)),
+                        paste0("bootstrap p-value = ", sprintf("%.2f", b[1])))
+        legend(loc.legend, legend.obj,
+               lty = if (vline) c(lty[1], 0) else c(0, 0),
+               col = vline.col[1],
+               lwd = lwd,
+               cex = cex.legend,
+               bty = bty)
       }
     }
   }
-  
-  if (double.bootstrap == "standard" && (type == "ppv" || length(type) == 2)) {
-    ppvalue.A <- attr(object$bootA, "plugin.pvalues")
-    ppvalue.B <- attr(object$bootB, "plugin.pvalues")
-    adj.a <- c(quantile(ppvalue.A, double.bootstrap.alpha),
-               quantile(ppvalue.B, double.bootstrap.alpha))
-    adj.ppv <- c(attr(object$bootA, "adj.pvalue"),
-                 attr(object$bootB, "adj.pvalue"))
-    if (length(ppvalue.A) - length(ppvalue.B) < 0L) {
-      ppv <- as.data.frame(cbind(c(ppvalue.A, rep(NA, length(ppvalue.B) -
-                                                    length(ppvalue.A))), ppvalue.B))
-    } else {
-      ppv <- as.data.frame(cbind(ppvalue.A, c(ppvalue.B, rep(NA, length(ppvalue.A) -
-                                                               length(ppvalue.B)))))
-    }
-    names(ppv) <- c("ppA", "ppB")
-    
-    if (xlab == "xlabel") {
-      xlab.ppv  <- c("Bootstrapped plug-in p-values")
-    }
-    if (main == "main") {
-      main.ppv  <- c("Distr. of plug-in p-values - Type A",
-                     "Distr. of plug-in p-values - Type B")
-    }
-    
-    for (i in 1:2) {
-      plot <- hist(ppv[,i], plot = FALSE, breaks=breaks)
-      plot(plot, ...,
-           freq     = freq,
-           main     = main.ppv[i],
-           xlab     = xlab.ppv,
-           ylab     = ylab,
-           cex.axis = cex.axis,
-           cex.main = cex.main,
-           cex.lab  = cex.lab,
-           col      = col,
-           border   = border,
-           axes     = FALSE,
-           xaxt     = "n")
-      
-      axis(side = 1, at = seq(0,1,0.1))
-      axis(side = 2)
-      box(lty = 1, col = "black")
+
+  if ("ppv" %in% type) {
+    xlab.ppv <- if (xlab == "xlabel") "Bootstrapped plug-in p-values" else xlab
+    for (i in names(boots)) {
+      b <- boots[[i]]
+      main.ppv <- if (main == "main") {
+        paste("Distr. of plug-in p-values - Type", i)
+      } else {
+        main
+      }
+      adj.a   <- attr(b, "adj.alpha")
+      adj.ppv <- attr(b, "adj.pvalue")
+      draw_hist(attr(b, "plugin.pvalues"), main.ppv, xlab.ppv,
+                at = seq(0, 1, 0.1))
+
       if (vline) {
-        abline(v   = adj.a[i],
+        abline(v   = adj.a,
                col = vline.col[1],
                lty = lty[1],
                lwd = lwd)
-        abline(v   = adj.ppv[i],
+        abline(v   = adj.ppv,
                col = vline.col[2],
                lty = lty[2],
                lwd = lwd)
       }
       if (legend) {
-        adj.alpha  <- sprintf("%.2f", adj.a[i])
-        adj.pval   <- sprintf("%.2f", adj.ppv[i])
-        adja <- paste0("Adjusted alpha = ", adj.alpha)
-        adjp <- paste0("Adjusted p-value = ", adj.pval)
-        legend.obj <- c(adja, adjp)
-        if (!vline) {
-          legend(loc.legend, legend.obj,
-                 lty = 0,
-                 col = vline.col,
-                 lwd = lwd,
-                 cex = cex.legend,
-                 bty = bty)
-        } else {
-          legend(loc.legend, legend.obj,
-                 lty = lty,
-                 col = vline.col,
-                 lwd = lwd,
-                 cex = cex.legend,
-                 bty = bty)
-        }
+        legend.obj <- c(paste0("Adjusted alpha = ", sprintf("%.2f", adj.a)),
+                        paste0("Adjusted p-value = ", sprintf("%.2f", adj.ppv)))
+        legend(loc.legend, legend.obj,
+               lty = if (vline) lty[1:2] else 0,
+               col = vline.col[1:2],
+               lwd = lwd,
+               cex = cex.legend,
+               bty = bty)
       }
     }
   }
+
+  invisible(x)
 }

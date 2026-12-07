@@ -1,6 +1,7 @@
 \name{bootstrapD}
 \alias{bootstrapD}
 \alias{print.conTestLavaan}
+\alias{plot.conTestLavaan}
 \title{Bootstrapping a Lavaan Model}
 \description{Bootstrap the D statistic.}
 \usage{
@@ -13,6 +14,13 @@
              seed = NULL)
              
   \method{print}{conTestLavaan}(x, digits = max(3, getOption("digits") - 2), \dots)
+
+  \method{plot}{conTestLavaan}(x, \dots, type = c("test", "ppv"), main = "main",
+       xlab = "xlabel", ylab = "Frequency", freq = TRUE, breaks = 15,
+       cex.main = 1, cex.lab = 1, cex.axis = 1, col = "grey",
+       border = par("fg"), vline = TRUE, vline.col = c("red", "blue"),
+       lty = c(1, 2), lwd = 1, legend = TRUE, bty = "o", cex.legend = 1,
+       loc.legend = "topright")
 }
 
 \arguments{ 
@@ -20,7 +28,12 @@
   \item{h1}{An object of class \code{lavaan}. The unrestricted model.}
   \item{x}{an object of class \code{conTestLavaan}.}
   \item{constraints}{The imposed (in)equality constraints on the model.}  
-  \item{type}{hypothesis test type "A", "B".}
+  \item{type}{for \code{bootstrapD}: hypothesis test type "A" or "B". For the
+    plot method: \code{"test"} plots the bootstrapped D
+    values (requires \code{return.test = TRUE} in \code{conTestD}),
+    \code{"ppv"} the plug-in p-values of the double bootstrap (requires
+    \code{double.bootstrap = "standard"}). By default, all that is available
+    is plotted, one panel per hypothesis test type (A, B).}
   \item{bootstrap.type}{If \code{"parametric"}, the parametric bootstrap is used. 
     If \code{"bollen.stine"}, the semi-nonparametric Bollen-Stine bootstrap 
     is used. The default is set to \code{"bollen.stine"}.}
@@ -49,6 +62,17 @@
     created for the duration of the \code{bootstrapLavaan} or \code{bootstrapLRT}
     call.}
   \item{digits}{the number of significant digits to use when printing.}  
+  \item{main, xlab, ylab}{plot title and axis labels. The defaults 
+    \code{"main"} and \code{"xlabel"} give informative titles and labels.}
+  \item{freq, breaks, col, border}{passed to the histogram, see 
+    \code{\link[graphics]{hist}}.}
+  \item{cex.main, cex.lab, cex.axis, cex.legend}{character expansion factors.}
+  \item{vline, vline.col, lty, lwd}{if \code{vline = TRUE}, vertical lines are 
+    drawn at the observed D value (type \code{"test"}) or at the adjusted alpha
+    and adjusted p-value (type \code{"ppv"}), with these colours, line types 
+    and width.}
+  \item{legend, bty, loc.legend}{if \code{legend = TRUE}, a legend is added 
+    at \code{loc.legend} with box type \code{bty}.}
   \item{\ldots}{no additional arguments for now.}
   \item{seed}{An integer to set the seed. Or NULL if no reproducible seeds are
     needed.}

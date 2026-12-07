@@ -215,6 +215,11 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
     
     # restricted log-likelihood
     ll.restr <- con_loglik_glm(fit.glmc)
+    # active constraints (the last QP of the IWLS starts in the solution and
+    # therefore reports no active constraints)
+    slack <- abs(Amat %*% b.restr - bvec)
+    fit.glmc$iact <- which(slack < sqrt(.Machine$double.eps))
+    if (length(fit.glmc$iact) == 0L) { fit.glmc$iact <- 0L }
 
     if (debug) {
       print(list(loglik.restr = ll.restr))

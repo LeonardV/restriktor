@@ -1543,10 +1543,14 @@ check_iter_adequacy <- function(benchmark_results, observed_name, iter,
   # benchmark distribution?
   n <- length(gw_draws) # == length(lw_draws)
   n80 <- max(1, floor(0.8 * n))
-  percentile_gw_80  <- 100 * mean(gw_draws[seq_len(n80)] <= sample_gw)
-  percentile_lw_80  <- 100 * mean(lw_draws[seq_len(n80)] <= sample_lw)
-  percentile_gw_full <- 100 * mean(gw_draws <= sample_gw)
-  percentile_lw_full <- 100 * mean(lw_draws <= sample_lw)
+  # (values equal up to floating-point noise count as equal, with the same
+  # relative tolerance as the percentiles in get_results_benchmark())
+  tol_gw <- 1e-9 * abs(sample_gw)
+  tol_lw <- 1e-9 * abs(sample_lw)
+  percentile_gw_80  <- 100 * mean(gw_draws[seq_len(n80)] <= sample_gw + tol_gw)
+  percentile_lw_80  <- 100 * mean(lw_draws[seq_len(n80)] <= sample_lw + tol_lw)
+  percentile_gw_full <- 100 * mean(gw_draws <= sample_gw + tol_gw)
+  percentile_lw_full <- 100 * mean(lw_draws <= sample_lw + tol_lw)
   stable_gw <- abs(percentile_gw_full - percentile_gw_80) < stability_tol
   stable_lw <- abs(percentile_lw_full - percentile_lw_80) < stability_tol
 
@@ -1638,7 +1642,9 @@ goric_percentile_test <- function(draws, sample_value, band = c(0.495, 0.505),
                                   control = list(), ...) {
   draws <- draws[!is.na(draws)]
   n <- length(draws)
-  k <- sum(draws <= sample_value)
+  # (values equal up to floating-point noise count as equal; see the
+  # percentiles in get_results_benchmark())
+  k <- sum(draws <= sample_value + 1e-9 * abs(sample_value))
   phat <- k / n
 
   # Continuity-corrected proportion, used for the variance only, so that

@@ -35,7 +35,12 @@ group_means(object, labels = c("number", "abbrev", "level"),
     (e.g., 0.5) are used as is; use \code{group_means(model, labels = "abbrev")}
     to see the resulting names; \code{"level"} uses the full level names
     (e.g., \code{mu_OJ_0.5}). In \code{goric}, all three notations can be
-    used.}
+    used. If the levels are numbers (e.g., 0, 1, 2), a name such as 
+    \code{mu_1} denotes different groups in the number notation (the first 
+    group) and the level notation (level 1). \code{goric} then uses the 
+    notation that contains all the names used in the hypotheses (e.g., 
+    \code{mu_0 < mu_1 < mu_2} can only be the level notation); if more than 
+    one notation does, the number notation is used and a warning is given.}
   \item{prefix}{character; the name of the group means. Default \code{"mu"}.}
   \item{sep}{character; separator used in the names. Default \code{"_"}.}
   \item{digits}{number of digits used to round the weights of the

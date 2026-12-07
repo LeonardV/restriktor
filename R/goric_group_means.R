@@ -270,7 +270,7 @@ expand_group_means_lm <- function(object, hypotheses, prefix = "mu") {
   if (!any(is_chr)) return(hypotheses)
   txt <- paste(unlist(hypotheses[is_chr]), collapse = "\n")
   if (!grepl(prefix, txt, fixed = TRUE)) return(hypotheses)
-  syn <- character(0)
+  syn_list <- list()
   for (lab in c("number", "abbrev", "level")) {
     # (warnings, e.g., on factors coded by hand, are shown once: for the
     # first notation only)
@@ -281,11 +281,32 @@ expand_group_means_lm <- function(object, hypotheses, prefix = "mu") {
                                                   prefix = prefix))
                    },
                    error = function(e) NULL)
-    if (!is.null(gm)) {
-      syn <- c(syn, gm$syntax[setdiff(names(gm$syntax), names(syn))])
-    }
+    if (!is.null(gm)) syn_list[[lab]] <- gm$syntax
   }
-  if (length(syn) == 0L) return(hypotheses)
+  if (length(syn_list) == 0L) return(hypotheses)
+  # The same name can denote different groups in different notations (e.g.,
+  # for levels 0, 1, 2: 'mu_1' is level 0 in the number notation and level 1
+  # in the level notation). Therefore, the notation that contains all the
+  # group-mean names used in the hypotheses goes first (number, abbrev, level).
+  tokens <- unique(regmatches(txt, gregexpr("[A-Za-z0-9._]+", txt))[[1]])
+  # (names that the user defines him/herself, via :=, are left alone)
+  tokens <- setdiff(tokens, regmatches(txt, gregexpr("[A-Za-z0-9._]+(?=\\s*:=)", txt, perl = TRUE))[[1]])
+  used <- intersect(unique(unlist(lapply(syn_list, names))), tokens)
+  covers <- vapply(syn_list, function(s) all(used %in% names(s)), logical(1))
+  # names with different definitions in the notations that contain all names used
+  cand <- if (any(covers)) syn_list[covers] else syn_list
+  ambiguous <- used[vapply(used, function(u) {
+    length(unique(unlist(lapply(cand, function(s) if (u %in% names(s)) sub("^.*:= ", "", s[[u]]))))) > 1L
+  }, logical(1))]
+  syn_list <- c(syn_list[covers], syn_list[!covers])
+  syn <- character(0)
+  for (s in syn_list) syn <- c(syn, s[setdiff(names(s), names(syn))])
+  if (length(ambiguous) > 0L) {
+    warning("\nrestriktor WARNING: the group-mean name(s) ",
+            paste(sQuote(ambiguous), collapse = ", "), " denote different groups in the ",
+            "different notations of group_means(); used: ",
+            paste(syn[ambiguous], collapse = "; "), ". See group_means().", call. = FALSE)
+  }
   # do not overrule actual parameter names
   par_names <- if (inherits(object, "mlm")) {
     names(mlm_coef_vector(coef(object)))

@@ -596,8 +596,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
         #safeguard_desc <- "the unconstrained model"
         #fallback_reason <- "the best-supported (highest GORIC(A) weight) of the specified hypotheses"
         message(
-          "\nrestriktor Message: The preferred hypothesis is the unconstrained.",
-          "The 'No inequalities' population is based on the best hypothesis of the specified ones.",
+          "\nrestriktor Message: The preferred hypothesis is the unconstrained. ",
+          "The 'No inequalities' population is based on the best hypothesis of the specified ones. ",
           "Supply your own 'pop_est' argument if you want a different 'No inequalities' population estimate."
         )
       }
@@ -642,8 +642,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   }
   
   if (ncol(pop_est) != length(est_sample)) {
-    stop(paste("\nrestriktor ERROR:The number of columns in pop_est (", ncol(pop_est), 
-               ") does not match the length of est_sample (", length(est_sample), ").", sep = ""), .call = FALSE)
+    stop(paste("\nrestriktor ERROR: The number of columns in pop_est (", ncol(pop_est), 
+               ") does not match the length of est_sample (", length(est_sample), ").", sep = ""), call. = FALSE)
   }
   
   rnames <- row.names(pop_est)

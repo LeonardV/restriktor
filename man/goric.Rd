@@ -599,8 +599,9 @@ h2 <- list(constraints = rbind(c(0, 1, 0), c(0, 0, 1)),  # x2 > 0.5 and x3 > 1
            rhs = c(0.5, 1), neq = 0)
 hypotheses <- list(H1 = h1, H2 = h2)
 
-## (c) both forms can be combined in one set
-hypotheses <- list(Ha = h1, Hb = 'x1 = x2 > x3')
+## (c) the two forms cannot be combined in one set: use either text-based
+## hypotheses or constraint matrices for all hypotheses, e.g.,
+hypotheses <- list(Ha = 'x2 > 0', Hb = 'x1 = x2 > x3')
 
 ## (d) absolute values can be used as well
 hypotheses <- list(h1 = 'abs(x1) > abs(x2) > abs(x3)')

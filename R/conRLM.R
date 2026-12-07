@@ -76,16 +76,15 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   ## Yohai (1987, p. 648). Eq. 4.2, 4.3 and 4.4.
   # (for homoscedastic regression)
   cc <- ifelse(is.null(call.org$c), 4.685061, call.org$c)
-  # prior (inverse-variance) weights: rlm() fits sqrt(w) * y on sqrt(w) * X
-  sqw <- rep(1, nrow(X))
-  if (!is.null(weights) && !identical(call.org[["wt.method"]], "case")) {
-    sqw <- sqrt(weights)
-  }
-  Xw <- sqw * X
-  res <- sqw * (y - X %*% b.unrestr)
+  # prior weights. inverse-variance weights (default): rlm() fits sqrt(w) * y 
+  # on sqrt(w) * X. case weights (wt.method = "case"): observation i counts 
+  # w_i times. in both cases the information is based on sqrt(w) * X.
+  rw <- con_rlm_weights(object, nrow(X))
+  Xw <- sqrt(rw$w) * X
+  res <- rw$sqw * (y - X %*% b.unrestr)
   rstar <- res / scale
-  a <- mean(tukeyChi(rstar, cc, deriv = 1)^2)
-  b <- mean(tukeyChi(rstar, cc, deriv = 2))
+  a <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 1)^2) / sum(rw$cw)
+  b <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 2)) / sum(rw$cw)
   tau2 <- scale^2 * a/b^2
   Sigma <- tau2 * solve(crossprod(Xw))
   dimnames(Sigma) <- list(colnames(X), colnames(X))
@@ -264,10 +263,10 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
     
     # compute correct stddev
     scale <- rfit$s
-    res <- sqw * (y - X %*% b.restr)
+    res <- rw$sqw * (y - X %*% b.restr)
     rstar <- res / scale
-    a <- mean(tukeyChi(rstar, cc, deriv = 1)^2)
-    b <- mean(tukeyChi(rstar, cc, deriv = 2))
+    a <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 1)^2) / sum(rw$cw)
+    b <- sum(rw$cw * tukeyChi(rstar, cc, deriv = 2)) / sum(rw$cw)
     tau2 <- scale^2 * a/b^2
     stddev <- sqrt(tau2)
     
@@ -436,4 +435,22 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   
   OUT
 
+}
+
+
+# prior weights of an rlm object, in the form in which they enter the
+# estimating equations: sum_i cw_i * sqw_i * psi(e_i) * x_i = 0, with
+# e_i = sqw_i * r_i / s (note that cw_i * sqw_i^2 = w_i). for inverse-variance weights (default):
+# sqw = sqrt(w) and cw = 1; for case weights (wt.method = "case"): sqw = 1 and
+# cw = w. without weights all are 1.
+con_rlm_weights <- function(object, n) {
+  w <- weights(object)
+  if (is.null(w)) {
+    w <- rep(1, n)
+  }
+  wt.method <- object$call[["wt.method"]]
+  is.case <- !is.null(wt.method) && identical(as.character(wt.method), "case")
+  list(w   = w,
+       sqw = if (is.case) rep(1, n) else sqrt(w),
+       cw  = if (is.case) w else rep(1, n))
 }

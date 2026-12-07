@@ -35,6 +35,10 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
   X <- model.matrix(object)[,,drop=FALSE]
   # response variable
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
+  # an offset is a fixed part of the linear predictor
+  if (!is.null(model.org$offset)) {
+    y <- y - model.org$offset
+  }
   # sample size
   #n <- dim(X)[1]
   # weights
@@ -296,6 +300,10 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
   X <- model.matrix(object)[,,drop=FALSE]
   # response variable
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
+  # an offset is a fixed part of the linear predictor
+  if (!is.null(model.org$offset)) {
+    y <- y - model.org$offset
+  }
   # weights
   w <- weights(model.org)
   # unconstrained df
@@ -578,6 +586,10 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
   X <- model.matrix(object)[,,drop=FALSE]
   # response variable
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
+  # an offset is a fixed part of the linear predictor
+  if (!is.null(model.org$offset)) {
+    y <- y - model.org$offset
+  }
   # unconstrained df
   df.residual <- object$df.residual
   # unconstrained covariance matrix

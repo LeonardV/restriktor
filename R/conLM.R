@@ -67,6 +67,11 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   
   # response variable
   y <- as.matrix(object$model[, attr(object$terms, "response")])
+  # an offset is a fixed part of the linear predictor
+  offset <- object$offset
+  if (!is.null(offset)) {
+    y <- y - offset
+  }
   ## model matrix
   X <- model.matrix(object)[,,drop = FALSE]
   # model summary
@@ -306,6 +311,9 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
       }
     } else {
       stop("mlm not supported. Switch to conMLM.")
+    }
+    if (!is.null(offset)) {
+      fitted <- fitted + offset
     }
     iact <- out.QP$iact
     }

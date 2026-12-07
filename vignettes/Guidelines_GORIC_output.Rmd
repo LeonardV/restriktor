@@ -41,10 +41,13 @@ options(width = 200)
 ```{r packages, include=FALSE}
 # Zorgt dat de vignette ook buiten jouw dev-setup draait
 stopifnot(requireNamespace("restriktor", quietly = TRUE))
-stopifnot(requireNamespace("bain", quietly = TRUE))
+# bain is a suggested package: the bain examples are only run when it is installed
+has_bain <- requireNamespace("bain", quietly = TRUE)
+# for the bain results in the text
+bf_bain <- function(x, digits) if (has_bain) round(x, digits) else "(not available)"
 
 library(restriktor)
-library(bain)
+if (has_bain) library(bain)
 ```
 
 
@@ -1362,12 +1365,14 @@ fit <- lm(y ~ 0 + D, data=sample)
 ```
 
 
-```{r, echo = F, message = FALSE, warning = FALSE}
+```{r, echo = F, message = FALSE, warning = FALSE, eval = has_bain}
 #if (!require("bain")) install.packages("bain") # install this package first (once)
 library(bain)
 ```
 
-```{r, message = TRUE, warning = FALSE}
+`r if (!has_bain) "*Note: the R package bain is not installed. Therefore, the bain code in this section is shown but not run, and the bain results are not available.*"`
+
+```{r, message = TRUE, warning = FALSE, eval = has_bain}
 # Equality versus its complement
 H1 <- "D1 = D2 > 0 & D3 > 0" 
 
@@ -1383,9 +1388,9 @@ bain_c_f3 <- bain(fit, H1, fraction = 3)
 bain_c_f3
 ``` 
 From this, you can see (from BF.c) that the equality hypothesis $H_1$ is approximately 
-`r round(bain_c_f1$fit$BF.c[1], 0)`,
-`r round(bain_c_f2$fit$BF.c[1], 0)`, and
-`r round(bain_c_f3$fit$BF.c[1], 0)`,
+`r bf_bain(bain_c_f1$fit$BF.c[1], 0)`,
+`r bf_bain(bain_c_f2$fit$BF.c[1], 0)`, and
+`r bf_bain(bain_c_f3$fit$BF.c[1], 0)`,
 times more supported than its complement when using a fraction of $1$, $2$, and $3$, respectively.
 
 Population information:  
@@ -1450,7 +1455,7 @@ fit <- lm(y ~ 0 + D, data=sample)
 ```
 
 
-```{r, message = TRUE, warning = FALSE}
+```{r, message = TRUE, warning = FALSE, eval = has_bain}
 # Equality versus its complement
 H1 <- "D1 = D2 > 0 & D3 > 0" 
 
@@ -1464,8 +1469,15 @@ set.seed(123)
 results_i <- goric(fit, hypotheses = list(H1))
 results_i
 ``` 
+```{r, message = TRUE, warning = FALSE, eval = !has_bain, include = !has_bain}
+# bain is not installed: only the GORIC part of the code above is run
+H1 <- "D1 = D2 > 0 & D3 > 0" 
+set.seed(123) 
+results_i <- goric(fit, hypotheses = list(H1))
+results_i
+``` 
 From the `bain` output, you can see (from BF.c) that the incorrect equality hypothesis $H_1$ is approximately 
-`r round(bain_i_f1$fit$BF.c[1], 1)`
+`r bf_bain(bain_i_f1$fit$BF.c[1], 1)`
 times more supported than its complement (when using a fraction of $1$).
 From the GORIC output, you can see that the incorrect equality hypothesis $H_1$ is approximately 
 `r round(results_i$ratio.gw[1,2], 1)`
@@ -1542,7 +1554,7 @@ H1 <- "D1 = D2 > 0 & D3 > 0"
 ``` 
 
 #### bain
-```{r, message = TRUE, warning = FALSE}
+```{r, message = TRUE, warning = FALSE, eval = has_bain}
 # Apply bain
 set.seed(123)
 bain_i_f1_N1000 <- bain(fit, H1)
@@ -1617,7 +1629,7 @@ H1 <- "D1 = D2 > 0 & D3 > 0"
 ``` 
 
 #### bain
-```{r, message = TRUE, warning = FALSE}
+```{r, message = TRUE, warning = FALSE, eval = has_bain}
 # Apply bain
 set.seed(123)
 bain_i_f1_N10000 <- bain(fit, H1)

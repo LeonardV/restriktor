@@ -98,7 +98,9 @@ in the set and are comparable to the Akaike weights.
     loss function).
     \item a numeric (named) vector containing the unconstrained estimates resulting from any
     statistical analysis, together with their covariance matrix (\code{VCOV}). Then, only
-    the \code{"gorica"} and \code{"goricac"} are available.
+    the \code{"gorica"} and \code{"goricac"} are available. If the vector has no names, 
+    the row names of \code{VCOV} are used or, if these are absent, the names \code{V1}, 
+    \code{V2}, \ldots (a message lists the names to use in the hypotheses).
     \item a fitted object of class \code{lavaan}. See examples on how to specify the hypotheses: 
     using the labels of the parameters (e.g., \code{a} in \code{y ~ a*x1}), the names of 
     defined parameters (\code{:=}), or, for parameters without a label, lavaan's own names 

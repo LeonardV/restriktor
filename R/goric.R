@@ -120,6 +120,21 @@ goric.default <- function(object, ..., hypotheses = NULL,
             "Use these names when specifying hypotheses.")
     object <- est_vec
   }
+  
+  # An unnamed numeric vector of estimates gets the row names of VCOV (if 
+  # available) or the names V1, V2, ..., since the names are needed in the 
+  # hypotheses.
+  if (is.numeric(object) && !is.matrix(object) && is.null(names(object))) {
+    vcov_names <- if (!is.null(VCOV)) rownames(as.matrix(VCOV)) else NULL
+    if (!is.null(vcov_names) && length(vcov_names) == length(object)) {
+      names(object) <- vcov_names
+    } else {
+      names(object) <- paste0("V", seq_along(object))
+    }
+    message("\nrestriktor Message: The vector of estimates has no names; ",
+            "the names ", paste(names(object), collapse = ", "), " are used. ",
+            "Use these names when specifying hypotheses.")
+  }
 
   # The input needed to re-run goric() for a (sub)set of these hypotheses,
   # as done by goric_posthoc() (the best hypothesis versus its complement).

@@ -69,9 +69,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   weights <- weights(object)
   # unrestrikted coefficients
   b.unrestr <- coef(object)
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), 
-                                    sqrt(.Machine$double.eps), 
-                                    control$tol)] <- 0L
+  b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
   # unrestrikted estimate of scale
   scale <- object$s
   # vcov(object) incorrect! The rlm() function uses a robust sum of squares. 
@@ -245,9 +243,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
     # constrained coefs
     b.restr <- coefficients(rfit)
       names(b.restr) <- names(b.unrestr)
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol), 
-                                  sqrt(.Machine$double.eps), 
-                                  control$tol)] <- 0L
+    b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
     fitted <- rfit$fitted
     residuals <- rfit$residuals
     # psi(resid/scale) these are the weights used for downweighting the cases.

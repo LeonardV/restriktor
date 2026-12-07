@@ -56,9 +56,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   weights <- weights(object, "working")
   # unconstrained estimates
   b.unrestr <- coef(object)
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), 
-                                    sqrt(.Machine$double.eps), 
-                                    control$tol)] <- 0L
+  b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
   # number of parameters
   p <- length(coef(object))
   # sample size
@@ -194,9 +192,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
     
     # restricted estimates
     b.restr <- fit.glmc$coefficients
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol), 
-                                  sqrt(.Machine$double.eps), 
-                                  control$tol)] <- 0L
+    b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
     b.restr <- as.vector(b.restr)
       names(b.restr) <- names(b.unrestr)
     fitted <- fit.glmc$fitted

@@ -77,8 +77,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   weights <- weights(object)
   # unconstrained estimates
   b.unrestr <- coef(object)
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), sqrt(.Machine$double.eps), 
-                                    control$tol)] <- 0L
+  b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
   # ML unconstrained MSE
   Sigma <- vcov(object)
   # number of parameters
@@ -98,8 +97,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   if (missing == "fiml") {
     # replace the complete-case quantities by their FIML counterparts
     b.unrestr <- fiml$est
-    b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), sqrt(.Machine$double.eps),
-                                      control$tol)] <- 0L
+    b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
     Sigma <- fiml$VCOV
     s2    <- fiml$sigma2
     n     <- fiml$N
@@ -229,9 +227,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
                                  verbose  = verbose)
       b.restr <- ecm$b.restr
         names(b.restr) <- names(b.unrestr)
-      b.restr[abs(b.restr) < ifelse(is.null(control$tol),
-                                    sqrt(.Machine$double.eps),
-                                    control$tol)] <- 0L
+      b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
 
       timing$optim <- (proc.time()[3] - start.time)
       start.time <- proc.time()[3]
@@ -269,9 +265,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
     out.QP <- out.solver$qp
     b.restr <- out.QP$solution
       names(b.restr) <- names(b.unrestr)
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol),
-                                  sqrt(.Machine$double.eps),
-                                  control$tol)] <- 0L
+    b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
 
     timing$optim <- (proc.time()[3] - start.time)
     start.time <- proc.time()[3]

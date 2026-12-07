@@ -47,9 +47,7 @@ conMLM.mlm <- function(object, constraints = NULL, se = "none",
   p <- length(coef(object))
   # unconstrained estimates
   b.unrestr <- coef(object)
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol),
-                                    sqrt(.Machine$double.eps),
-                                    control$tol)] <- 0L
+  b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
   # unconstrained residual variance (weighted)
   residuals <- object$residuals
   # residual degrees of freedom; deliberately that of the unrestricted fit,
@@ -179,9 +177,7 @@ conMLM.mlm <- function(object, constraints = NULL, se = "none",
     b.restr <- matrix(out.QP$solution, ncol = ncol(y))
       colnames(b.restr) <- colnames(b.unrestr)
       rownames(b.restr) <- rownames(b.unrestr)
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol),
-                                  sqrt(.Machine$double.eps),
-                                  control$tol)] <- 0L
+    b.restr <- con_zap_small(b.restr, vcov(object), control$tol)
     # number of iterations
     Niter <- out.solver$Niter
 

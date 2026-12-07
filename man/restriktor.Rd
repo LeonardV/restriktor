@@ -151,7 +151,10 @@ restriktor(object, constraints = NULL, \dots)
       \item \code{maxit} the maximum number of iterations for the 
       optimizer (default = 10000). 
       \item \code{tol} numerical tolerance value. Estimates smaller 
-      than \code{tol} are set to 0.
+      (in absolute value) than \code{tol} are set to 0. By default, the 
+      threshold is \code{sqrt(.Machine$double.eps)} times the standard error 
+      of the estimate (if that is smaller than 1), so that a coefficient that 
+      is small only because its predictor is on a large scale is not set to 0.
     }
     Control options for calculating the chi-bar-square weights:
     \itemize{

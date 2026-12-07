@@ -113,7 +113,7 @@ results_cfa <- goric(fit_cfa,
 results_cfa
 ```
 
-Conclusion: The order-restricted hypothesis ‘H1_cfa’ has $< 1$ times more, so, less, support than its complement. Thus, we did not find support for our hypothesis, that is, there is at least one standardized factor loading less than 0.6 (in absolute sense).
+Conclusion: The order-restricted hypothesis ‘H1_cfa’ has $< 1$ times more, so, less, support than its complement. Thus, we did not find support for our hypothesis. Note that the GORICA weights are about equal (their ratio is about 1); thus, we also did not find convincing support for its complement, that is, for there being at least one standardized factor loading less than 0.6 (in absolute sense).
 
 
 # Example 2: Multiple Group CFA

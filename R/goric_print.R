@@ -447,7 +447,8 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
                  ci_txt(objectnames[1], objectnames[2]), ".\n"))
     } else if (as.numeric(numbers[1]) / as.numeric(numbers[2]) < 1) {
       result <- paste(numbers[1], "/", numbers[2], "< 1", sep = " ")
-      gw_c <- as.numeric(numbers[2]) / as.numeric(numbers[1])
+      # the ratio of the (unrounded) weights, as stored in ratio.gw
+      gw_c <- as.numeric(x$ratio.gw[2, 1])
       if (gw_c > 10000) {
         support_ratio_c <- sprintf("%.2e", gw_c)
       } else {

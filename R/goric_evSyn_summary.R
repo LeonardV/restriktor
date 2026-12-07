@@ -548,7 +548,7 @@ summary.evSyn <- function(object, probs = c(0, .25, .50, .75, 1),
     for (ln in v$conclusion) {
       lead <- nchar(ln) - nchar(sub("^ +", "", ln))
       ext  <- lead + if (grepl("^ *(-|\\*) ", ln)) 2 else 0
-      cat(strwrap(sub("^ +", "", ln), width = getOption("width", 80) - 2, 
+      cat(strwrap(sub("^ +", "", ln), width = min(getOption("width", 80) - 2, .rk_linewidth()), 
                   indent = lead, exdent = ext), sep = "\n")
     }
   }

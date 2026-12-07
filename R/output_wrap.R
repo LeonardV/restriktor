@@ -99,12 +99,28 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
     return(base::cat(..., file = file, sep = sep, fill = fill, labels = labels,
                      append = append))
   }
+  # as base::cat(): if (an element of) 'sep' contains a line break, the output
+  # ends with a line break
+  nlsep <- any(grepl("\n", sep, fixed = TRUE))
   args <- Filter(function(a) length(a) > 0L, args)
-  if (length(args) == 0L) return(invisible(NULL))
-  pieces <- unlist(lapply(args, as.character), use.names = FALSE)
+  if (length(args) == 0L) {
+    if (nlsep) base::cat("\n")
+    return(invisible(NULL))
+  }
+  # as base::cat(): numbers are shown with (at most) getOption("digits")
+  # significant digits
+  pieces <- unlist(lapply(args, function(a) {
+    if (is.double(a) || is.complex(a)) {
+      vapply(unclass(a), format, character(1), digits = getOption("digits"),
+             USE.NAMES = FALSE)
+    } else {
+      as.character(a)
+    }
+  }), use.names = FALSE)
   # as base::cat(): the elements are separated by 'sep' (recycled)
   sep <- rep_len(sep, length(pieces))
   txt <- paste0(paste0(pieces[-length(pieces)], sep[-length(pieces)], collapse = ""),
                 pieces[length(pieces)])
+  if (nlsep) txt <- paste0(txt, "\n")
   base::cat(.rk_wrap(txt), sep = "")
 }

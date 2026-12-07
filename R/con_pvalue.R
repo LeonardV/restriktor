@@ -153,6 +153,16 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
     neq.alt <- ldots$meq.alt
   }
   
+  # do not leave the RNG of the user in a fixed state (set.seed(seed + b))
+  if (!is.null(seed)) {
+    if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      old_seed <- get(".Random.seed", envir = .GlobalEnv)
+      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
+    } else {
+      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+                rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
+    }
+  }
   
   model.org <- model$model.org
   fam <- family(model.org)
@@ -320,6 +330,16 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     neq.alt <- ldots$meq.alt
   }
   
+  # do not leave the RNG of the user in a fixed state (set.seed(seed + b))
+  if (!is.null(seed)) {
+    if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      old_seed <- get(".Random.seed", envir = .GlobalEnv)
+      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
+    } else {
+      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+                rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
+    }
+  }
   
   model.org <- model$model.org
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])

@@ -76,12 +76,19 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   ## Yohai (1987, p. 648). Eq. 4.2, 4.3 and 4.4.
   # (for homoscedastic regression)
   cc <- ifelse(is.null(call.org$c), 4.685061, call.org$c)
-  res <- y - X %*% b.unrestr
+  # prior (inverse-variance) weights: rlm() fits sqrt(w) * y on sqrt(w) * X
+  sqw <- rep(1, nrow(X))
+  if (!is.null(weights) && !identical(call.org[["wt.method"]], "case")) {
+    sqw <- sqrt(weights)
+  }
+  Xw <- sqw * X
+  res <- sqw * (y - X %*% b.unrestr)
   rstar <- res / scale
   a <- mean(tukeyChi(rstar, cc, deriv = 1)^2)
   b <- mean(tukeyChi(rstar, cc, deriv = 2))
   tau2 <- scale^2 * a/b^2
-  Sigma <- tau2 * solve(crossprod(X))
+  Sigma <- tau2 * solve(crossprod(Xw))
+  dimnames(Sigma) <- list(colnames(X), colnames(X))
   # a scale estimate used for the standard errors
   stddev <- sqrt(tau2) #so$stddev
   # residuals
@@ -257,7 +264,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
     
     # compute correct stddev
     scale <- rfit$s
-    res <- y - X %*% b.restr
+    res <- sqw * (y - X %*% b.restr)
     rstar <- res / scale
     a <- mean(tukeyChi(rstar, cc, deriv = 1)^2)
     b <- mean(tukeyChi(rstar, cc, deriv = 2))
@@ -305,7 +312,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   
   OUT$model.org <- object
   OUT$se <- se 
-  OUT$information <- 1 / stddev^2 * crossprod(X)
+  OUT$information <- 1 / stddev^2 * crossprod(Xw)
   if (se != "none") {
     is.augmented <- TRUE
     if (all(c(Amat) == 0)) { 

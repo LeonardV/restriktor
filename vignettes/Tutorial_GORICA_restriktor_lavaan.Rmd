@@ -168,7 +168,7 @@ AIC_weights$ratio_IC_weights["weak",]
 ```
 
 The weak invariance (equal factor loadings) is the best of the set, since it has the lowest value.
-From the AIC weights, we can see that it is about 20 times more supported than configural invariance, and many times more supported than strong and strict invariance.
+From the AIC weights, we can see that it is about `r round(AIC_weights$ratio_IC_weights["weak", "vs_configural"], 1)` times more supported than configural invariance, and many times more supported than strong and strict invariance.
 Therefore, it is unwise to directly compare the values of the latent means across the two groups.
 
 To still show how one can do that using the GORICA, we do proceed here.

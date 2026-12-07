@@ -34,6 +34,14 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     
     if (all(Amat == 0)) {
       stop("restriktor ERROR: no constraints specified!")
+    } else if (nrow(Amat) > meq && type %in% c("a", "global") &&
+               !con_all_active_feasible(Amat, object$rhs)) {
+      stop("restriktor ERROR: hypothesis test type ", 
+           if (type == "a") "A" else "global", " is not available for these ",
+           "restrictions: its null hypothesis sets all restrictions to equalities, ",
+           "which is impossible here (e.g., for a range restriction such as ",
+           "0 < x1 < 1, x1 would have to equal both bounds). Use type = \"B\" ",
+           "(or \"C\").", call. = FALSE)
     } else if (nrow(Amat) > meq) {
       boot <- ldots$boot
       if (!is.null(boot) && boot == "no") {

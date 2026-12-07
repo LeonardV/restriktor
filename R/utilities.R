@@ -399,6 +399,18 @@ identify_messages <- function(x) {
 }
 
 
+# can all restrictions be active (hold as equalities) at the same time? Not, 
+# for example, for range restrictions such as 0 < x1 < 1 (x1 = 0 and x1 = 1).
+con_all_active_feasible <- function(Amat, bvec, tol = sqrt(.Machine$double.eps)) {
+  Amat <- as.matrix(Amat)
+  if (nrow(Amat) == 0L || all(bvec == 0)) {
+    return(TRUE)
+  }
+  x <- MASS::ginv(Amat) %*% bvec
+  all(abs(Amat %*% x - bvec) <= tol * max(1, abs(bvec)))
+}
+
+
 detect_range_restrictions <- function(Amat) {
   n <- nrow(Amat)
   range_restrictions <- matrix(0, ncol = 2, nrow = n)

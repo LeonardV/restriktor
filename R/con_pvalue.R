@@ -387,9 +387,12 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     fit <- do.call("restriktor", CALL)
   } else if (type == "B") {
     # the null distribution of the type B statistic is evaluated at the least
-    # favourable null (all restrictions active), as for the F-bar mixture
+    # favourable null (all restrictions active), as for the F-bar mixture. If 
+    # not all restrictions can be active at the same time (e.g., range 
+    # restrictions), the inequality restricted fit is used.
     CALL <- list(object = model.org, constraints = Amat, 
-                 rhs = bvec, neq = nrow(Amat), 
+                 rhs = bvec, 
+                 neq = if (con_all_active_feasible(Amat, bvec)) nrow(Amat) else meq, 
                  control = control, se = "none", mix_weights = "none")
                     
     fit <- do.call("restriktor", CALL)

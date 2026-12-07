@@ -67,11 +67,14 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
   out.rest <- as.data.frame(out.rest)
   
   
-  if (length(x) > 1L) {
+  if (length(x) > 1L || !is.null(attr(x, "not.available"))) {
     cat("\nConstraint matrix:\n")
     print(out.rest, quote = FALSE, scientific = FALSE)
     
     cat("\n\nOverview of all available hypothesis tests:\n")
+    if (is.null(x$global) && is.null(x$A)) {
+      cat("\n")
+    }
     
     if (!is.null(x$global)) {
       cat("\nGlobal test: H0: all parameters are restricted to be equal (==)\n", 
@@ -153,6 +156,11 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
         cat("Note: All tests are based on a mixture of F-distributions", 
             "\n      (Type C test is not applicable because of equality restrictions.)\n\n")
       }
+    }
+    if (!is.null(attr(x, "not.available"))) {
+      cat("Note: The global test and the type A test are not available, because",
+          "\n      not all restrictions can be equalities at the same time",
+          "\n      (e.g., range restrictions such as 0 < x1 < 1).\n\n")
     }
 
   } else {

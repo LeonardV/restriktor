@@ -538,10 +538,8 @@ Hm <- "(HC_Anx, HC_Valu) > (HC_UncCon, HC_StudProg, HC_SelBel) > (HC_Plan, HC_Di
 #
 # Function to write abs() around the parameter names
 add_abs_to_names <- function(hyp) {
-  names <- unlist(regmatches(hyp, gregexpr("[A-Za-z_]+", hyp)))
-  for (name in unique(names)) {
-    hyp <- gsub(paste0(name), paste0("abs(", name, ")"), hyp)
-  }
+  # a name starts with a letter or underscore and can contain letters, digits, underscores, and dots
+  hyp <- gsub("(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_.]*)", "abs(\\1)", hyp, perl = TRUE)
   return(hyp)
 }
 #

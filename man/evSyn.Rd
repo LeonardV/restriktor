@@ -444,7 +444,12 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   (\code{CI = TRUE} or \code{\link{evSyn_CI}}) are based on Rubin's rules. This is not meant for different 
   analyses of the same data (e.g., a multiverse analysis). Alternatively, the MI estimates (i.e., the estimates pooled over the imputed data sets) and their 
   covariance matrix (the total covariance matrix from Rubin's rules) can be used as input to 
-  \code{\link{goric}}.}
+  \code{\link{goric}}.
+  Only for estimates and their covariance matrices as input (\code{evSyn_est} and \code{evSyn_escalc}),
+  additional arguments are passed on to \code{\link{goric}} (e.g., \code{Heq} or \code{mix_weights}).
+  For the other types of input, an argument that is not an argument of the \code{evSyn_xxx} function used
+  (e.g., a misspelled argument name, or \code{penalty_factor} with IC values as input) gives an error,
+  instead of being ignored.}
 }
 
 \details{

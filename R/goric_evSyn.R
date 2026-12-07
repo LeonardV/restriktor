@@ -511,6 +511,31 @@
   args
 }
 
+# Helper: the evSyn_xxx() functions that do not pass '...' on to goric() 
+# (evSyn_LL(), evSyn_ICvalues(), evSyn_ICweights(), evSyn_ICratios(); and 
+# evSyn_gorica() via evSyn_LL()) should not ignore arguments in '...' silently: 
+# e.g., a misspelled argument name (study_weigths) would otherwise lead to 
+# another analysis than intended, without any notice. (For estimates as input, 
+# goric() gives an error for unknown arguments.)
+# 'allowed': arguments that evSyn() passes on and handles itself (CI = TRUE 
+# gives a message in evSyn() for these types of input).
+.evSyn_check_dots <- function(dots, allowed = c("CI", "CI_level", "CI_B")) {
+  if (length(dots) == 0L) return(invisible(TRUE))
+  nms <- names(dots)
+  if (is.null(nms)) nms <- rep("", length(dots))
+  if (any(!nzchar(nms))) {
+    stop("\nrestriktor ERROR: ", sum(!nzchar(nms)), " unnamed argument(s) cannot be matched; ",
+         "please specify the arguments (other than 'object') by name.", call. = FALSE)
+  }
+  unknown <- setdiff(nms, allowed)
+  if (length(unknown) > 0L) {
+    stop("\nrestriktor ERROR: Unknown argument(s) for this type of input: ", 
+         paste(unknown, collapse = ", "), ". Please check the spelling; note that not all ",
+         "arguments are available for each type of input (see ?evSyn).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 # Helper: check and match the argument 'order_studies': "input_order",
 # "ascending", "descending", or a numeric vector (a permutation of 1:S; see
 # .validate_order_studies()).
@@ -1407,6 +1432,9 @@ evSyn_LL <- function(object, ..., PT = list(),
                      study_weights = NULL,
                      penalty_factor = 2) {
   
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
+  
   .check_penalty_factor(penalty_factor)
   
   if (missing(type_ev)) 
@@ -1725,6 +1753,9 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
                            study_names = c(),
                            study_weights = NULL) {
   
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
+  
   if (missing(type_ev)) 
     type_ev <- "added"
   type_ev <- .evSyn_type_ev_IC(type_ev, "IC values")
@@ -1963,6 +1994,9 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
                             order_studies = c("input_order", "ascending", "descending"),
                             study_names = c(),
                             study_weights = NULL) {
+  
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
   
   if (missing(type_ev)) 
     type_ev <- "added"
@@ -2214,6 +2248,9 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
                            order_studies = c("input_order", "ascending", "descending"),
                            study_names = c(),
                            study_weights = NULL) {
+  
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
   
   if (missing(type_ev)) 
     type_ev <- "added"

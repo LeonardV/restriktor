@@ -37,6 +37,10 @@ options(width = 200)
 # The package is loaded here already, since its data sets are used before
 # the (visible) code in which the package is loaded.
 library(restriktor)
+# metafor and metadat (data of Example 2) are suggested packages:
+# the code that needs them is only run when they are installed
+has_metafor <- requireNamespace("metafor", quietly = TRUE) &&
+  requireNamespace("metadat", quietly = TRUE)
 ```
 
 
@@ -257,6 +261,17 @@ In this example, the conclusion will not change when one of the studies is left 
 ---
 
 ## Example 2: Comparing surgical and non-surgical treatments for periodontal disease
+
+`r if (!has_metafor) "*Note: the R packages metafor and metadat are not installed. Therefore, the code from here on is shown but not run, and its results are not available.*"`
+
+```{r, include=FALSE}
+# From here on, all code uses the data of Example 2: without metafor and metadat,
+# the chunks are not run and the results in the text are replaced by a remark
+knitr::opts_chunk$set(eval = has_metafor)
+if (!has_metafor) {
+  knitr::knit_hooks$set(evaluate.inline = function(code, envir) "(not available)")
+}
+```
 
 
 &nbsp;

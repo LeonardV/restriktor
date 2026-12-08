@@ -3,8 +3,10 @@ plot.evSyn <- function(x, output_type = "gorica_weights",
                        xlab_unordered = NULL, 
                        angle_x = 30, # Sometimes the labels do not fit, then adjusting the angle can help.
                        ...) {
-  if (!output_type %in% c("gorica_weights", "ll_weights")) {
-    stop("restriktor ERROR: output_type must be gorica_weights or ll_weights", call. = FALSE)
+  if (!is.character(output_type) || length(output_type) != 1L || is.na(output_type) ||
+      !output_type %in% c("gorica_weights", "ll_weights")) {
+    stop("restriktor ERROR: output_type must be \"gorica_weights\" or \"ll_weights\" (a single character string).", 
+         call. = FALSE)
   }
   
   
@@ -94,7 +96,7 @@ plot.evSyn <- function(x, output_type = "gorica_weights",
               "The order of the ", units_low, " can be found via $order_studies.")
     }
     
-    Name_studies <- factor(xlab, levels = xlab) 
+    Name_studies <- factor(xlab, levels = unique(xlab)) 
     #angle_x = 30
     vjust_x = 1 # 0: bottom-aligned to 1: is top-aligned
     hjust_x = 1 # right-aligned
@@ -104,7 +106,7 @@ plot.evSyn <- function(x, output_type = "gorica_weights",
     # angle_x = 0
     # vjust_x = 0.5 # centered vertically
     # hjust_x = 0.5 # centered horizontally
-    Name_studies <- factor(x$study_names, levels = x$study_names)
+    Name_studies <- factor(x$study_names, levels = unique(x$study_names))
     #angle_x = 30
     vjust_x = 1 # 0: bottom-aligned to 1: is top-aligned
     hjust_x = 1 # right-aligned
@@ -113,12 +115,24 @@ plot.evSyn <- function(x, output_type = "gorica_weights",
     if (length(xlab_unordered) != S) {
       stop("restriktor ERROR: Length of xlab_unordered (", length(xlab_unordered), ") must match the number of ", units_low, " (", S, ").", call. = FALSE)
     }
-    Name_studies <- factor(xlab_unordered[x$order_studies], levels = xlab_unordered[x$order_studies]) 
+    Name_studies <- factor(xlab_unordered[x$order_studies], levels = unique(xlab_unordered[x$order_studies])) 
     #angle_x = 30
     vjust_x = 1 # 0: bottom-aligned to 1: is top-aligned
     hjust_x = 1 # right-aligned
   } 
 
+
+  # The labels on the x-axis must be unique (they are the levels of a factor)
+  if (anyDuplicated(as.character(Name_studies)) > 0L) {
+    lab_src <- if (!is.null(xlab)) "xlab" else if (!is.null(xlab_unordered)) "xlab_unordered" else 
+      "the study names in the evSyn object ($study_names)"
+    stop("restriktor ERROR: The labels of the ", units_low, " on the x-axis must be unique, but ", 
+         lab_src, " contains duplicates (", 
+         paste(sQuote(unique(as.character(Name_studies)[duplicated(as.character(Name_studies))]), FALSE), 
+               collapse = ", "), "). ",
+         if (is.null(xlab) && is.null(xlab_unordered)) "Use the argument xlab to specify unique labels." else "",
+         call. = FALSE)
+  }
 
   # Create data frames for individual and cumulative weights
   if (all(is.na(weight_m))) {
@@ -177,7 +191,15 @@ plot.evSyn <- function(x, output_type = "gorica_weights",
     # ColorBrewer's most colorblind-friendly qualitative palette is "Set2". 
     #"Dark2" is also good for print.
     # Reverse colors such that unc or compl always has the same color
-    ggplot2::scale_color_brewer(type = 'qual', direction = -1, palette = 'Dark2') 
+    # (the "Dark2" palette has 8 colors; with more hypotheses, the default 
+    # color scale of ggplot2 is used)
+    { 
+      if (NrHypos_incl <= 8) {
+        ggplot2::scale_color_brewer(type = 'qual', direction = -1, palette = 'Dark2') 
+      } else {
+        ggplot2::scale_color_hue(direction = -1)
+      }
+    }
     
 
   if (NrHypos_incl == 2) {

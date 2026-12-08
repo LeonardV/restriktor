@@ -23,29 +23,10 @@ leave1studyout.evSyn <- function(object, ...) {
   type_ev <- object$type_ev
   S <- object$n_studies
   
-  if (is.null(object$GORICA_m)) {
-    IC_m <- switch(
-      type,
-      goric   = object$GORIC_m,
-      goricc  = object$GORICC_m,
-      gorica  = object$GORICA_m,
-      goricac = object$GORICAC_m
-    )
-  } else {
-    IC_m <- object$GORICA_m
-  }
-  
-  if (is.null(object$GORICA_weight_m)) {
-    ICw_m <- switch(
-      type,
-      goric   = object$GORIC_weight_m,
-      goricc  = object$GORICC_weight_m,
-      gorica  = object$GORICA_weight_m,
-      goricac = object$GORICAC_weight_m
-    )
-  } else {
-    ICw_m <- object$GORICA_weight_m
-  }
+  # The IC values and IC weights are stored as GORICA_m and GORICA_weight_m, 
+  # whatever the type (goric, goricc, gorica, or goricac).
+  IC_m  <- object$GORICA_m
+  ICw_m <- object$GORICA_weight_m
   
   # Input consisting of IC weights or ratios of IC weights: there are no IC
   # values, but differences in IC values can be derived (these suffice, since

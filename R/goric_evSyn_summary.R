@@ -123,6 +123,9 @@
   best    <- v$best
   rates   <- v$ratios_rates
   others  <- hn[hn != best]
+  # hypotheses with the same final weight as the best one (a tie)
+  tied <- others[!is.na(final_w[others]) & !is.na(final_w[best]) & 
+                   abs(final_w[others] - final_w[best]) <= eps * max(1, abs(final_w[best]))]
   fmt <- function(val) {
     if (is.na(val)) return("NA")
     if (abs(val) >= 1000 || (abs(val) <= 0.001 && val != 0)) sprintf("%.2e", val) else sprintf("%.2f", val)
@@ -149,8 +152,13 @@
     gm <- rates[i, "Geom. mean"]; ER <- rates[i, "ER"]; SR <- rates[i, "SR"]
     ceil_n <- if ("Ceiling" %in% colnames(rates)) rates[i, "Ceiling"] else NA
     fin <- final_w[best] / final_w[other]
-    txt <- paste0("  * Final: ", sQuote(best), " has ", fmt(fin),
-                  " times more support than ", sQuote(other), ci_txt(best, other), ".")
+    txt <- if (other %in% tied) {
+      paste0("  * Final: ", sQuote(best), " and ", sQuote(other), " have the same support (ratio of final ",
+             type_label, " weights = ", fmt(fin), ")", ci_txt(best, other), ".")
+    } else {
+      paste0("  * Final: ", sQuote(best), " has ", fmt(fin),
+             " times more support than ", sQuote(other), ci_txt(best, other), ".")
+    }
     if (is.na(gm) || is.na(ER)) {
       return(c(txt, paste0("    (The variability over the ", units, " could not be determined for this comparison.)")))
     }
@@ -218,6 +226,14 @@
 
   out <- character(0)
 
+  # Tie: other hypotheses with the same final weight as the best one
+  if (length(tied) > 0L) {
+    out <- c(out, paste0("- Note: The hypotheses ", paste(sQuote(c(best, tied)), collapse = ", "),
+                         " have the same (highest) final ", type_label, " weight, so there is no single ",
+                         "best hypothesis. Below, the first one (", sQuote(best), ") is used as the best ",
+                         "hypothesis; it is not preferred over ", paste(sQuote(tied), collapse = ", "), "."))
+  }
+
   if (!is.null(failsafe) && best == failsafe) {
     # The failsafe is the best: all (order-restricted) hypotheses are weak.
     out <- c(out, paste0("- The failsafe hypothesis ", sQuote(failsafe), " has the highest final ",
@@ -228,13 +244,19 @@
     for (o in others) out <- c(out, pair_text(o))
   } else if (!is.null(failsafe)) {
     # Step 1: best versus failsafe
-    out <- c(out, paste0("- Step 1: The order-restricted hypothesis ", sQuote(best),
-                         " is the best in the set, as it has the highest final ", type_label, " weight. ",
-                         "Since it has a higher weight than the failsafe hypothesis ", sQuote(failsafe),
-                         ", it is not considered weak:"))
+    out <- c(out, if (failsafe %in% tied) {
+      paste0("- Step 1: The order-restricted hypothesis ", sQuote(best),
+             " has the same final ", type_label, " weight as the failsafe hypothesis ", sQuote(failsafe),
+             ". Hence, it is not better than the failsafe hypothesis, and it should be considered weak:")
+    } else {
+      paste0("- Step 1: The order-restricted hypothesis ", sQuote(best),
+             " is the best in the set, as it has the highest final ", type_label, " weight. ",
+             "Since it has a higher weight than the failsafe hypothesis ", sQuote(failsafe),
+             ", it is not considered weak:")
+    })
     out <- c(out, pair_text(failsafe))
     i_fs <- match(failsafe, others)
-    if (rates[i_fs, "ER"] < ER_cut - eps) {
+    if (!is.na(rates[i_fs, "ER"]) && rates[i_fs, "ER"] < ER_cut - eps) {
       out <- c(out, paste0("    Notably, since ER < ", fmt(ER_cut), ", ", sQuote(best),
                            " is weak (i.e., not better than ", sQuote(failsafe), ") in some ", units,
                            "; keep this in mind in Step 2."))
@@ -288,8 +310,8 @@ evSyn_variability <- function(object, probs = c(0, .25, .50, .75, 1)) {
     stop("\nrestriktor ERROR: The object should be of class 'evSyn' ",
          "(i.e., output from the evSyn() function).", call. = FALSE)
   }
-  if (!is.numeric(probs) || any(is.na(probs)) || any(probs < 0 | probs > 1)) {
-    stop("\nrestriktor ERROR: The argument 'probs' should contain probabilities (in between 0 and 1).",
+  if (!is.numeric(probs) || length(probs) == 0L || any(is.na(probs)) || any(probs < 0 | probs > 1)) {
+    stop("\nrestriktor ERROR: The argument 'probs' should contain at least one probability (in between 0 and 1).",
          call. = FALSE)
   }
   x <- object
@@ -350,6 +372,7 @@ summary.evSyn <- function(object, probs = c(0, .25, .50, .75, 1),
     order_studies = x[["order_studies"]],
     study_names = x[["study_names"]],
     study_weights = x[["study_weights"]],
+    penalty_factor = x[["penalty_factor"]],
     hypotheses = x[["hypotheses"]],
     GORICA_weight_m = x[["GORICA_weight_m"]],
     GORICA_m = x[["GORICA_m"]],
@@ -605,7 +628,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     if (!is.null(sw_col)) {
       input_gw <- cbind(input_gw[, 1, drop = FALSE], "study weight" = sw_col, input_gw[, -1, drop = FALSE])
     }
-    captured_output <- capture.output(print(input_gw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(input_gw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -616,7 +639,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     formatted_gv <- apply(x[["GORICA_m"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
     input_gv <- cbind(1:S, formatted_gv)
     colnames(input_gv)[1] <- paste0("   ", unit_cap, " nr.")
-    captured_output <- capture.output(print(input_gv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(input_gv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -627,7 +650,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     formatted_llw <- apply(x[["LL_weights_m"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
     input_llw <- cbind(1:S, formatted_llw)
     colnames(input_llw)[1] <- paste0("   ", unit_cap, " nr.")
-    captured_output <- capture.output(print(input_llw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(input_llw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -638,7 +661,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     formatted_llv <- apply(x[["LL_m"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
     input_llv <- cbind(1:S, formatted_llv)
     colnames(input_llv)[1] <- paste0("   ", unit_cap, " nr.")
-    captured_output <- capture.output(print(input_llv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(input_llv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -649,7 +672,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     formatted_ptv <- apply(x[["PT_m"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
     input_ptv <- cbind(1:S, formatted_ptv)
     colnames(input_ptv)[1] <- paste0("   ", unit_cap, " nr.")
-    captured_output <- capture.output(print(input_ptv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(input_ptv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -662,7 +685,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     formatted_gw <- apply(x[["GwRatio_m"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
     input_gw <- cbind(1:S, formatted_gw)
     colnames(input_gw)[1] <- paste0("   ", unit_cap, " nr.")
-    captured_output <- capture.output(print(input_gw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(input_gw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -673,7 +696,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     formatted_gv <- apply(x[["ICdiff_m"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
     input_gv <- cbind(1:S, formatted_gv)
     colnames(input_gv)[1] <- paste0("   ", unit_cap, " nr.")
-    captured_output <- capture.output(print(input_gv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(input_gv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -696,7 +719,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   if (!is.null(x[["Cumulative_GORICA_weights"]])) {
     cat(paste0("\n    ", type_label, " weights:\n"))
     formatted_cgw <- apply(x[["Cumulative_GORICA_weights"]][1:S, , drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_cgw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_cgw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -705,7 +728,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   if (!is.null(x[["Cumulative_GORICA"]])) {
     cat(paste0("\n    ", type_label, " values:\n"))
     formatted_cgv <- apply(x[["Cumulative_GORICA"]][1:S, , drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_cgv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_cgv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -714,7 +737,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   if (!is.null(x[["Cumulative_LL_weights"]])) {
     cat("\n    Log-likelihood weights:\n")  
     formatted_cllw <- apply(x[["Cumulative_LL_weights"]][1:S, , drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_cllw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_cllw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -723,7 +746,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   if (!is.null(x[["LL_m"]])) {
     cat("\n    Log-likelihood values:\n")  
     formatted_cllv <- apply(x[["Cumulative_LL"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_cllv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_cllv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -732,7 +755,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   if (!is.null(x[["PT_m"]])) {
     cat("\n    Penalty term values:\n")  
     formatted_cptv <- apply(x[["Cumulative_PT"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_cptv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_cptv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -743,7 +766,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     cat(paste0("\n    ", "Ratio of ", type_label, " weights",
                "\n    ", "(versus reference hypothesis ", names(x[["Href"]]), "):\n"))
     formatted_crgw <- apply(x[["Cumulative_ratioICweights"]][1:S, , drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_crgw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_crgw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -754,7 +777,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     cat(paste0("\n    ", "Difference in ", type_label, " values",
                "\n    ", "(versus reference hypothesis ", names(x[["Href"]]), "):\n"))
     formatted_cgv <- apply(x[["Cumulative_ICdiff"]][1:S, , drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_cgv, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_cgv, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -763,7 +786,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   
   cat("\nFinal results:\n")
   formatted_final <- apply(x[["Final_Cumulative_results"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
-  captured_output <- capture.output(print(formatted_final, row.names = TRUE, right = TRUE, quote = "FALSE"))
+  captured_output <- capture.output(print(formatted_final, row.names = TRUE, right = TRUE, quote = FALSE))
   adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
   cat(paste0(adjusted_output, "\n"), sep = "")
   if (any(grepl("^prior .* weights$", rownames(x[["Final_Cumulative_results"]])))) {
@@ -793,7 +816,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   if (!is.null(x[["Final_ratio_GORICA_weights"]])) {
     cat(paste0("\n    ", type_label, " weights:\n"))
     formatted_frgw <- apply(x[["Final_ratio_GORICA_weights"]], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_frgw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_frgw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -802,7 +825,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   if (!is.null(x[["Final_ratio_LL_weights"]])) {
     cat("\n    Log-likelihood weights:\n")  
     formatted_frllw <- apply(x[["Final_ratio_LL_weights"]], c(1,2), function(x) format_numeric(x, digits = digits))
-    captured_output <- capture.output(print(formatted_frllw, row.names = TRUE, right = TRUE, quote = "FALSE"))
+    captured_output <- capture.output(print(formatted_frllw, row.names = TRUE, right = TRUE, quote = FALSE))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")
     cat("    ---\n")
@@ -812,11 +835,15 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   .evSyn_print_variability(x[["variability"]], type_ev = type_ev, type_label = type_label, digits = digits)
   
   cat("\n")
-  message(x[["messages"]]$mix_weights)
+  if (!is.null(x[["messages"]]$mix_weights)) message(x[["messages"]]$mix_weights)
   
   if (!is.null(x[["messageAdded"]])) {
     cat("\n")
     message(x[["messageAdded"]])
   }
   
+  # note on a penalty factor other than 2 (as in print.evSyn())
+  .evSyn_penalty_factor_note(x[["penalty_factor"]], type_label)
+  
+  invisible(x)
 }

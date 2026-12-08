@@ -402,8 +402,8 @@ fit1.con <- restriktor(fit1.lm, constraints = ' GroupActive  < GroupPassive < Gr
 summary(fit1.con)
 
 # Or in matrix notation.
-myConstraints1 <- rbind(c(-1, 1, 0),
-                        c( 0,-1, 1))
+myConstraints1 <- rbind(c(-1, 0,  1),
+                        c( 0, 1, -1))
 myRhs1 <- rep(0L, nrow(myConstraints1)) 
 myNeq1 <- 0
 

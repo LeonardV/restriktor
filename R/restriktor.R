@@ -31,11 +31,39 @@ restriktor <- function(object, constraints = NULL, ...) {
       stop("Restriktor Error: ", paste(sQuote(names(arguments[pm.idx])), collapse = " and "), " invalid argument(s).")
     }
 
-    if (!is.null(arguments$missing) &&
-        tolower(arguments$missing) %in% c("fiml", "em", "two.stage", "twostage") &&
-        !(class(object)[1] %in% c("lm", "aov"))) {
-      stop("restriktor ERROR: missing = \"fiml\" is currently only available for objects of class lm.",
-           call. = FALSE)
+    # 'missing' and 'auxiliary' are only available for objects of class lm
+    # (conLM.lm() checks them there). For the other classes they were silently
+    # ignored, also when invalid: check them here, and do not pass them on.
+    if (!(class(object)[1] %in% c("lm", "aov"))) {
+      # (the names may be abbreviated)
+      arg.names <- pnames[pm]
+      idx.miss <- which(arg.names == "missing")
+      idx.aux  <- which(arg.names == "auxiliary")
+      if (length(idx.miss) > 0L) {
+        miss <- arguments[[idx.miss[1L]]]
+        if (!is.character(miss) || length(miss) != 1L || is.na(miss) ||
+            !(tolower(miss) %in% c("none", "listwise", "fiml", "em", 
+                                   "two.stage", "twostage"))) {
+          stop("restriktor ERROR: missing method ", 
+               sQuote(paste(format(miss), collapse = ", ")),
+               " unknown. Choose from \"none\" (listwise deletion) or \"fiml\"", 
+               " (objects of class lm only).", call. = FALSE)
+        }
+        if (tolower(miss) != "none" && tolower(miss) != "listwise") {
+          stop("restriktor ERROR: missing = \"fiml\" is currently only available for objects of class lm.",
+               call. = FALSE)
+        }
+      }
+      if (length(idx.aux) > 0L && length(arguments[[idx.aux[1L]]]) > 0L) {
+        stop("restriktor ERROR: auxiliary variables are only used when missing = \"fiml\", ",
+             "which is currently only available for objects of class lm.", call. = FALSE)
+      }
+      if (length(c(idx.miss, idx.aux)) > 0L) {
+        # call again without them (they have no meaning for this class)
+        mc <- match.call()
+        mc[names(arguments)[c(idx.miss, idx.aux)]] <- NULL
+        return(eval(mc, parent.frame()))
+      }
     }
   }
 
@@ -57,8 +85,10 @@ restriktor <- function(object, constraints = NULL, ...) {
   } else if (class(object)[1] == "mlm") {
     conMLM(object, constraints, ...)
   } else {
-    stop("Restriktor Error: I don't know how to handles objects of class", 
-         paste(class(object), sep = ","), call. = FALSE)
+    stop("restriktor ERROR: objects of class ", sQuote(class(object)[1]), 
+         " are not supported (class: ", paste(class(object), collapse = ", "), 
+         "). restriktor() works for objects fitted with aov(), lm() (including", 
+         " multivariate lm), MASS::rlm() and glm().", call. = FALSE)
   } 
   # the call as given by the user (instead of the internal call, which shows
   # the arguments passed via '...' as ..1, ..2); not when the arguments are 

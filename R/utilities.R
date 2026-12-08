@@ -176,25 +176,32 @@ expand_compound_constraints <- function(hyp_list) {
 coef.restriktor <- function(object, ..., which = c("restr", "unrestr"))  {
   which <- match.arg(which)
   
-  # kies basis coefs
+  # the (restricted or unrestricted) coefficients
   b_name <- if (which == "restr") "b.restr" else "b.unrestr"
   if (is.null(object[[b_name]])) {
-    stop(sprintf("Object heeft geen '%s'.", b_name), call. = FALSE)
+    stop(sprintf("\nrestriktor ERROR: the object has no element '%s'.", b_name), call. = FALSE)
   }
   b_base <- object[[b_name]]
   
-  # definities (:=) toepassen op dezelfde basisvector
+  # the defined parameters (:=), evaluated in the same coefficients
   b_def <- NULL
   has_defs <- !is.null(object$parTable$op) && any(object$parTable$op == ":=")
   if (has_defs) {
     if (is.null(object$CON$def.function) || !is.function(object$CON$def.function)) {
-      stop("Definitie-parameters (':=') aanwezig, maar object$CON$def.function ontbreekt.", call. = FALSE)
+      stop("\nrestriktor ERROR: the object has defined parameters (':='), but ",
+           "object$CON$def.function is missing.", call. = FALSE)
     }
     b_def <- object$CON$def.function(b_base)
   }
   
   if (inherits(object, "conMLM")) {
-    OUT <- rbind(b_base, b_def)
+    # a (parameters x responses) matrix. The defined parameters are not 
+    # specific to one response, so they cannot be added as a row (they would
+    # be recycled over the responses): they are returned as an attribute.
+    OUT <- b_base
+    if (length(b_def) > 0L) {
+      attr(OUT, "defined") <- b_def
+    }
   } else {
     OUT <- c(b_base, b_def)
   }
@@ -294,8 +301,39 @@ con_zap_small <- function(b, VCOV, tol = NULL) {
 }
 
 
+# The log-likelihood of the restricted model, as an object of class "logLik".
+# df is the number of free parameters: the regression coefficients minus the
+# number of (linearly independent) equality restrictions, plus the nuisance
+# parameters (the residual variance; for an mlm the residual (co)variances;
+# none for, e.g., a binomial or poisson glm). Inequality restrictions do not
+# reduce df, so AIC() and BIC() do not reward them; use goric() for an
+# information criterion that does.
 logLik.restriktor <- function(object, ...) {
-  return(object$loglik)
+  val <- as.numeric(object$loglik)
+  meq <- object$neq
+  rank_eq <- 0L
+  if (!is.null(meq) && meq > 0L) {
+    rank_eq <- qr(object$constraints[seq_len(meq), , drop = FALSE])$rank
+  }
+  n_nuis <- tryCatch(nuisance_info_restriktor(object)$n_nuis, 
+                     error = function(e) NA_real_)
+  nobs <- if (identical(object$missing, "fiml")) {
+    object$fiml$N
+  } else {
+    w <- object$model.org$prior.weights
+    if (is.null(w)) w <- object$model.org$weights
+    if (inherits(object, "conRLM") || is.null(w)) NROW(object$residuals) else sum(w != 0)
+  }
+  # (FIML: the log-likelihood is that of the joint model of the response and
+  # the predictors, for which the number of parameters is not available)
+  attr(val, "df") <- if (identical(object$missing, "fiml")) {
+    NA_real_ 
+  } else {
+    length(object$b.restr) - rank_eq + n_nuis
+  }
+  attr(val, "nobs") <- nobs
+  class(val) <- "logLik"
+  val
 }
 
 
@@ -453,7 +491,9 @@ detect_range_restrictions <- function(Amat) {
 # largest single line-level costs in a benchmark() profile (around a fifth
 # of total self time), well ahead of any of the actual numerical work
 # (constrained optimization, GORICA penalty calculation). Behavior is
-# unchanged: same sort-by-rhs-descending (order() is a stable sort either
+# unchanged (except that the remaining rows are now returned in the order in
+# which they were specified, instead of sorted by rhs; the sort is only used
+# internally): same sort-by-rhs-descending (order() is a stable sort either
 # way, so tied rows keep their original relative order exactly as before),
 # same "duplicate constraint ROWS keep only the one with the largest rhs"
 # dedup rule (duplicated() on a matrix is already row-wise -- see
@@ -510,7 +550,8 @@ remove_redundant_constraints <- function(constraints, rhs, meq = 0L) {
   # benchmark()): without duplicated rows (also not in the opposite
   # direction), nothing is redundant or conflicting here.
   if (nr == 1L || !anyDuplicated(rbind(Amat, -Amat))) {
-    return(list(constraints = unname(Amat), rhs = unname(bvec), meq = sum(eq)))
+    # (in the order in which the restrictions were specified)
+    return(list(constraints = unname(constraints), rhs = unname(rhs), meq = meq))
   }
 
   row_key <- function(A) {
@@ -568,6 +609,34 @@ remove_redundant_constraints <- function(constraints, rhs, meq = 0L) {
     }
   }
   
-  list(constraints = unname(Amat[keep, , drop = FALSE]), 
-       rhs = unname(bvec[keep]), meq = sum(eq[keep])) 
+  # the remaining restrictions, in the order in which they were specified 
+  # (the equality restrictions are the first meq rows there as well)
+  kept <- sort(ord[keep])
+  list(constraints = unname(constraints[kept, , drop = FALSE]), 
+       rhs = unname(rhs[kept]), meq = sum(eq[keep])) 
+}
+
+
+# 'se' must be a single character string (the value itself is checked by the
+# con*() functions)
+con_check_se <- function(se) {
+  if (!is.character(se) || length(se) != 1L || is.na(se)) {
+    stop("\nrestriktor ERROR: 'se' must be a single character string, e.g., ",
+         "se = \"standard\".", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+
+# se = "boot.model.based" (residual bootstrap) is not available for
+# restrictions that involve the intercept. Any restriction with a non-zero
+# coefficient for the intercept counts (not only a coefficient of exactly 1).
+con_check_boot_intercept <- function(object, Amat) {
+  int.idx <- which(colnames(model.matrix(object)) == "(Intercept)")
+  if (attr(object$terms, "intercept") && length(int.idx) == 1L && 
+      any(Amat[, int.idx] != 0)) {
+    stop("\nrestriktor ERROR: no restrictions on intercept possible",
+         " for 'se = boot.model.based' bootstrap method.", call. = FALSE)
+  }
+  invisible(TRUE)
 }

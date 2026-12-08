@@ -125,6 +125,22 @@ fiml_lm_data <- function(object, auxiliary = c()) {
     }
   }
 
+  # the data are recovered from the model call; check that they are still the
+  # data the model was fitted on (the complete cases must reproduce the
+  # response and the model matrix of the fitted model)
+  cc <- stats::complete.cases(y, X)
+  mm <- model.matrix(object)
+  mm <- mm[, colnames(mm) != "(Intercept)", drop = FALSE]
+  yo <- model.response(model.frame(object))
+  if (sum(cc) != NROW(mm) ||
+      !isTRUE(all.equal(unname(X[cc, , drop = FALSE]), unname(mm), 
+                        check.attributes = FALSE)) ||
+      !isTRUE(all.equal(as.numeric(y[cc]), as.numeric(yo)))) {
+    stop("\nrestriktor ERROR: missing = \"fiml\": the data recovered from the model call ",
+         "differ from the data the model was fitted on. The data set seems to have ",
+         "changed since the model was fitted; please refit the model.", call. = FALSE)
+  }
+
   Z <- cbind(y, X, A)
   colnames(Z)[1L] <- deparse(form[[2L]])
 

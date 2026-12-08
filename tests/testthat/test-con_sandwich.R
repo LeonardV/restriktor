@@ -1,24 +1,26 @@
 # =============================================================================
 # Tests: con_sandwich.R (sandwich, bread, estfun, meatHC)
 #
-# Twee exacte referenties:
-#  1. inactieve restricties: alle HC-types moeten sandwich::vcovHC() exact
-#     reproduceren (b.restr == b.unrestr, augmentatie is een no-op).
-#  2. equality constraint x1 == x2: identiek aan het geherparametriseerde
-#     model y ~ I(x1 + x2) + ..., dus V == J %*% vcovHC(reduced) %*% t(J).
+# Two exact references:
+#  1. inactive restrictions: all HC types must reproduce sandwich::vcovHC()
+#     exactly (b.restr == b.unrestr, the augmentation is a no-op).
+#  2. equality constraint x1 == x2: identical to the reparametrised
+#     model y ~ I(x1 + x2) + ..., so V == J %*% vcovHC(reduced) %*% t(J).
 # =============================================================================
 
-skip_if_not_installed("sandwich")
+# The sandwich package is needed as the reference and for se = "HAC",
+# "kernHAC" and "NeweyWest"; the tests that use it are skipped when it is not
+# installed. The HC standard errors of restriktor itself do not need it.
 
 set.seed(1234)
 n_sw  <- 100
 x1_sw <- rnorm(n_sw); x2_sw <- rnorm(n_sw); x3_sw <- rnorm(n_sw)
-# heteroskedastische fouten zodat de HC-correcties er echt toe doen
+# heteroskedastic errors such that the HC corrections really matter
 e_sw  <- rnorm(n_sw, sd = 0.5 + 0.8 * abs(x1_sw))
 y_sw  <- 1 + 0.5 * x1_sw + 0.6 * x2_sw - 0.3 * x3_sw + e_sw
 df_sw <- data.frame(y = y_sw, x1 = x1_sw, x2 = x2_sw, x3 = x3_sw)
 
-# J-matrix voor herparametrisatie b(x1) == b(x2): b_vol = J %*% b_gereduceerd
+# J matrix for the reparametrisation b(x1) == b(x2): b_full = J %*% b_reduced
 J_sw <- rbind(c(1, 0, 0),
               c(0, 1, 0),
               c(0, 1, 0),
@@ -30,7 +32,8 @@ hc_types_sw <- c("const", "HC0", "HC1", "HC2", "HC3", "HC4", "HC4m", "HC5")
 # conLM
 # -----------------------------------------------------------------------------
 
-test_that("conLM: inactieve restricties reproduceren sandwich::vcovHC exact", {
+test_that("conLM: inactive restrictions reproduce sandwich::vcovHC exactly", {
+  skip_if_not_installed("sandwich")
   fit <- lm(y ~ x1 + x2 + x3, data = df_sw)
   for (tp in hc_types_sw) {
     z <- restriktor(fit, constraints = "x1 > -100; x2 > -100", se = tp,
@@ -40,10 +43,11 @@ test_that("conLM: inactieve restricties reproduceren sandwich::vcovHC exact", {
   }
 })
 
-test_that("conLM: equality constraint == geherparametriseerd model", {
+test_that("conLM: equality constraint == reparametrised model", {
+  skip_if_not_installed("sandwich")
   fit     <- lm(y ~ x1 + x2 + x3, data = df_sw)
   fit_red <- lm(y ~ I(x1 + x2) + x3, data = df_sw)
-  # HC2/HC3 dekken ook de hatvalues in de gereduceerde kolomruimte (X %*% N)
+  # HC2/HC3 also cover the hat values in the reduced column space (X %*% N)
   for (tp in c("const", "HC0", "HC1", "HC2", "HC3")) {
     z <- restriktor(fit, constraints = "x1 == x2", se = tp, mix_weights = "none")
     expect_equal(unname(summary(z)$V),
@@ -57,7 +61,8 @@ test_that("conLM: equality constraint == geherparametriseerd model", {
                tolerance = 1e-10)
 })
 
-test_that("conLM: gewogen lm (WLS) geeft correcte standard en HC standaardfouten", {
+test_that("conLM: weighted lm (WLS) gives correct standard and HC standard errors", {
+  skip_if_not_installed("sandwich")
   set.seed(99)
   w_sw <- runif(n_sw, 0.2, 3)
   fit  <- lm(y ~ x1 + x2 + x3, data = df_sw, weights = w_sw)
@@ -74,7 +79,7 @@ test_that("conLM: gewogen lm (WLS) geeft correcte standard en HC standaardfouten
   }
 })
 
-test_that("conLM: nulgewicht geeft geen NaN in HC2/HC3 standaardfouten", {
+test_that("conLM: a zero weight gives no NaN in the HC2/HC3 standard errors", {
   set.seed(99)
   w0 <- runif(n_sw, 0.2, 3); w0[1] <- 0
   fit <- lm(y ~ x1 + x2 + x3, data = df_sw, weights = w0)
@@ -87,7 +92,8 @@ test_that("conLM: nulgewicht geeft geen NaN in HC2/HC3 standaardfouten", {
 # conGLM
 # -----------------------------------------------------------------------------
 
-test_that("conGLM poisson: inactieve restricties reproduceren vcovHC exact", {
+test_that("conGLM poisson: inactive restrictions reproduce vcovHC exactly", {
+  skip_if_not_installed("sandwich")
   set.seed(42)
   yp  <- rpois(n_sw, exp(0.3 + 0.4 * x1_sw + 0.5 * x2_sw - 0.2 * x3_sw))
   fit <- glm(yp ~ x1 + x2 + x3, data = df_sw, family = poisson)
@@ -99,7 +105,8 @@ test_that("conGLM poisson: inactieve restricties reproduceren vcovHC exact", {
   }
 })
 
-test_that("conGLM gaussian (dispersie != 1): inactief reproduceert vcovHC exact", {
+test_that("conGLM gaussian (dispersion != 1): inactive reproduces vcovHC exactly", {
+  skip_if_not_installed("sandwich")
   fit <- glm(y ~ x1 + x2 + x3, data = df_sw, family = gaussian)
   for (tp in c("const", "HC0", "HC3")) {
     z <- restriktor(fit, constraints = "x1 > -100", se = tp,
@@ -109,14 +116,15 @@ test_that("conGLM gaussian (dispersie != 1): inactief reproduceert vcovHC exact"
   }
 })
 
-test_that("conGLM poisson: equality constraint == geherparametriseerd model", {
+test_that("conGLM poisson: equality constraint == reparametrised model", {
+  skip_if_not_installed("sandwich")
   set.seed(42)
   yp      <- rpois(n_sw, exp(0.3 + 0.4 * x1_sw + 0.5 * x2_sw - 0.2 * x3_sw))
   fit     <- glm(yp ~ x1 + x2 + x3, data = df_sw, family = poisson)
   fit_red <- glm(yp ~ I(x1 + x2) + x3, data = df_sw, family = poisson)
   z <- restriktor(fit, constraints = "x1 == x2", se = "HC0",
                   mix_weights = "none")
-  # iteratieve fit: iets ruimere tolerantie
+  # iterative fit: a slightly wider tolerance
   expect_equal(unname(summary(z)$V),
                unname(J_sw %*% sandwich::vcovHC(fit_red, type = "HC0") %*% t(J_sw)),
                tolerance = 1e-4)
@@ -126,13 +134,14 @@ test_that("conGLM poisson: equality constraint == geherparametriseerd model", {
 # conRLM
 # -----------------------------------------------------------------------------
 
-test_that("conRLM: inactieve restricties reproduceren vcovHC exact (const/HC0/HC1)", {
+test_that("conRLM: inactive restrictions reproduce vcovHC exactly (const/HC0/HC1)", {
+  skip_if_not_installed("sandwich")
   set.seed(7)
   yr <- 1 + 0.5 * x1_sw + 0.6 * x2_sw - 0.3 * x3_sw + rnorm(n_sw)
-  yr[1:5] <- yr[1:5] + 8  # outliers, door bisquare volledig neergewogen
+  yr[1:5] <- yr[1:5] + 8  # outliers, fully downweighted by the bisquare
   df_r <- cbind(df_sw, yr = yr)
   fit <- MASS::rlm(yr ~ x1 + x2 + x3, data = df_r, method = "MM")
-  # "const" dekt de terugval op modelresiduen bij estfun-rijen die exact 0 zijn
+  # "const" covers the fallback to the model residuals for estfun rows that are exactly 0
   for (tp in c("const", "HC0", "HC1")) {
     z <- restriktor(fit, constraints = "x1 > -100", se = tp,
                     mix_weights = "none")
@@ -144,7 +153,7 @@ test_that("conRLM: inactieve restricties reproduceren vcovHC exact (const/HC0/HC
   }
 })
 
-test_that("conRLM: HC2 t/m HC5 draaien zonder error (regressie: x$wgt in meatHC)", {
+test_that("conRLM: HC2 to HC5 run without error (regression: x$wgt in meatHC)", {
   set.seed(7)
   yr <- 1 + 0.5 * x1_sw + 0.6 * x2_sw - 0.3 * x3_sw + rnorm(n_sw)
   yr[1:5] <- yr[1:5] + 8
@@ -162,23 +171,24 @@ test_that("conRLM: HC2 t/m HC5 draaien zonder error (regressie: x$wgt in meatHC)
 # -----------------------------------------------------------------------------
 # HAC: vcovHAC / kernHAC / NeweyWest (issue #8)
 #
-# Exacte referenties, analoog aan de HC-tests hierboven:
-#  1. inactieve restricties: se = "HAC"/"kernHAC"/"NeweyWest" moet
-#     sandwich::vcovHAC/kernHAC/NeweyWest op het originele model exact
-#     reproduceren, en de sandwich-generics moeten ook direct op het
-#     restriktor-object werken.
-#  2. equality constraint x1 == x2: identiek aan het geherparametriseerde
-#     model, mits de datagedreven stappen (bandbreedte, prewhitening) worden
-#     vastgezet, want die zien 4 vs. 3 estfun-kolommen.
+# Exact references, analogous to the HC tests above:
+#  1. inactive restrictions: se = "HAC"/"kernHAC"/"NeweyWest" must reproduce
+#     sandwich::vcovHAC/kernHAC/NeweyWest on the original model exactly,
+#     and the sandwich generics must also work directly on the
+#     restriktor object.
+#  2. equality constraint x1 == x2: identical to the reparametrised
+#     model, provided the data-driven steps (bandwidth, prewhitening) are
+#     fixed, because these see 4 vs. 3 estfun columns.
 # -----------------------------------------------------------------------------
 
-# AR(1) fouten zodat de autocorrelatie-correctie er echt toe doet
+# AR(1) errors such that the autocorrelation correction really matters
 set.seed(321)
 e_ar  <- as.numeric(stats::arima.sim(list(ar = 0.6), n = n_sw))
 y_ar  <- 1 + 0.5 * x1_sw + 0.6 * x2_sw - 0.3 * x3_sw + e_ar
 df_ar <- data.frame(y = y_ar, x1 = x1_sw, x2 = x2_sw, x3 = x3_sw)
 
-test_that("conLM: inactieve restricties reproduceren vcovHAC/kernHAC/NeweyWest exact", {
+test_that("conLM: inactive restrictions reproduce vcovHAC/kernHAC/NeweyWest exactly", {
+  skip_if_not_installed("sandwich")
   fit <- lm(y ~ x1 + x2 + x3, data = df_ar)
   ref <- list(HAC       = sandwich::vcovHAC(fit),
               kernHAC   = sandwich::kernHAC(fit),
@@ -191,7 +201,8 @@ test_that("conLM: inactieve restricties reproduceren vcovHAC/kernHAC/NeweyWest e
   }
 })
 
-test_that("sandwich generics werken direct op restriktor-objecten (conLM)", {
+test_that("sandwich generics work directly on restriktor objects (conLM)", {
+  skip_if_not_installed("sandwich")
   fit <- lm(y ~ x1 + x2 + x3, data = df_ar)
   z <- restriktor(fit, constraints = "x1 > -100", se = "standard",
                   mix_weights = "none")
@@ -207,18 +218,19 @@ test_that("sandwich generics werken direct op restriktor-objecten (conLM)", {
                tolerance = 1e-10)
 })
 
-test_that("conLM: equality constraint == geherparametriseerd model (HAC)", {
+test_that("conLM: equality constraint == reparametrised model (HAC)", {
+  skip_if_not_installed("sandwich")
   fit     <- lm(y ~ x1 + x2 + x3, data = df_ar)
   fit_red <- lm(y ~ I(x1 + x2) + x3, data = df_ar)
 
-  # kernHAC met vaste bandbreedte en zonder prewhitening
+  # kernHAC with a fixed bandwidth and without prewhitening
   z <- restriktor(fit, constraints = "x1 == x2", se = "kernHAC",
                   mix_weights = "none")
   expect_equal(unname(summary(z, bw = 2, prewhite = FALSE)$V),
                unname(J_sw %*% sandwich::kernHAC(fit_red, bw = 2, prewhite = FALSE) %*% t(J_sw)),
                tolerance = 1e-10)
 
-  # vcovHAC met vaste gewichten
+  # vcovHAC with fixed weights
   w_hac <- c(1, 0.7, 0.4, 0.1)
   z <- restriktor(fit, constraints = "x1 == x2", se = "HAC",
                   mix_weights = "none")
@@ -226,7 +238,7 @@ test_that("conLM: equality constraint == geherparametriseerd model (HAC)", {
                unname(J_sw %*% sandwich::vcovHAC(fit_red, weights = w_hac) %*% t(J_sw)),
                tolerance = 1e-10)
 
-  # NeweyWest met vaste lag en zonder prewhitening (adjust = FALSE default)
+  # NeweyWest with a fixed lag and without prewhitening (adjust = FALSE default)
   z <- restriktor(fit, constraints = "x1 == x2", se = "NeweyWest",
                   mix_weights = "none")
   expect_equal(unname(summary(z, lag = 3, prewhite = FALSE)$V),
@@ -234,7 +246,8 @@ test_that("conLM: equality constraint == geherparametriseerd model (HAC)", {
                tolerance = 1e-10)
 })
 
-test_that("conGLM poisson: inactieve restricties reproduceren vcovHAC exact", {
+test_that("conGLM poisson: inactive restrictions reproduce vcovHAC exactly", {
+  skip_if_not_installed("sandwich")
   set.seed(42)
   yp  <- rpois(n_sw, exp(0.3 + 0.4 * x1_sw + 0.5 * x2_sw - 0.2 * x3_sw))
   fit <- glm(yp ~ x1 + x2 + x3, data = df_sw, family = poisson)
@@ -248,7 +261,8 @@ test_that("conGLM poisson: inactieve restricties reproduceren vcovHAC exact", {
                tolerance = 1e-10)
 })
 
-test_that("conRLM: inactieve restricties reproduceren vcovHAC exact", {
+test_that("conRLM: inactive restrictions reproduce vcovHAC exactly", {
+  skip_if_not_installed("sandwich")
   set.seed(7)
   yr <- 1 + 0.5 * x1_sw + 0.6 * x2_sw - 0.3 * x3_sw + rnorm(n_sw)
   yr[1:5] <- yr[1:5] + 8
@@ -260,7 +274,8 @@ test_that("conRLM: inactieve restricties reproduceren vcovHAC exact", {
                tolerance = 1e-8)
 })
 
-test_that("conLM: equality constraint geeft gelijke HAC standaardfouten voor x1 en x2", {
+test_that("conLM: equality constraint gives equal HAC standard errors for x1 and x2", {
+  skip_if_not_installed("sandwich")
   fit <- lm(y ~ x1 + x2 + x3, data = df_ar)
   for (tp in c("HAC", "kernHAC", "NeweyWest")) {
     z <- restriktor(fit, constraints = "x1 == x2", se = tp,
@@ -274,7 +289,7 @@ test_that("conLM: equality constraint geeft gelijke HAC standaardfouten voor x1 
   }
 })
 
-test_that("conRLM: equality constraint geeft eindige HC standaardfouten", {
+test_that("conRLM: equality constraint gives finite HC standard errors", {
   set.seed(7)
   yr <- 1 + 0.5 * x1_sw + 0.6 * x2_sw - 0.3 * x3_sw + rnorm(n_sw)
   yr[1:5] <- yr[1:5] + 8
@@ -285,7 +300,7 @@ test_that("conRLM: equality constraint geeft eindige HC standaardfouten", {
                     mix_weights = "none")
     s <- summary(z)
     expect_true(all(is.finite(s$coefficients[, "Std. Error"])))
-    # onder x1 == x2 zijn de standaardfouten van x1 en x2 gelijk
+    # under x1 == x2 the standard errors of x1 and x2 are equal
     expect_equal(unname(s$coefficients["x1", "Std. Error"]),
                  unname(s$coefficients["x2", "Std. Error"]), tolerance = 1e-10)
   }

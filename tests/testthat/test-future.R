@@ -1,14 +1,29 @@
 # Parallel computing via the 'future' framework (con_parallel.R): bootstrap
-# p-values (conTest/iht), bootstrap standard errors (se = "boot.*"),
-# bootstrapD()/conTestD(), and the removed arguments 'parallel', 'ncpus' and
-# 'cl'. The plans are real (multisession and, where available, multicore).
+# p-values (conTest/iht), bootstrap standard errors (se = "boot.*"), and
+# bootstrapD()/conTestD() under a parallel plan. The plans are real
+# (multisession and, where available, multicore), with at most two workers.
+#
+# Starting the workers takes most of the time (about a minute for this file),
+# so these tests are not run on CRAN. The tests of the same computations
+# without a parallel plan are in test-bootstrap.R; these do not need the
+# 'future' package and also run on CRAN.
 
 skip_if_not_installed("future")
 skip_if_not_installed("future.apply")
+skip_on_cran()
 
 # run 'expr' under a future plan; the previous plan is restored afterwards
 with_plan <- function(strategy, workers, expr) {
   old <- future::plan(strategy, workers = workers)
+  on.exit(future::plan(old), add = TRUE)
+  force(expr)
+}
+# A parallel plan with one worker, to check that the results do not depend on
+# the number of workers without using more than two of them. (A 'cluster' plan:
+# multisession with one worker would be the sequential plan.)
+with_one_worker <- function(expr) {
+  # (the worker gets the library paths of this session, as multisession workers do)
+  old <- future::plan(future::cluster, workers = 1, rscript_libs = .libPaths())
   on.exit(future::plan(old), add = TRUE)
   force(expr)
 }
@@ -29,17 +44,10 @@ con_fu <- "g1 < g2 < g3"
 # con_lapply()
 # -----------------------------------------------------------------------------
 
-test_that("con_lapply() is lapply() under the sequential plan", {
-  future::plan(future::sequential)
-  set.seed(1); a <- con_lapply(1:5, function(i) runif(1))
-  set.seed(1); b <- lapply(1:5, function(i) runif(1))
-  expect_identical(a, b)
-})
-
 test_that("con_lapply() under a parallel plan: reproducible, independent of workers and plan type", {
   f <- function(i) c(i, runif(1))
   set.seed(1); a <- with_plan(future::multisession, 2, con_lapply(1:6, f))
-  set.seed(1); b <- with_plan(future::multisession, 3, con_lapply(1:6, f))
+  set.seed(1); b <- with_one_worker(con_lapply(1:6, f))
   expect_identical(a, b)
   expect_identical(vapply(a, `[`, 0, 1), as.numeric(1:6))
   if (has_multicore()) {
@@ -65,10 +73,11 @@ test_that("con_lapply() without future.apply is sequential, also under a paralle
 # -----------------------------------------------------------------------------
 
 test_that("bootstrap p-values: parallel gives the same draws as sequential (seed per draw)", {
+  old_plan <- set_sequential_plan()
+  on.exit(restore_plan(old_plan), add = TRUE)
   fit <- restriktor(fit_fu, constraints = con_fu)
   ts_boot <- function(x) attr(x$pvalue, "Ts.boot")
   for (bt in c("parametric", "model.based")) {
-    future::plan(future::sequential)
     p_seq <- conTestF(fit, boot = bt, R = 40, seed = 1)
     p_ms  <- with_plan(future::multisession, 2,
                        conTestF(fit, boot = bt, R = 40, seed = 1))
@@ -93,8 +102,7 @@ test_that("bootstrap p-values: parallel gives the same draws as sequential (seed
   # without a seed: reproducible via set.seed() under a parallel plan
   set.seed(9); a <- with_plan(future::multisession, 2,
                               conTestF(fit, boot = "parametric", R = 20, seed = NULL))
-  set.seed(9); b <- with_plan(future::multisession, 3,
-                              conTestF(fit, boot = "parametric", R = 20, seed = NULL))
+  set.seed(9); b <- with_one_worker(conTestF(fit, boot = "parametric", R = 20, seed = NULL))
   expect_identical(ts_boot(a), ts_boot(b))
   # iht() (the same as conTest() for a fitted model)
   p_iht <- with_plan(future::multisession, 2,
@@ -103,12 +111,13 @@ test_that("bootstrap p-values: parallel gives the same draws as sequential (seed
 })
 
 test_that("bootstrap p-values for glm and rlm work under a parallel plan", {
+  old_plan <- set_sequential_plan()
+  on.exit(restore_plan(old_plan), add = TRUE)
   set.seed(3)
   d <- data.frame(x1 = rnorm(80), x2 = rnorm(80))
   d$y <- 0.2 + 0.3 * d$x1 + 0.1 * d$x2 + rnorm(80)
   fit_glm <- restriktor(glm(y ~ x1 + x2, family = gaussian, data = d),
                         constraints = "x1 > 0; x2 > 0")
-  future::plan(future::sequential)
   p_seq <- conTestLRT(fit_glm, boot = "parametric", R = 30, seed = 2)
   p_ms  <- with_plan(future::multisession, 2,
                      conTestLRT(fit_glm, boot = "parametric", R = 30, seed = 2))
@@ -126,30 +135,19 @@ test_that("bootstrap p-values for glm and rlm work under a parallel plan", {
 # bootstrap standard errors (boot::boot in chunks)
 # -----------------------------------------------------------------------------
 
-test_that("con_boot_future() under the sequential plan is one boot::boot() call, as before", {
-  future::plan(future::sequential)
-  f <- function(d, i) c(mean(d[i]), sd(d[i]))
-  x <- rnorm(25)
-  set.seed(5); a <- con_boot_future(x, f, R = 30)
-  set.seed(5); b <- boot::boot(x, f, R = 30)
-  expect_identical(a$t, b$t)
-  expect_identical(a$t0, b$t0)
-})
-
 test_that("se = 'boot.*' under a parallel plan: a complete boot object, reproducible", {
   for (se in c("boot.standard", "boot.model.based")) {
     set.seed(5)
     r2 <- with_plan(future::multisession, 2,
                     restriktor(fit_fu, constraints = con_fu, se = se, B = 50))
     set.seed(5)
-    r3 <- with_plan(future::multisession, 3,
-                    restriktor(fit_fu, constraints = con_fu, se = se, B = 50))
+    r1 <- with_one_worker(restriktor(fit_fu, constraints = con_fu, se = se, B = 50))
     expect_s3_class(r2$bootout, "boot")
     expect_equal(r2$bootout$R, 50, info = se)
     expect_equal(nrow(r2$bootout$t), 50L, info = se)
     expect_false(anyNA(r2$bootout$t))
-    # the same for 2 and 3 workers (fixed chunks, one stream per chunk)
-    expect_identical(r2$bootout$t, r3$bootout$t, info = se)
+    # the same for 2 workers and 1 worker (fixed chunks, one stream per chunk)
+    expect_identical(r2$bootout$t, r1$bootout$t, info = se)
     # the bootstrap draws differ from each other
     expect_gt(nrow(unique(round(r2$bootout$t, 10))), 40)
     # the summary (bootstrap CIs via boot.ci) works
@@ -208,7 +206,8 @@ test_that("refitting on a multisession worker: rlm and a family in a variable (g
   r_rlm <- restriktor(fit_rlm, constraints = "x1 > 0; x2 > 0")
   r_glm <- restriktor(fit_glm, constraints = "x1 > 0; x2 > 0")
   ts_boot <- function(x) attr(x$pvalue, "Ts.boot")
-  future::plan(future::sequential)
+  old_plan <- set_sequential_plan()
+  on.exit(restore_plan(old_plan), add = TRUE)
   a1 <- suppressWarnings(conTestF(r_rlm, boot = "parametric", R = 15, seed = 1))
   a2 <- conTestLRT(r_glm, boot = "parametric", R = 15, seed = 1)
   b1 <- suppressWarnings(with_plan(future::multisession, 2,
@@ -225,28 +224,6 @@ test_that("refitting on a multisession worker: rlm and a family in a variable (g
   expect_false(anyNA(rb$bootout$t))
 })
 
-test_that("con_freeze_call() keeps the results and evaluates the arguments", {
-  fam <- gaussian()
-  d <- df_fu
-  fit <- glm(y ~ g, family = fam, data = d)
-  fz <- con_freeze_call(fit)
-  expect_true(inherits(fz$call$family, "family"))
-  expect_identical(fz$call[[1L]], quote(stats::glm))
-  expect_equal(coef(eval(fz$call)), coef(fit))
-})
-
-test_that("RNG kind 'Rounding': no warning per bootstrap draw", {
-  old_kind <- RNGkind()
-  on.exit(do.call(RNGkind, as.list(old_kind)), add = TRUE)
-  suppressWarnings(RNGkind(sample.kind = "Rounding"))
-  fit <- restriktor(fit_fu, constraints = con_fu)
-  n_warn <- 0L
-  withCallingHandlers(
-    conTestF(fit, boot = "model.based", R = 15, seed = 7),
-    warning = function(w) { n_warn <<- n_warn + 1L; invokeRestart("muffleWarning") })
-  expect_equal(n_warn, 0L)
-})
-
 # -----------------------------------------------------------------------------
 # bootstrapD / conTestD (lavaan)
 # -----------------------------------------------------------------------------
@@ -259,26 +236,19 @@ df_d <- data.frame(x = x_d, m = m_d, y = y_d)
 model_d <- "m ~ a*x\n y ~ b*m + c*x"
 
 test_that("conTestD under a parallel plan: reproducible and independent of workers", {
-  run <- function(workers) {
-    with_plan(future::multisession, workers,
-              conTestD(model = model_d, data = df_d, constraints = "a > 0; b > 0",
-                       type = "A", R = 30, double.bootstrap = "no", seed = 7))
+  run <- function() {
+    conTestD(model = model_d, data = df_d, constraints = "a > 0; b > 0",
+             type = "A", R = 30, double.bootstrap = "no", seed = 7)
   }
-  r2 <- run(2); r3 <- run(3)
+  r2 <- with_plan(future::multisession, 2, run()); r1 <- with_one_worker(run())
   expect_s3_class(r2, "conTestLavaan")
-  expect_identical(r2$bootA, r3$bootA)
+  expect_identical(r2$bootA, r1$bootA)
   # sequential: unchanged (one stream, as before)
-  future::plan(future::sequential)
+  old_plan <- set_sequential_plan()
+  on.exit(restore_plan(old_plan), add = TRUE)
   r_seq <- conTestD(model = model_d, data = df_d, constraints = "a > 0; b > 0",
                     type = "A", R = 30, double.bootstrap = "no", seed = 7)
   expect_true(is.numeric(r_seq$bootA))
-})
-
-test_that("bootstrapD: misspelled arguments give an error", {
-  fit_h1 <- lavaan::sem(model_d, data = df_d)
-  expect_error(bootstrapD(h0 = fit_h1, h1 = fit_h1, constraints = "a > 0", R = 3,
-                          double.boostrap = "standard"),
-               "unused argument.*double.boostrap")
 })
 
 test_that("conTestD with the double bootstrap under a parallel plan", {
@@ -288,43 +258,3 @@ test_that("conTestD with the double bootstrap under a parallel plan", {
                           double.bootstrap.R = 10, seed = 3))
   expect_s3_class(r, "conTestLavaan")
 })
-
-# -----------------------------------------------------------------------------
-# removed arguments 'parallel', 'ncpus' and 'cl'
-# -----------------------------------------------------------------------------
-
-test_that("the removed arguments give a warning and are ignored", {
-  future::plan(future::sequential)
-  msg <- "no longer exist and are ignored.*future::plan"
-  r0 <- restriktor(fit_fu, constraints = con_fu)
-  expect_warning(r1 <- restriktor(fit_fu, constraints = con_fu, ncpus = 2), msg)
-  expect_equal(coef(r1), coef(r0))
-  expect_warning(restriktor(fit_fu, constraints = con_fu, parallel = "snow",
-                            ncpus = 2, cl = NULL), "'parallel', 'ncpus', 'cl'")
-  expect_warning(conLM.lm(fit_fu, constraints = con_fu, parallel = "multicore"), msg)
-  # exactly one warning (not one per internal call)
-  w <- 0L
-  withCallingHandlers(
-    conTest(fit_fu, constraints = con_fu, boot = "parametric", R = 10, ncpus = 2),
-    warning = function(cnd) {
-      if (grepl("no longer exist", conditionMessage(cnd))) w <<- w + 1L
-      invokeRestart("muffleWarning")
-    })
-  expect_equal(w, 1L)
-  expect_warning(conTestF(r0, boot = "parametric", R = 10, parallel = "snow"), msg)
-  expect_warning(iht(r0, test = "F", ncpus = 2), msg)
-  w <- 0L
-  withCallingHandlers(
-    conTest_summary(r0, test = "F", parallel = "no"),
-    warning = function(cnd) {
-      if (grepl("no longer exist", conditionMessage(cnd))) w <<- w + 1L
-      invokeRestart("muffleWarning")
-    })
-  expect_equal(w, 1L)
-  expect_warning(goric(fit_fu, hypotheses = list(H1 = con_fu), ncpus = 2), msg)
-  expect_warning(conTestD(model = model_d, data = df_d, constraints = "a > 0",
-                          R = 5, double.bootstrap = "no", parallel = "multicore"),
-                 msg)
-})
-
-future::plan(future::sequential)

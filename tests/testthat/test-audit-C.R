@@ -387,6 +387,7 @@ test_that("C-1: dropped bootstrap samples in benchmark_tsme() are reported and s
 
 # C-15 ------------------------------------------------------------------------
 test_that("C-15: benchmark(seed = ) is reproducible and does not change the RNG of the user", {
+  skip_on_cran()   # takes more than a second
   set.seed(42); r_plain <- runif(1)
   set.seed(42)
   x1 <- quiet_C(benchmark(g1_C, iter = 10, seed = 123))

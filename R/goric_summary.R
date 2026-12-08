@@ -105,7 +105,16 @@ summary.con_goric <- function(object, brief = TRUE,
   
   # Compute indicators
   wt_bar <- vapply(wt_bar_attributes, function(attr) attr$method == "boot", logical(1))
-  ceq_only <- vapply(x$objectList, function(obj) nrow(obj$constraints) == obj$neq, logical(1))
+  # Equalities only, as used for the penalty (PT_Amat and PT_meq, in which 
+  # range restrictions are treated as equalities); the same as in 
+  # print.con_goric().
+  ceq_only <- vapply(x$objectList, function(obj) {
+    if (is.null(obj$PT_Amat) || is.null(obj$PT_meq)) {
+      nrow(obj$constraints) == obj$neq
+    } else {
+      nrow(obj$PT_Amat) == obj$PT_meq
+    }
+  }, logical(1))
   wt_bar <- wt_bar & !ceq_only
   
   if (any(wt_bar)) {
@@ -337,6 +346,10 @@ summary.con_goric <- function(object, brief = TRUE,
   # post-hoc analysis (if performed; see goric()'s argument posthoc) can be 
   # found, and the warnings and messages given when running goric()
   print_goric_info(c(posthoc_info(object, obj_name), run_output_info(object, obj_name)))
+  
+  # The goric object is returned (invisibly), such that the result of 
+  # summary() can be stored and used further.
+  invisible(object)
 }
 
 

@@ -4,43 +4,65 @@
 # hypotheses/models.
 calc_ICweights <- calculate_IC_weights <- function(IC, hypo_names = NULL) {
   
-  # Check if IC is a vector or a matrix with one column
-  if (!is.vector(IC) && !(is.matrix(IC) && ncol(IC) == 1)) {
-    stop("The argument IC should either be a vector or a matrix with one column.")
+  # Check if IC is a (numeric) vector or a matrix with one column
+  if (is.list(IC) || (!is.vector(IC) && !(is.matrix(IC) && ncol(IC) == 1))) {
+    stop("\nrestriktor ERROR: The argument IC should either be a vector or a matrix with one column.",
+         call. = FALSE)
   }
+  if (!is.numeric(IC)) {
+    stop("\nrestriktor ERROR: The argument IC should be numeric (IC values).", 
+         call. = FALSE)
+  }
+  # names of the IC values (if any), used as the default hypothesis names
+  IC_names <- if (is.matrix(IC)) rownames(IC) else names(IC)
+  # a matrix with one column is used as a vector
+  IC <- as.vector(IC)
   
   NrHypos <- length(IC)
+  if (NrHypos == 0L) {
+    stop("\nrestriktor ERROR: The argument IC should contain at least one IC value.",
+         call. = FALSE)
+  }
+  if (anyNA(IC)) {
+    stop("\nrestriktor ERROR: The argument IC contains missing values (NA or NaN).",
+         call. = FALSE)
+  }
+  if (all(IC == Inf)) {
+    stop("\nrestriktor ERROR: All IC values are infinite (Inf), so IC weights ",
+         "cannot be calculated.", call. = FALSE)
+  }
   
-  # Set default hypothesis names if not provided
+  # Set default hypothesis names if not provided: the names of the IC values 
+  # (if any), otherwise H1, H2, ...
   if (is.null(hypo_names)) {
-    hypo_names <- paste0("H", 1:NrHypos)
+    if (!is.null(IC_names) && !anyNA(IC_names) && all(IC_names != "")) {
+      hypo_names <- IC_names
+    } else {
+      hypo_names <- paste0("H", seq_len(NrHypos))
+    }
   }
   
   # Check if hypo_names has the correct number of elements and is all characters
   if (length(hypo_names) != NrHypos || any(!is.character(hypo_names))) {
-    stop(paste("The argument 'hypo_names' should consist of NrHypos =", NrHypos, " elements (all characters)."))
+    stop(paste("\nrestriktor ERROR: The argument 'hypo_names' should consist of NrHypos =", 
+               NrHypos, " elements (all characters)."), call. = FALSE)
   }
   
-  # Set names for IC vector/matrix
+  # Set names for IC vector
   names(IC) <- hypo_names
   
-  # Calculate minimum IC value
-  minIC <- min(IC)
-  
-  # Calculate IC weights
-  weight_m <- exp(-0.5 * (IC - minIC)) / sum(exp(-0.5 * (IC - minIC)))
-    names(weight_m) <- hypo_names
+  # Calculate IC weights: exp(-0.5 * IC) / sum(exp(-0.5 * IC)), computed on 
+  # the log scale (see ic_weights_log() in goric_utilities.R; as in goric()), 
+  # such that large differences in IC values do not give NaN, and an IC 
+  # value of -Inf gives a weight of 1.
+  weight_m <- ic_weights_log(unname(IC))
+  names(weight_m) <- hypo_names
 
-  # Calculate ratio of IC weights
+  # Calculate ratio of IC weights (a hypothesis versus itself: 1)
   ratio_IC_weights <- weight_m %*% t(1/weight_m)
-    rownames(ratio_IC_weights) <- hypo_names
-    colnames(ratio_IC_weights) <- paste0("vs_", hypo_names)
-  
-    
-#  if (use_scientific) {
-#    weight_m <- format(weight_m, scientific = use_scientific)
-#    ratio_IC_weights <- format(ratio_IC_weights, scientific = use_scientific)
-#  }
+  diag(ratio_IC_weights) <- 1
+  rownames(ratio_IC_weights) <- hypo_names
+  colnames(ratio_IC_weights) <- paste0("vs_", hypo_names)
     
   out <- list(IC = IC, IC_weights = weight_m, ratio_IC_weights = ratio_IC_weights)
   class(out) <- c("goric_ICw", "list")

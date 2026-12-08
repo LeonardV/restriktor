@@ -34,11 +34,12 @@ arme(y, p = 1L, start = NULL, control = list())
   \item{y}{a numeric vector or univariate time series (AR(p) model), or a
   numeric matrix or data frame with one column per variable (VAR(1) model). No
   missing values are allowed; the time points are assumed to be equally
-  spaced.}
-  \item{p}{the order of the autoregressive part (only \code{p = 1} for more
-  than one variable).}
-  \item{start}{optional starting values (in the order of the parameters, see
-  'Details').}
+  spaced. The number of observed values should exceed the number of
+  parameters.}
+  \item{p}{the order of the autoregressive part: a positive whole number (only
+  \code{p = 1} for more than one variable).}
+  \item{start}{optional starting values: a numeric vector with one (finite)
+  value per parameter, in the order of the parameters (see 'Details').}
   \item{control}{a list of control parameters passed to
   \code{\link[stats]{optim}} (method \code{"BFGS"}).}
   \item{object}{an object of class \code{arme}.}
@@ -80,7 +81,13 @@ arme(y, p = 1L, start = NULL, control = list())
   the variance of y). Without the latter bound, a large negative ME variance
   combined with a large variance of the latent process can mimic other dynamics and give
   degenerate solutions, especially for a VAR(1) model. The
-  covariance matrix of the estimates is the inverse of the (numerical) Hessian.
+  covariance matrix of the estimates is the inverse of the (numerical) Hessian;
+  when it cannot be obtained (e.g., for estimates on the bound \code{pme = -1},
+  or when the model is nearly not identified), a warning is given and
+  \code{vcov} contains missing values. A warning is also given when the
+  optimizer did not converge (the convergence code of
+  \code{\link[stats]{optim}} is stored in \code{convergence}); the printed
+  output then contains a note.
 
   \bold{Parameters} that can be used in hypotheses (\code{goric()}):
   \itemize{
@@ -119,7 +126,8 @@ arme(y, p = 1L, start = NULL, control = list())
 \value{
   \code{arme} returns an object of class \code{arme}, a list with, a.o.,
   \code{coefficients}, \code{vcov}, \code{loglik}, \code{nobs}, \code{derived}
-  (the derived parameters) and the data. \code{goric.arme} returns an object
+  (the derived parameters), \code{p} (the order, an integer), \code{convergence}
+  (the convergence code of \code{optim}; 0 = converged) and the data. \code{goric.arme} returns an object
   of class \code{goric_arme} (see \code{\link{goric_arima}} for its
   elements).
 }

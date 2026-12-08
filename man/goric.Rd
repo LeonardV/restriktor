@@ -271,7 +271,8 @@ in the set and are comparable to the Akaike weights.
   as shown in an example below.
   If the estimates are named and the row and column names of \code{VCOV} are these names in another order, 
   \code{VCOV} is put in the order of the estimates. If the row or column names of \code{VCOV}
-  (partly) differ from the names of the estimates, an error is given. Without names, 
+  (partly) differ from the names of the estimates, \code{VCOV} is used by position and a warning
+  is given (e.g., after renaming the estimates only; check that the order is correct). Without names, 
   \code{VCOV} is used by position (in the order of the estimates).
   }
 

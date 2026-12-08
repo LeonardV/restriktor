@@ -909,6 +909,9 @@ vcov_est_2 <- vcov(fit.lm2)
 vcov_est_3 <- vcov(fit.lm3)
 
 names(est_1) <- names(est_2) <- names(est_3) <- c("intercept", "x1", "x2", "x3")
+# (give the covariance matrices the same names; otherwise, a warning is given)
+dimnames(vcov_est_1) <- dimnames(vcov_est_2) <- dimnames(vcov_est_3) <- 
+  list(names(est_1), names(est_1))
 
 # Parameter estimate values from the primary studies
 Param_studies <- list(est_1, est_2, est_3)

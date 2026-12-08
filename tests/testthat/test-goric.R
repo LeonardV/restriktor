@@ -1173,12 +1173,12 @@ test_that("edge: hypothese met semicolons als scheidingsteken", {
   expect_equal(result$result$gorica[1], res_chain$result$gorica[1], tolerance = 1e-6)
 })
 
-test_that("VCOV with names that differ from those of the estimates gives an error", {
+test_that("VCOV with names that differ from those of the estimates gives a warning", {
   est <- c(a = 0.1, b = 0.4, c = 0.8)
   V <- diag(c(0.04, 0.05, 0.06))
   dimnames(V) <- list(c("a", "b", "d"), c("a", "b", "d"))
-  expect_error(goric(est, VCOV = V, hypotheses = list(H1 = "a < b < c")),
-               "other names than the estimates")
+  expect_warning(goric(est, VCOV = V, hypotheses = list(H1 = "a < b < c")),
+                 "other names than the estimates")
   # without names: used by position
   expect_no_error(goric(est, VCOV = unname(V), hypotheses = list(H1 = "a < b < c")))
   # same names, other order: re-ordered

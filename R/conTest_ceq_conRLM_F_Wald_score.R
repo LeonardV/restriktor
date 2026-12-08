@@ -28,7 +28,7 @@ conTest_ceq.conRLM <- function(object, test = "F", boot = "no",
   # model matrix
   X <- model.matrix(object)[,,drop = FALSE]
   # original model call (evaluated in the environment of the model formula)
-  call.org <- con_rlm_call_args(model.org)
+  call.org <- con_rlm_test_call_args(model.org)
   # tukey's bisquare tuning constant
   cc <- call.org[["c"]]
   # the robust test statistics are computed on the weighted data (inverse-

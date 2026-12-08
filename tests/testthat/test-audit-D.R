@@ -197,9 +197,9 @@ test_that("bootstrap: p-value definition, own warning is shown, options and RNG 
     expect_equal(as.numeric(z$pvalue), sum(tb >= z$Ts) / 30, tolerance = 1e-12)
     expect_identical(.Random.seed, rng0)
   }
-  # about half of the draws fail (a perfect fit: the test statistic cannot be
-  # computed): the warning about it must reach the user
-  badgen <- function(n) if (runif(1) < .5) d_d$x1 + d_d$x2 else rnorm(n)
+  # about half of the draws fail (a response with only missing values: the
+  # model cannot be fitted): the warning about it must reach the user
+  badgen <- function(n) if (runif(1) < .5) rep(NA_real_, n) else rnorm(n)
   expect_warning(z <- conTest(r_d, type = "A", boot = "parametric", R = 20, 
                               p.distr = badgen, seed = 100),
                  "of the 20 bootstrap draws were successful")
@@ -207,7 +207,7 @@ test_that("bootstrap: p-value definition, own warning is shown, options and RNG 
   expect_gt(attr(z$pvalue, "R"), 0)
   # no successful draw at all: an error
   expect_error(conTest(r_d, type = "A", boot = "parametric", R = 5, seed = 100,
-                       p.distr = function(n) d_d$x1 + d_d$x2), 
+                       p.distr = function(n) rep(NA_real_, n)), 
                "none of the 5 bootstrap draws")
   expect_identical(getOption("warn"), old.warn)
   expect_identical(getOption("digits"), old.digits)

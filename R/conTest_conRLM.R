@@ -27,7 +27,7 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
   model.org <- object$model.org
   # original model call: the arguments that are passed on to conRLM_fit(),
   # evaluated in the environment of the model formula
-  call.org <- con_rlm_call_args(model.org)
+  call.org <- con_rlm_test_call_args(model.org)
   # model matrix
   X <- model.matrix(model.org)[,,drop=FALSE]
   # response variable
@@ -272,7 +272,7 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
   model.org <- object$model.org
   # original model call: the arguments that are passed on to conRLM_fit(),
   # evaluated in the environment of the model formula
-  call.org <- con_rlm_call_args(model.org)
+  call.org <- con_rlm_test_call_args(model.org)
   # model matrix
   X <- model.matrix(model.org)[,,drop=FALSE]
   # response variable
@@ -519,7 +519,7 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
   model.org <- object$model.org
   # original model call: the arguments that are passed on to conRLM_fit(),
   # evaluated in the environment of the model formula
-  call.org <- con_rlm_call_args(model.org)
+  call.org <- con_rlm_test_call_args(model.org)
   # model matrix
   X <- model.matrix(model.org)[,,drop=FALSE]
   # response variable
@@ -792,7 +792,7 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
 # of the model formula (as con_freeze_call() does), so that the tests also 
 # work if the model was fitted inside a function with local variables, e.g., 
 # rlm(y ~ x, data = d, method = "MM", maxit = mymax).
-con_rlm_call_args <- function(model.org) {
+con_rlm_test_call_args <- function(model.org) {
   call.org <- as.list(model.org$call)[-1L]
   nms <- names(call.org)
   if (is.null(nms)) {

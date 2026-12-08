@@ -42,26 +42,58 @@ con_solver_lm <- function(X, y, w = NULL, Amat, bvec, meq,
   # made solve.QP() fail with 'constraints are inconsistent').
   univariate <- ncol(y) == 1L
   XtX <- crossprod(X)
+  # one response: the QP is also solved in rescaled parameters, b = cs * g,
+  # with cs the inverse column norms of X, and with constraint rows (and their
+  # rhs) divided by their norm (as in con_solver_gorica()). This does not
+  # change the problem, but solve.QP() wrongly reports 'constraints are
+  # inconsistent' when the predictors are on very different or very large
+  # scales (e.g., a predictor in counts next to a dummy).
+  rescale <- FALSE
+  if (univariate) {
+    cs <- 1 / sqrt(diag(XtX))
+    Amat <- as.matrix(Amat)
+    if (all(is.finite(cs)) && all(cs > 0)) {
+      rescale <- TRUE
+      Amat_s  <- sweep(Amat, 2, cs, `*`)
+      rnorm_A <- sqrt(rowSums(Amat_s^2))
+      rnorm_A[rnorm_A == 0] <- 1
+      Amat_s  <- Amat_s / rnorm_A
+      bvec_s  <- bvec / rnorm_A
+      XtX_s   <- XtX * tcrossprod(cs)
+    }
+  }
   
   for (i in 1:maxit) {
     # dividing by n or (n-p-rank(meq)). Probably only needed for mlm.
     s2 <- (t(y - X %*% matrix(b.restr, ncol = ncol(y))) %*%
                 (y - X %*% matrix(b.restr, ncol = ncol(y)))) / (n - p)  
-    if (univariate) {
-      yVx  <- t(X) %*% as.vector(y)
-      Dmat <- 2 * XtX
+    if (univariate && rescale) {
+      out.qp <- solve_QP_restriktor(Dmat = 2 * XtX_s, 
+                                    dvec = 2 * cs * (t(X) %*% as.vector(y)), 
+                                    Amat = t(Amat_s),
+                                    bvec = bvec_s, 
+                                    meq  = meq)
+      # back to the original parameter / constraint scale
+      out.qp$solution               <- c(out.qp$solution * cs)
+      out.qp$unconstrained.solution <- c(out.qp$unconstrained.solution * cs)
+      out.qp$Lagrangian             <- out.qp$Lagrangian / rnorm_A
     } else {
-      yVx  <- kronecker(solve(s2), t(X)) %*% as.vector(y)  
-      Dmat <- 2 * kronecker(solve(s2), XtX)
+      if (univariate) {
+        yVx  <- t(X) %*% as.vector(y)
+        Dmat <- 2 * XtX
+      } else {
+        yVx  <- kronecker(solve(s2), t(X)) %*% as.vector(y)  
+        Dmat <- 2 * kronecker(solve(s2), XtX)
+      }
+      
+      dvec <- 2 * yVx
+      
+      out.qp <- solve_QP_restriktor(Dmat = Dmat, 
+                         dvec = dvec, 
+                         Amat = t(Amat),
+                         bvec = bvec, 
+                         meq  = meq)
     }
-    
-    dvec <- 2 * yVx
-    
-    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
-                       dvec = dvec, 
-                       Amat = t(Amat),
-                       bvec = bvec, 
-                       meq  = meq)
     
     b.restr <- out.qp$solution
 

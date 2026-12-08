@@ -230,22 +230,21 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
       # generated under the restricted estimates (see above)
       ystar.shifted <- ystar.mean + ystar.scale * ystar
     }
-    boot.model <- con_pvalue_boot_refit(model.org, ystar.shifted)
-    
-    CALL <- list(object = boot.model, constraints = Amat, 
-                 rhs = bvec, neq = meq, se = "none", 
-                 mix_weights = "none", control = control)
-    
-    restr.boot <- do.call("restriktor", CALL)
-    
-    # a draw for which the test statistic cannot be computed is a failed 
-    # draw (see the warning below)
-    boot.conTest <- try(conTest(restr.boot, 
-                                type    = type, 
-                                test    = test,
-                                boot    = "no",
-                                neq.alt = neq.alt, 
-                                control = control), silent = TRUE)
+    # a draw for which the model cannot be refitted or the test statistic 
+    # cannot be computed is a failed draw (see the warning below)
+    boot.conTest <- try({
+      boot.model <- con_pvalue_boot_refit(model.org, ystar.shifted)
+      CALL <- list(object = boot.model, constraints = Amat, 
+                   rhs = bvec, neq = meq, se = "none", 
+                   mix_weights = "none", control = control)
+      restr.boot <- do.call("restriktor", CALL)
+      conTest(restr.boot, 
+              type    = type, 
+              test    = test,
+              boot    = "no",
+              neq.alt = neq.alt, 
+              control = control)
+    }, silent = TRUE)
     if (inherits(boot.conTest, "try-error")) {
       err <- conditionMessage(attr(boot.conTest, "condition"))
       if (verbose) cat("FAILED: creating test statistic:", err, "\n")

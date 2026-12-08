@@ -69,10 +69,14 @@ pfbar_joint(cIU, cEI, df_total, df2, wt.bar)
   \eqn{\chi^2_k} in the type A mixture, \eqn{k = 0, \dots, L} with
   \eqn{L} the number of inequality constraints.}
 
-  \item{\dots}{further options for the \code{\link{restriktor}} function
-  (e.g. \code{mix_weights}, \code{control}) when \code{object} is an
-  unrestricted model. \code{neq.alt} and \code{boot} are not available
-  for the joint test; see details.}
+  \item{\dots}{for \code{iht_joint}: if \code{object} is an unrestricted 
+  model, the arguments \code{se}, \code{B}, \code{mix_weights}, \code{seed}, 
+  \code{control}, \code{verbose} and \code{debug} are passed on to the
+  \code{\link{restriktor}} function; \code{control} and \code{verbose} are 
+  also passed on to the marginal tests (\code{\link{iht}}). \code{neq.alt} 
+  (other than 0) and \code{boot} (other than \code{"no"}) are not available
+  for the joint test and give an error; see details. Any other argument (e.g., 
+  \code{type} or \code{R}) is ignored with a warning.}
 }
 
 \details{
@@ -143,14 +147,21 @@ least one constraint must be an inequality.
   \code{iht_joint} returns an object of class \code{conTestJoint}, for
   which a print function is available, with among others the elements
   \code{Ts.A}, \code{Ts.B} (the two test statistics), \code{pvalue.A},
-  \code{pvalue.B} (marginal p-values, identical to \code{\link{iht}}),
+  \code{pvalue.B} (marginal p-values, identical to \code{\link{iht}}; 
+  the joint tail probability uses the same chi-bar-square weights as these 
+  marginal tests, also for the robust score-test, for which the weights are 
+  recomputed),
   \code{pvalue.joint} (the joint tail probability
   \eqn{Pr[T_B \ge Ts.B, T_A \ge Ts.A]}), \code{wt.bar},
   \code{b.eqrestr}, \code{b.restr}, \code{b.unrestr}, \code{alpha} and
   \code{decision} (\code{"a"}, \code{"b"} or \code{"c"}, see details).
 
   \code{pchibar_joint} and \code{pfbar_joint} return the joint upper
-  tail probability (a single number in [0, 1]).
+  tail probability (a single number in [0, 1]). Their input is checked: 
+  \code{cIU} and \code{cEI} must be single numbers, \code{df_total} a 
+  positive whole number, \code{df2} a positive number and \code{wt.bar} a 
+  vector of at most \code{df_total + 1} weights between 0 and 1; a warning is 
+  given if the weights do not sum to one.
 
   The joint tail probability is also reported by
   \code{iht(..., type = "summary")} (see \code{\link{conTest_summary}}),

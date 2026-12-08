@@ -16,6 +16,8 @@ conTest_summary.restriktor <- function(object, test = "F", ...) {
   }
   
   ldots <- list(...)
+  # unknown arguments are ignored with a warning (once, not per test)
+  ldots <- ldots[con_test_check_dots(ldots)]
   CALL <- c(list(object = object, test = test), ldots)
   
   OUT <- list()
@@ -50,7 +52,8 @@ conTest_summary.restriktor <- function(object, test = "F", ...) {
       inherits(object, c("conLM", "conGLM", "conRLM")) &&
       !is.null(wt.bar) && !is.null(attr(wt.bar, "method")) &&
       attr(wt.bar, "method") != "none") {
-    OUT$joint <- con_pvalue_joint(object, Ts.A = OUT$A$Ts, Ts.B = OUT$B$Ts)
+    OUT$joint <- con_pvalue_joint(object, Ts.A = OUT$A$Ts, Ts.B = OUT$B$Ts,
+                                  wt.bar = attr(OUT$A$pvalue, "wt.bar"))
   }
 
   class(OUT) <- c("conTest")

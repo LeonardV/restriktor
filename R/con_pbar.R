@@ -38,6 +38,12 @@ pchibar <- function(x, df, wt.bar) {
 # pchibar_joint(cIU, 0, ...) equals the marginal type B tail probability and
 # pchibar_joint(0, cEI, ...) the marginal type A tail probability.
 pchibar_joint <- function(cIU, cEI, df_total, wt.bar) {
+  con_check_joint_args(cIU, cEI, df_total, wt.bar)
+  con_pchibar_joint(cIU, cEI, df_total, wt.bar)
+}
+
+# (workhorse, without input checks)
+con_pchibar_joint <- function(cIU, cEI, df_total, wt.bar) {
   L <- length(wt.bar) - 1L
   k <- 0:L
   df.IU <- df_total - k
@@ -70,11 +76,16 @@ pchibar_joint <- function(cIU, cEI, df_total, wt.bar) {
 # quadratic forms themselves; the division by the degrees of freedom that
 # pfbar applies is done internally per mixture component).
 pfbar_joint <- function(cIU, cEI, df_total, df2, wt.bar) {
+  con_check_joint_args(cIU, cEI, df_total, wt.bar)
+  if (!is.numeric(df2) || length(df2) != 1L || is.na(df2) || df2 <= 0) {
+    stop("\nrestriktor ERROR: df2 must be a single positive number (or Inf).",
+         call. = FALSE)
+  }
   if (cIU <= 0 && cEI <= 0) {
     return(1)
   }
   if (is.infinite(df2)) {
-    return(pchibar_joint(cIU, cEI, df_total, wt.bar))
+    return(con_pchibar_joint(cIU, cEI, df_total, wt.bar))
   }
   L <- length(wt.bar) - 1L
   k <- 0:L
@@ -105,3 +116,33 @@ pfbar_joint <- function(cIU, cEI, df_total, df2, wt.bar) {
 
   
   
+
+
+# input checks of pchibar_joint() and pfbar_joint()
+con_check_joint_args <- function(cIU, cEI, df_total, wt.bar) {
+  if (!is.numeric(cIU) || length(cIU) != 1L || is.na(cIU) ||
+      !is.numeric(cEI) || length(cEI) != 1L || is.na(cEI)) {
+    stop("\nrestriktor ERROR: cIU and cEI must be single numbers.", call. = FALSE)
+  }
+  if (!is.numeric(df_total) || length(df_total) != 1L || is.na(df_total) ||
+      df_total < 1 || abs(df_total - round(df_total)) > 0) {
+    stop("\nrestriktor ERROR: df_total (the total number of constraints) must ",
+         "be a single positive whole number.", call. = FALSE)
+  }
+  if (!is.numeric(wt.bar) || length(wt.bar) < 1L || anyNA(wt.bar) || 
+      any(wt.bar < -1e-08) || any(wt.bar > 1 + 1e-08)) {
+    stop("\nrestriktor ERROR: wt.bar must be a numeric vector of chi-bar-square ",
+         "weights (between 0 and 1, no missing values).", call. = FALSE)
+  }
+  if (length(wt.bar) - 1L > df_total) {
+    stop("\nrestriktor ERROR: wt.bar has ", length(wt.bar), " weights, i.e., ", 
+         length(wt.bar) - 1L, " inequality constraints, which is more than ",
+         "df_total (", df_total, ").", call. = FALSE)
+  }
+  if (abs(sum(wt.bar) - 1) > 1e-04) {
+    warning("\nrestriktor WARNING: chi-bar-square weights do not sum to 1 (sum = ",
+            round(sum(wt.bar), 6), "); the joint p-value may be inaccurate.", 
+            call. = FALSE)
+  }
+  invisible(TRUE)
+}

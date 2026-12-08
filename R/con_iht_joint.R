@@ -41,6 +41,22 @@ iht_joint <- function(object, constraints = NULL, test = "F",
     stop("restriktor ERROR: alpha must be a single number in (0, 1).")
   }
 
+  # unknown arguments are not silently ignored
+  ldots <- list(...)
+  if (length(ldots) > 0L) {
+    nms <- names(ldots)
+    if (is.null(nms)) {
+      nms <- rep("", length(ldots))
+    }
+    ok <- nms %in% c("se", "B", "mix_weights", "seed", "control", "verbose", 
+                     "debug", "neq.alt", "boot")
+    if (any(!ok)) {
+      unknown <- ifelse(nms[!ok] == "", "(unnamed)", sQuote(nms[!ok], FALSE))
+      warning("\nrestriktor WARNING: unknown argument(s) ", 
+              paste(unique(unknown), collapse = ", "), " ignored.", call. = FALSE)
+    }
+  }
+
   # unfitted lm/glm/rlm object: fit restriktor first (same dispatch as conTest)
   if (inherits(object, c("lm", "rlm", "glm")) && !inherits(object, "restriktor")) {
     if (is.null(constraints)) {
@@ -105,7 +121,10 @@ iht_joint <- function(object, constraints = NULL, test = "F",
   df.residual <- outA$df.residual
   q <- nrow(Amat)
 
-  joint <- con_pvalue_joint(object, Ts.A = outA$Ts, Ts.B = outB$Ts)
+  # the joint p-value uses the same chi-bar-square weights as the marginal
+  # tests (the robust score test recomputes the weights)
+  joint <- con_pvalue_joint(object, Ts.A = outA$Ts, Ts.B = outB$Ts,
+                            wt.bar = attr(outA$pvalue, "wt.bar"))
   wt.bar.joint <- joint$wt.bar
   pvalue.joint <- joint$pvalue
 
@@ -154,7 +173,10 @@ iht_joint <- function(object, constraints = NULL, test = "F",
 # tail probability Pr[IU >= Ts.B, EI >= Ts.A] under the least favorable null
 # Rb = r (Wolak, 1989, Theorem 1; F-bar form of Wolak, 1987, Theorem 4.4),
 # computed from the cached chi-bar-square weights on the restriktor object.
-con_pvalue_joint <- function(object, Ts.A, Ts.B) {
+# By default the cached weights of the restriktor object are used; 'wt.bar'
+# can be used to pass the weights of the marginal tests if these differ (the
+# robust score test for rlm recomputes the weights, see conTestScore.conRLM()).
+con_pvalue_joint <- function(object, Ts.A, Ts.B, wt.bar = NULL) {
   Amat <- object$constraints
   meq  <- object$neq
   q <- nrow(Amat)
@@ -163,7 +185,9 @@ con_pvalue_joint <- function(object, Ts.A, Ts.B) {
   # mix_weights = "pmvnorm" stores exactly L + 1 weights; mix_weights = "boot"
   # stores level probabilities for dimensions 0:p (p = number of parameters),
   # of which the window p-q ... p-meq corresponds to k = 0:L.
-  wt.bar <- object$wt.bar
+  if (is.null(wt.bar) || anyNA(wt.bar)) {
+    wt.bar <- object$wt.bar
+  }
   L <- q - meq
   p <- length(object$b.unrestr)
   if (length(wt.bar) == L + 1L) {
@@ -174,11 +198,7 @@ con_pvalue_joint <- function(object, Ts.A, Ts.B) {
     stop("restriktor ERROR: length of wt.bar (", length(wt.bar),
          ") does not match the number of (inequality) constraints.")
   }
-  if (abs(sum(wt.bar.joint) - 1) > 1e-04) {
-    warning("restriktor WARNING: chi-bar-square weights do not sum to 1 (sum = ",
-            round(sum(wt.bar.joint), 6), "); the joint p-value may be inaccurate.")
-  }
-
+  # (pfbar_joint() warns if the weights do not sum to 1)
   pvalue <- pfbar_joint(cIU = Ts.B, cEI = Ts.A, df_total = q,
                         df2 = object$df.residual, wt.bar = wt.bar.joint)
 
@@ -234,17 +254,17 @@ print.conTestJoint <- function(x, digits = max(3, getOption("digits") - 2), ...)
 
   cat("\n\nType A test: H0: all restrictions are equalities (==)", "\n",
       "        vs. HA: at least one inequality restriction is strictly true (>)\n")
-  cat("       ", x$test, "-test statistic: ", sprintf("%.4f", x$Ts.A),
+  cat("       ", x$test, "-test statistic: ", con_fmt_Ts(x$Ts.A),
       ",   marginal p-value: ", fmt.p(x$pvalue.A), "\n\n", sep = "")
 
   cat("Type B test: H0: all restrictions hold in the population", "\n",
       "        vs. HA: at least one restriction is violated\n")
-  cat("       ", x$test, "-test statistic: ", sprintf("%.4f", x$Ts.B),
+  cat("       ", x$test, "-test statistic: ", con_fmt_Ts(x$Ts.B),
       ",   marginal p-value: ", fmt.p(x$pvalue.B), "\n\n", sep = "")
 
   cat("Joint tail probability under H0: Rb = r (least favorable null):\n")
-  cat("        Pr[Type B >= ", sprintf("%.4f", x$Ts.B),
-      ", Type A >= ", sprintf("%.4f", x$Ts.A), "] = ",
+  cat("        Pr[Type B >= ", con_fmt_Ts(x$Ts.B),
+      ", Type A >= ", con_fmt_Ts(x$Ts.A), "] = ",
       fmt.p(x$pvalue.joint), "\n", sep = "")
   cat("        (mixture of products of F-distributions with a shared\n")
   cat("         denominator on", x$df.residual, "residual degrees of freedom)\n\n")

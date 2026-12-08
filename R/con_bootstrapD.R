@@ -15,6 +15,12 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
          call. = FALSE)
   }
 
+  # do not leave the RNG of the user in a fixed state: with a seed, the RNG
+  # state on entry is restored on exit
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
   
   bootstrap.type <- tolower(bootstrap.type)
   stopifnot(inherits(h0, "lavaan"),
@@ -23,6 +29,8 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
                                   "yuan", "nonparametric", "ordinary"),
             double.bootstrap %in% c("no", "FDB", "standard"),
             length(type) == 1L, type %in% c("A", "B"))
+  
+  con_test_check_R(R)
   
   if (bootstrap.type == "nonparametric") {
     bootstrap.type <- "ordinary"
@@ -157,16 +165,10 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
     out.ineq <- solve.QP(Dmat = I.hat, dvec = theta.hat %*% I.hat, Amat = t(Amat),
                          bvec = rhs, meq = nrow(Amat.ceq))
 
-    # fit unconstrained model, equality constraints are preserved.
-    if (nrow(Amat.ceq) > 0L) {
-      out.un <- solve.QP(Dmat = I.hat, dvec = theta.hat %*% I.hat,
-                         Amat = t(Amat.ceq), bvec = rhs.ceq,
-                         meq = nrow(Amat.ceq))
-      value.un <- out.un$value
-    } else {
-      # without any constraints the minimum lies at theta.hat
-      value.un <- -0.5 * c(theta.hat %*% I.hat %*% theta.hat)
-    }
+    # unconstrained model: the alternative hypothesis of the type B test is
+    # unrestricted (neq.alt = 0), so the equality constraints are NOT 
+    # maintained. Without any constraints the minimum lies at theta.hat.
+    value.un <- -0.5 * c(theta.hat %*% I.hat %*% theta.hat)
 
     D.original <- N * 2 * (out.ineq$value - value.un)
   }
@@ -270,15 +272,9 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
         # hypothesis test Type B
         out.ineq.boot <- solve.QP(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot, Amat = t(Amat),
                                   bvec = rhs, meq = nrow(Amat.ceq))
-        # unconstrained model, equality constraints are preserved.
-        if (nrow(Amat.ceq) > 0L) {
-          out.un.boot <- solve.QP(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot,
-                                  Amat = t(Amat.ceq), bvec = rhs.ceq,
-                                  meq = nrow(Amat.ceq))
-          value.un.boot <- out.un.boot$value
-        } else {
-          value.un.boot <- -0.5 * c(theta.hat.boot %*% I.hat.boot %*% theta.hat.boot)
-        }
+        # unconstrained model (the equality constraints are not maintained 
+        # under the alternative hypothesis, see above)
+        value.un.boot <- -0.5 * c(theta.hat.boot %*% I.hat.boot %*% theta.hat.boot)
 
         N * 2 * (out.ineq.boot$value - value.un.boot)
       }
@@ -318,16 +314,22 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
   
   
   
-  if (!is.null(seed))
+  # (the RNG state of the user is restored on exit, see above)
+  if (!is.null(seed)) {
     set.seed(seed)
+  }
 
-  old_options <- options()
-  on.exit(options(old_options))
-  options(warn = warn)
+  # 'warn' only applies to the warnings of the bootstrap refits; only this
+  # option is changed and it is restored before the function issues its own
+  # warnings (see below).
+  old_warn <- options(warn = warn)
+  on.exit(options(old_warn), add = TRUE)
 
   RR <- sum(R)
   # in parallel according to the active future plan (see con_lapply())
   res <- con_lapply(seq_len(RR), fn)
+  # from here on, the warnings are shown again
+  options(old_warn)
   error.idx <- integer(0)
   for (b in seq_len(RR)) {
     if (!is.null(res[[b]])) {

@@ -19,11 +19,16 @@ if \code{test = "Wald"}.
 \arguments{
   \item{object}{an object of class \code{conRLM}.} 
   
-  \item{type}{hypothesis test type "A" (default), "B", "C", or "global". See details for more information.}
+  \item{type}{hypothesis test type "A" (default), "B" or "global". See details 
+  for more information. (Hypothesis test type "C" is computed by 
+  \code{\link{conTestC}}, or by \code{conTest} with \code{type = "C"}.)}
   
   \item{neq.alt}{integer: number of equality constraints that 
   are maintained under the alternative hypothesis (for hypothesis 
-  test type "B"), see example 3.}
+  test type "B"), see example 3. The first 
+  \code{neq.alt} equality constraints are maintained; it must be a whole 
+  number between 0 (default) and the number of equality constraints. It is 
+  not used for the other test types.}
   
   \item{boot}{the null-distribution of these test-statistics 
   (except under type "C", see details) takes the form of a mixture of 
@@ -32,9 +37,16 @@ if \code{test = "Wald"}.
   computed based on the parametric bootstrap. By default, samples 
   are drawn from a normal distribution with mean zero and variance 
   one. See \code{p.distr} for other distributional options. If 
-  \code{"model.based"}, a model-based bootstrap method is used. For type 
-    "B", the data are generated under the model with all restrictions active 
-    (the least favourable null). 
+  \code{"model.based"} (or its alias \code{"residual"}), a model-based 
+  bootstrap method is used, in which the residuals of the model under the 
+  null hypothesis are resampled. For type "B", the data are generated under 
+  the model with all restrictions active (the least favourable null). If not 
+  all restrictions can be active at the same time (e.g., the range 
+  restriction \code{-1 < x1 < 1}), there is no such null model: both 
+  bootstrap methods then generate the data under the restricted estimates 
+  (parametric: restricted fitted values plus \code{p.distr} draws multiplied 
+  by the residual standard deviation of the unrestricted model, so 
+  \code{p.distr} should have variance one). See details. 
   Instead of computing the p-value via simulation, the p-value
   can also be computed using the chi-bar-square weights. If 
   \code{"no"}, the p-value is computed based on the weights 
@@ -47,7 +59,9 @@ if \code{test = "Wald"}.
   }
   
   \item{R}{integer; number of bootstrap draws for \code{boot}. 
-  The default value is set to 9999.}
+  The default value is set to 9999. The bootstrap p-value 
+  is the proportion of the (successful) bootstrap draws with a test statistic 
+  at least as large as the observed one, see details.}
   
   \item{p.distr}{random generation distribution for the parametric bootstrap. For 
   all available distributions see \code{?distributions}. For example, 
@@ -65,7 +79,9 @@ if \code{test = "Wald"}.
   \item{verbose}{logical; if TRUE, information is shown at each 
   bootstrap draw.}
   
-  \item{control}{a list of control arguments: 
+  \item{control}{a named list of control arguments. It is combined with 
+    the control list of the restriktor object; the entries given here take 
+    precedence (matched by name). The list is also used for the bootstrap refits. 
     \itemize{
       \item \code{absval} tolerance criterion for convergence 
       (default = 1e-09). Only used for model 
@@ -84,13 +100,12 @@ if \code{test = "Wald"}.
      half-width of every weight is below this value. The default is 5e-03.}
   }
   
-  \item{\dots}{Additional arguments that can be passed to the p.distr function, 
-  or arguments for the restriktor or iht function. Consider, for example, the 
-  mix_weights_bootstrap_limit argument, which specifies the maximum number of 
-  bootstrap draws (default is 100.000) used to compute the chi-bar-square weights. 
-  If mix_weights_bootstrap_limit is set to 100.000, then in each iteration, a 
-  sample of size 5000 is added until the weights converge, or the maximum limit 
-  is reached.}
+  \item{\dots}{additional arguments that are passed to the \code{p.distr} 
+  function (its distributional parameters, e.g., \code{df} for \code{rt}). 
+  Note that the maximum number of bootstrap draws for the chi-bar-square 
+  weights (\code{mix_weights_bootstrap_limit}) is set via the \code{control} 
+  argument of \code{\link{restriktor}}. When called via \code{conTest} or 
+  \code{iht}, arguments that are not known are ignored with a warning.}
 }
 
 \details{The following hypothesis tests are available:
@@ -133,6 +148,38 @@ Therefore, all p-values for hypothesis test Type \code{"A"},
 \code{"B"} and \code{"global"} are computed based on mixtures of 
 F-distributions. 
 
+
+The bootstrap p-value (\code{boot = "parametric"} or \code{"model.based"}) 
+is computed as the proportion of the successful bootstrap draws with a test 
+statistic at least as large as the observed one, i.e., 
+\eqn{\#\{T^*_b \ge T\} / R}. Note that this estimate can be exactly zero; 
+the alternative estimate \eqn{(1 + \#\{T^*_b \ge T\}) / (R + 1)} cannot. 
+Bootstrap draws for which the test statistic cannot be computed are left out; 
+in that case a warning with the number of successful draws is given. 
+
+Range restrictions. If not all restrictions can be active at the same time, 
+e.g., \code{-1 < x1 < 1}, hypothesis test type A and the global test are not 
+available. For hypothesis test type B, the p-value based on the mixture of 
+F-distributions is then conservative (the mixture is derived for a null 
+hypothesis in which all restrictions are active, which cannot occur here); 
+at one of the bounds the actual level is about half the nominal level. The 
+bootstrap p-values are generated under the restricted estimates in this case 
+(see \code{boot}).
+
+Weights. For a weighted linear model, the prior weights enter the F-, LR- 
+and score-test statistics. For a robust linear model (rlm), the prior weights 
+enter the robust test statistics in the same way as in \code{rlm}: as 
+inverse-variance weights (\code{wt.method = "inv.var"}, the default) or as 
+case weights (\code{wt.method = "case"}). For a generalized linear model, 
+the dispersion in the score-test statistic is the Pearson estimate (as in 
+\code{summary.glm}); it is fixed to one for the binomial and poisson family. 
+
+For a generalized linear model, the model-based bootstrap is only available 
+for the gaussian family. For the other families, the parametric bootstrap 
+needs a \code{p.distr} that generates valid responses for that family 
+(e.g., \code{p.distr = rpois, lambda = 1}); the default \code{rnorm} gives an 
+error.
+
 }
 
 \section{Parallel computing}{
@@ -154,10 +201,12 @@ F-distributions.
   \item{meq.alt}{same as input neq.alt.}
   \item{iact}{indices of the active constraints.}
   \item{type}{same as input.}
-  \item{test}{same as input.}
+  \item{test}{the test statistic that is computed.}
   \item{Ts}{test-statistic value.}
   \item{df.residual}{the residual degrees of freedom.}
-  \item{pvalue}{tail probability for \code{Ts}.}
+  \item{pvalue}{tail probability for \code{Ts}. For the bootstrap, the 
+  attribute \code{R} is the number of successful bootstrap draws and the 
+  attribute \code{Ts.boot} holds the bootstrapped test statistics.}
   \item{b.eqrestr}{equality restricted regression coefficients. 
   Only available for \code{type = "A"} and \code{type = "global"}, 
   else \code{b.eqrestr = NULL}.}
@@ -166,11 +215,11 @@ F-distributions.
   \item{b.restr.alt}{restricted regression coefficients under HA 
   if some equality constraints are maintained. Only available for 
   \code{type = "B"} else \code{b.restr.alt = NULL}.}
-  \item{Sigma}{variance-covariance matrix of unrestricted model (only returned 
-  by the type C test).}
   \item{R2.org}{unrestricted R-squared, not available for objects of class \code{conGLM}.}
   \item{R2.reduced}{restricted R-squared, not available for objects of class \code{conGLM}.}
-  \item{boot}{same as input.}
+  \item{boot}{the bootstrap method that is used: \code{"no"}, 
+  \code{"parametric"} or \code{"model.based"} (the alias \code{"residual"} 
+  is returned as \code{"model.based"}).}
   \item{model.org}{original model.}
 }
 

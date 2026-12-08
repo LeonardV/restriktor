@@ -19,7 +19,21 @@
 
 arme <- function(y, p = 1L, start = NULL, control = list()) {
   cl <- match.call()
+  # checks of the arguments (before the univariate / multivariate branches)
+  if (!is.numeric(p) || length(p) != 1L || is.na(p) || !is.finite(p) || p < 1 || p != round(p)) {
+    stop("\nrestriktor ERROR: 'p' must be a positive integer (a single whole number >= 1).",
+         call. = FALSE)
+  }
+  p <- as.integer(p)
+  if (!is.list(control)) {
+    stop("\nrestriktor ERROR: 'control' must be a list (control parameters for optim()).",
+         call. = FALSE)
+  }
   if (is.data.frame(y)) y <- as.matrix(y)
+  if (!is.numeric(y)) {
+    stop("\nrestriktor ERROR: 'y' must be numeric: a time series (numeric vector), or a ",
+         "numeric matrix or data frame with one column per variable.", call. = FALSE)
+  }
   multi <- is.matrix(y) && ncol(y) > 1
   if (multi) {
     if (p != 1L) stop("\nrestriktor ERROR: for multivariate data, only p = 1 (VAR(1)) is available.",
@@ -29,14 +43,28 @@ arme <- function(y, p = 1L, start = NULL, control = list()) {
     if (anyNA(Y)) stop("\nrestriktor ERROR: missing values are not allowed.", call. = FALSE)
     spec <- arme_spec_var(ncol(Y))
     data <- Y
+    n_values <- length(Y)
   } else {
     yy <- as.numeric(y)
     if (anyNA(yy)) stop("\nrestriktor ERROR: missing values are not allowed.", call. = FALSE)
-    if (!is.numeric(p) || length(p) != 1L || p < 1) {
-      stop("\nrestriktor ERROR: 'p' must be a positive integer.", call. = FALSE)
-    }
-    spec <- arme_spec_uni(as.integer(p))
+    spec <- arme_spec_uni(p)
     data <- yy
+    n_values <- length(yy)
+  }
+  # the number of observed values must exceed the number of parameters
+  n_par <- length(spec$names)
+  if (n_values <= n_par) {
+    stop("\nrestriktor ERROR: the time series is too short: ", n_values, " observed value(s) ",
+         "for a model with ", n_par, " parameters (", paste(spec$names, collapse = ", "), ").",
+         call. = FALSE)
+  }
+  if (!is.null(start)) {
+    if (!is.numeric(start) || length(start) != n_par || any(!is.finite(start))) {
+      stop("\nrestriktor ERROR: 'start' must be a numeric vector with a (finite) starting value ",
+           "for each of the ", n_par, " parameters, in this order: ",
+           paste(spec$names, collapse = ", "), ".", call. = FALSE)
+    }
+    start <- as.numeric(start)
   }
   ll <- function(theta) spec$loglik(theta, data)
 
@@ -55,6 +83,13 @@ arme <- function(y, p = 1L, start = NULL, control = list()) {
   best <- fits[[which.min(vapply(fits, `[[`, numeric(1), "value"))]]
   theta <- best$par
   names(theta) <- spec$names
+  if (!identical(as.integer(best$convergence), 0L)) {
+    warning(paste0("\nrestriktor WARNING: the optimizer did not converge (optim() convergence ",
+                   "code ", best$convergence, "; e.g., code 1: the maximum number of iterations ",
+                   "was reached). The estimates may not be the maximum likelihood estimates; ",
+                   "consider other starting values ('start') or more iterations ",
+                   "(control = list(maxit = ...))."), call. = FALSE)
+  }
 
   H <- tryCatch(stats::optimHess(theta, function(th) -ll(th)), error = function(e) NULL)
   V <- if (!is.null(H)) tryCatch(solve(H), error = function(e) NULL) else NULL
@@ -367,5 +402,13 @@ print.arme <- function(x, digits = max(3, getOption("digits") - 4), ...) {
       "pme = proportion of ME variance = sigma2_ME / sigma2_total; rel = reliability = 1 - pme)\n",
       sep = "")
   cat("\nlog-likelihood:", format(round(x$loglik, 3)), " n =", x$nobs, "\n")
+  if (!is.null(x$convergence) && !identical(as.integer(x$convergence), 0L)) {
+    cat("Note: the optimizer did not converge (optim() convergence code ", x$convergence,
+        "); the estimates may not be the maximum likelihood estimates.\n", sep = "")
+  }
+  if (any(!is.finite(x$vcov))) {
+    cat("Note: the covariance matrix of the estimates (and thus the standard errors) could ",
+        "not be obtained.\n", sep = "")
+  }
   invisible(x)
 }

@@ -32,6 +32,14 @@ goric_tsme <- function(mi, fit, ..., hypotheses = NULL, comparison = NULL,
 
   VCOV_method <- match.arg(VCOV_method)
 
+  # With a 'seed', the state of the random number generator of the user is
+  # restored on exit (see con_rng.R); also for the random numbers that are
+  # drawn outside the bootstrap (e.g., for the penalties).
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
+
   if (!is.numeric(delta) || length(delta) != 1L || is.na(delta) || delta <= 0) {
     stop("\nrestriktor ERROR: the argument 'delta' must be a single number > 0.", call. = FALSE)
   }
@@ -86,7 +94,19 @@ goric_tsme <- function(mi, fit, ..., hypotheses = NULL, comparison = NULL,
   if (is.null(names(hypotheses))) names(hypotheses) <- paste0("H", seq_along(hypotheses))
 
   uses_delta <- any(vapply(hypotheses, function(h) any(grepl("\\bdelta\\b", h)), logical(1)))
-  hypotheses_used <- tsme_insert_delta(hypotheses, delta)
+  # A parameter that is called 'delta' itself (e.g., an xreg variable named
+  # delta): in hypotheses specified by the user, the word 'delta' then refers
+  # to that parameter and is not replaced by the value of the argument 'delta'.
+  # (The default hypotheses always use the argument 'delta'.)
+  delta_is_parameter <- user_hypotheses && "delta" %in% names(est_all)
+  if (delta_is_parameter && uses_delta) {
+    message(paste0("\nrestriktor Message: one of the parameters is called 'delta'. Therefore, ",
+                   "'delta' in the hypotheses refers to that parameter; it is not replaced by ",
+                   "the value of the argument 'delta' (use the number itself in the hypotheses, ",
+                   "e.g., 'pme < 0.1')."))
+    uses_delta <- FALSE
+  }
+  hypotheses_used <- if (delta_is_parameter) hypotheses else tsme_insert_delta(hypotheses, delta)
 
   mentions <- function(p) any(vapply(hypotheses_used, function(h)
     any(grepl(paste0("(^|[^[:alnum:]._])", gsub(".", "\\.", p, fixed = TRUE),
@@ -207,6 +227,10 @@ goric_tsme <- function(mi, fit, ..., hypotheses = NULL, comparison = NULL,
 
 # type ------------------------------------------------------------------------------
 tsme_check_type <- function(type, has_lik) {
+  if (!is.character(type) || length(type) != 1L || is.na(type)) {
+    stop("\nrestriktor ERROR: the argument 'type' must be one of \"gorica\", \"goricac\", ",
+         "\"goric\" (one value), or NULL.", call. = FALSE)
+  }
   if (!type %in% c("goric", "goricc", "gorica", "goricac")) {
     message("\nrestriktor Message: type = '", type, "' is not available; the GORICA is used.")
     return("gorica")
@@ -274,6 +298,7 @@ tsme_boot_vcov <- function(mi, B = 1000L, seed = NULL, trim = 0.025) {
   if (!is.numeric(trim) || length(trim) != 1L || is.na(trim) || trim < 0 || trim >= 0.5) {
     stop("\nrestriktor ERROR: 'boot_trim' must be a number in [0, 0.5).", call. = FALSE)
   }
+  tsme_check_B(B, min_B = 20L)
   est0 <- mi$map(mi$theta_hat)
   tsme_with_seed(seed, {
     draws <- lapply(seq_len(B), function(b) {
@@ -306,6 +331,17 @@ tsme_boot_vcov <- function(mi, B = 1000L, seed = NULL, trim = 0.025) {
 }
 
 
+# Number of bootstrap samples: a single whole number >= min_B
+tsme_check_B <- function(B, min_B) {
+  if (!is.numeric(B) || length(B) != 1L || is.na(B) || !is.finite(B) || B != round(B) ||
+      B < min_B) {
+    stop(paste0("\nrestriktor ERROR: the argument 'B' (the number of bootstrap samples) must ",
+                "be a single whole number >= ", min_B, "."), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+
 # Evaluate 'expr' with a seed, without changing the user's random-number stream
 tsme_with_seed <- function(seed, expr) {
   if (!is.null(seed)) {
@@ -327,9 +363,19 @@ tsme_with_seed <- function(seed, expr) {
 # first meq rows are equalities (psi = the parameters involved in the
 # hypotheses, possibly nonlinear functions of theta). A quadratic-penalty
 # method is used with an increasing penalty, started from several points.
+#
+# This function is only called when the unconstrained maximum does not
+# satisfy the restrictions. For a hypothesis with inequalities only, the
+# order-restricted maximum then lies on the boundary of the hypothesis (at
+# least one inequality holds as an equality), unless the likelihood has more
+# than one local maximum. So, if the solution found lies strictly inside the
+# hypothesis (no active inequality), it is a local maximum that may be lower
+# than the maximum on the boundary. Then (try_boundary = TRUE), the fits with
+# one of the inequalities as an equality (and the others kept) are obtained as
+# well, and the best one is returned.
 
 tsme_constrained_ml <- function(loglik, theta_start_list, psi_fun, Amat, bvec, meq,
-                                n_scale = 1) {
+                                n_scale = 1, try_boundary = TRUE) {
   Amat <- as.matrix(Amat)
   viol <- function(theta) {
     v <- drop(Amat %*% psi_fun(theta)) - bvec
@@ -365,6 +411,22 @@ tsme_constrained_ml <- function(loglik, theta_start_list, psi_fun, Amat, bvec, m
     if (is.finite(ll) && v < 1e-4 * (1 + max(abs(bvec))) &&
         (is.null(best) || ll > best$loglik)) {
       best <- list(theta = th, loglik = ll, violation = v)
+    }
+  }
+
+  if (isTRUE(try_boundary) && meq == 0 && nrow(Amat) > 0L) {
+    interior <- !is.null(best) &&
+      all(drop(Amat %*% psi_fun(best$theta)) - bvec > 1e-6 * (1 + abs(bvec)))
+    if (is.null(best) || interior) {
+      for (k in seq_len(nrow(Amat))) {
+        ord <- c(k, setdiff(seq_len(nrow(Amat)), k))
+        fb <- tsme_constrained_ml(loglik, theta_start_list, psi_fun,
+                                  Amat[ord, , drop = FALSE], bvec[ord], 1L,
+                                  n_scale, try_boundary = FALSE)
+        if (!is.null(fb) && (is.null(best) || fb$loglik > best$loglik)) {
+          best <- fb
+        }
+      }
     }
   }
   best
@@ -417,8 +479,12 @@ tsme_lik_fits <- function(mi, res, psi_fun, b_inv) {
     A  <- res$constraints[[h]]; b <- res$rhs[[h]]; meq <- res$neq[[h]]
     cm <- tsme_complement_fit(mi, A, b, meq, psi_unc, theta_unc, ll_unc, starts,
                               psi_fun, n_scale)
-    ll["complement"] <- cm$loglik
-    ormle["complement", ] <- psi_fun(cm$theta)
+    if (is.null(cm)) {
+      fail <- c(fail, "complement")
+    } else {
+      ll["complement"] <- cm$loglik
+      ormle["complement", ] <- psi_fun(cm$theta)
+    }
   }
   if (length(fail)) {
     warning(paste0("\nrestriktor WARNING: the order-restricted maximum likelihood could not ",
@@ -432,6 +498,7 @@ tsme_lik_fits <- function(mi, res, psi_fun, b_inv) {
 # Complement of a hypothesis: if the unconstrained estimate is in the
 # hypothesis (and it has no equalities), the maximum over the complement lies
 # on its boundary: the best fit with one of the restrictions as an equality.
+# Returns NULL when none of these fits could be obtained.
 tsme_complement_fit <- function(mi, A, b, meq, psi_unc, theta_unc, ll_unc, starts,
                                 psi_fun, n_scale) {
   v <- drop(A %*% psi_unc) - b
@@ -440,6 +507,7 @@ tsme_complement_fit <- function(mi, A, b, meq, psi_unc, theta_unc, ll_unc, start
   fits <- lapply(seq_len(nrow(A)), function(k)
     tsme_constrained_ml(mi$loglik, starts, psi_fun, A[k, , drop = FALSE], b[k], 1L, n_scale))
   fits <- Filter(Negate(is.null), fits)
+  if (!length(fits)) return(NULL)
   fits[[which.max(vapply(fits, `[[`, numeric(1), "loglik"))]]
 }
 
@@ -505,6 +573,10 @@ tsme_posthoc <- function(mi, res, objectList, psi_fun, b_inv, lik_info, type) {
   psi_unc <- psi_fun(lik_info$theta_unc)
   cm <- tsme_complement_fit(mi, A, b, meq, psi_unc, lik_info$theta_unc, lik_info$loglik_unc,
                             lik_info$starts, psi_fun, max(1, mi$nobs))
+  if (is.null(cm)) {
+    return(not_applicable(paste0("The post-hoc analysis could not be performed: the maximum ",
+                                 "log-likelihood of the complement could not be obtained.")))
+  }
   ll <- c(lik_info$loglik[[best]], cm$loglik)
   orm <- rbind(res$ormle$b.restr[best, ], psi_fun(cm$theta))
   dimnames(orm) <- list(c(best, "complement"), names(b_inv))
@@ -615,9 +687,28 @@ benchmark_tsme <- function(object, pop = NULL, B = 500L, seed = NULL,
   if (is.null(mi$simulate) || is.null(mi$refit) || is.null(mi$loglik)) {
     stop("\nrestriktor ERROR: benchmark_tsme() is not available for this model.", call. = FALSE)
   }
+  # at least 10 usable bootstrap samples are needed (see below)
+  tsme_check_B(B, min_B = 10L)
+  if (!is.numeric(probs) || length(probs) < 1L || anyNA(probs) || any(probs < 0 | probs > 1)) {
+    stop(paste0("\nrestriktor ERROR: the argument 'probs' must consist of numbers between 0 ",
+                "and 1 (e.g., probs = c(0.05, 0.50, 0.95))."), call. = FALSE)
+  }
+  pop_default <- is.null(pop)
   if (is.null(pop)) {
     if (!a$me) stop("\nrestriktor ERROR: please specify 'pop', e.g., pop = 'ar1 = 0.5'.", call. = FALSE)
     pop <- paste(mi$me_pop_default, collapse = "; ")
+  }
+  if (!is.character(pop) || length(pop) != 1L || is.na(pop)) {
+    stop(paste0("\nrestriktor ERROR: the argument 'pop' must be one character string with the ",
+                "restriction(s) that define the population, e.g., pop = 'pme = 0'."), call. = FALSE)
+  }
+
+  # With a 'seed', the state of the random number generator of the user is
+  # restored on exit (see con_rng.R); also for the random numbers that are
+  # drawn outside the bootstrap itself (e.g., for the penalties).
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
   }
 
   # population parameters: the ML estimates under the restriction(s) in 'pop'
@@ -647,28 +738,83 @@ benchmark_tsme <- function(object, pop = NULL, B = 500L, seed = NULL,
   obs_w <- object$result[[grep("^goric(a)?(c)?\\.weights$", names(object$result))[1]]]
   names(obs_w) <- object$result$model
 
+  # A bootstrap sample for which the analysis cannot be redone is dropped. That
+  # is not harmless when it depends on the sample itself: e.g., for an arme
+  # object, the covariance matrix of the estimates cannot be obtained when the
+  # estimates lie on the bound pme = -1, so these samples (with a clearly
+  # negative estimate of the measurement-error variance) are all dropped,
+  # which cuts off one side of the benchmark distribution. The weights of
+  # such a sample are unknown (no covariance matrix is substituted: at the
+  # bound the model is close to not identified, and a covariance matrix from
+  # elsewhere would suggest a precision that is not there). Therefore,
+  # - the number of dropped samples (B_dropped) and the step in which they were
+  #   dropped (drop_reasons) are stored, and a warning is given;
+  # - next to the percentile among the samples used, its bounds are stored
+  #   (percentile_bounds): the percentile if all dropped samples had a weight
+  #   above ('lower') or at/below ('upper') the observed weight.
+  drop_reasons <- c(simulate = 0L, refit = 0L, goric = 0L)
   W <- tsme_with_seed(seed, {
     lapply(seq_len(B), function(b) {
       d   <- tryCatch(mi$simulate(theta_pop), error = function(e) NULL)
-      if (is.null(d)) return(NULL)
+      if (is.null(d)) {
+        drop_reasons["simulate"] <<- drop_reasons["simulate"] + 1L
+        return(NULL)
+      }
       fit <- tryCatch(suppressWarnings(suppressMessages(mi$refit(d))), error = function(e) NULL)
-      if (is.null(fit)) return(NULL)
+      if (is.null(fit)) {
+        drop_reasons["refit"] <<- drop_reasons["refit"] + 1L
+        return(NULL)
+      }
       r <- tryCatch(suppressWarnings(suppressMessages(do.call(goric, c(list(fit), args)))),
                     error = function(e) NULL)
-      if (is.null(r)) return(NULL)
-      w <- r$result[[grep("^goric(a)?(c)?\\.weights$", names(r$result))[1]]]
-      names(w) <- r$result$model
-      w[names(obs_w)]
+      w <- if (is.null(r)) NULL else {
+        w <- r$result[[grep("^goric(a)?(c)?\\.weights$", names(r$result))[1]]]
+        names(w) <- r$result$model
+        w[names(obs_w)]
+      }
+      if (is.null(w) || anyNA(w)) {
+        drop_reasons["goric"] <<- drop_reasons["goric"] + 1L
+        return(NULL)
+      }
+      w
     })
   })
   W <- do.call(rbind, Filter(Negate(is.null), W))
-  if (is.null(W) || nrow(W) < 10) stop("\nrestriktor ERROR: too few usable bootstrap samples.", call. = FALSE)
+  B_ok <- if (is.null(W)) 0L else nrow(W)
+  B_dropped <- B - B_ok
+  if (B_ok < 10) {
+    stop(paste0("\nrestriktor ERROR: too few usable bootstrap samples (", B_ok, " of ", B,
+                "; the analysis could not be redone for the other samples)."), call. = FALSE)
+  }
+  if (B_dropped > 0L) {
+    warning(paste0("\nrestriktor WARNING: ", B_dropped, " of the ", B, " bootstrap samples ",
+                   "could not be used and were dropped (data could not be simulated: ",
+                   drop_reasons[["simulate"]], "; model could not be refitted: ",
+                   drop_reasons[["refit"]], "; goric() gave an error or no weights, e.g., ",
+                   "because the covariance matrix of the estimates could not be obtained: ",
+                   drop_reasons[["goric"]], "). Samples may not be dropped at random (e.g., for ",
+                   "an arme object: the samples with estimates on the bound pme = -1); then, the ",
+                   "benchmark distribution of the samples used is distorted. See ",
+                   "'percentile_bounds' in the output (also printed) for the range of each ",
+                   "percentile when the dropped samples are taken into account."), call. = FALSE)
+  }
 
   pct <- vapply(names(obs_w), function(h) 100 * mean(W[, h] <= obs_w[[h]]), numeric(1))
   quant <- t(apply(W, 2, stats::quantile, probs = probs, na.rm = TRUE))
+  # bounds of the percentiles over all B samples: the dropped samples all
+  # above the observed weight (lower) or all at/below it (upper)
+  n_le <- vapply(names(obs_w), function(h) sum(W[, h] <= obs_w[[h]]), numeric(1))
+  pct_bounds <- cbind(lower = 100 * n_le / B, upper = 100 * (n_le + B_dropped) / B)
+  rownames(pct_bounds) <- names(obs_w)
   structure(list(pop = pop, pop_estimates = mi$map(theta_pop)[union(pop_par, names(est_all))],
-                 B = B, B_ok = nrow(W), observed = obs_w, percentile = pct,
-                 quantiles = quant, draws = W, type = object$type),
+                 B = B, B_ok = B_ok, B_dropped = B_dropped, drop_reasons = drop_reasons,
+                 observed = obs_w, percentile = pct, percentile_bounds = pct_bounds,
+                 quantiles = quant, draws = W, type = object$type,
+                 # is the population the default one for a model with measurement
+                 # error ("pme = 0", i.e., no measurement error)?
+                 pop_no_me = isTRUE(a$me) &&
+                   identical(gsub("\\s+", "", pop),
+                             gsub("\\s+", "", paste(mi$me_pop_default, collapse = "; ")))),
             class = "benchmark_tsme")
 }
 
@@ -677,13 +823,28 @@ print.benchmark_tsme <- function(x, digits = 3, ...) {
   lab <- if (x$type %in% c("goric", "goricc")) "GORIC" else "GORICA"
   cat("\nParametric-bootstrap benchmark of the ", lab, " weights\n", sep = "")
   cat("Population: the model fitted under '", x$pop, "' (", x$B_ok, " of ", x$B,
-      " bootstrap samples used)\n\n", sep = "")
+      " bootstrap samples used)\n", sep = "")
+  cat("\n")
   tab <- data.frame(observed = round(x$observed, digits),
                     percentile = round(x$percentile, 1),
                     round(x$quantiles, digits), check.names = FALSE)
   print(tab)
+  if (isTRUE(x$B_dropped > 0) && !is.null(x$percentile_bounds)) {
+    cat("\nNote: ", x$B_dropped, " of the ", x$B, " bootstrap samples could not be used ",
+        "(dropped). These may not be dropped at random;\nthen, the percentiles above (among the ",
+        "samples used) are distorted. Range of each percentile when the\ndropped samples ",
+        "are taken into account (all of them above / at or below the observed weight):\n", sep = "")
+    print(round(x$percentile_bounds, 1))
+  }
   cat("\n'percentile' = percentage of bootstrap samples (under the population) with a\n",
-      "weight smaller than or equal to the observed weight. E.g., a percentile of 97 for\n",
-      "the hypothesis with ME means that such a high weight is rare (3%) without ME.\n", sep = "")
+      "weight smaller than or equal to the observed weight. ", sep = "")
+  # (objects from before 'pop_no_me' existed: the text for the default population)
+  if (is.null(x$pop_no_me) || isTRUE(x$pop_no_me)) {
+    cat("E.g., a percentile of 97 for\n",
+        "the hypothesis with ME means that such a high weight is rare (3%) without ME.\n", sep = "")
+  } else {
+    cat("E.g., a percentile of 97 for\n",
+        "a hypothesis means that such a high weight is rare (3%) under this population.\n", sep = "")
+  }
   invisible(x)
 }

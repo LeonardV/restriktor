@@ -31,6 +31,26 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
   # Check if the output_type is valid
   output_type <- match.arg(output_type, c("rgw", "rlw", "gw", "ld"))
 
+  # Checks of the other arguments
+  check_benchmark_probs(percentiles, "percentiles")
+  for (nm in c("nrow_grid", "ncol_grid")) {
+    val <- get(nm)
+    if (!is.null(val) && (!is.numeric(val) || length(val) != 1L || is.na(val) ||
+                          !is.finite(val) || val < 1 || val != round(val))) {
+      stop("\nrestriktor ERROR: The argument '", nm, "' should be NULL or a single whole ",
+           "number >= 1.", call. = FALSE)
+    }
+  }
+  if (!is.numeric(opacity) || length(opacity) != 1L || is.na(opacity) ||
+      opacity < 0 || opacity > 1) {
+    stop("\nrestriktor ERROR: The argument 'opacity' should be a single number between 0 and 1.",
+         call. = FALSE)
+  }
+  if (!is.null(x_lim) && (!is.numeric(x_lim) || length(x_lim) != 2L || anyNA(x_lim))) {
+    stop("\nrestriktor ERROR: The argument 'x_lim' should be NULL or a numeric vector of ",
+         "length 2 (the lower and upper limit of the x-axis).", call. = FALSE)
+  }
+
   #legend_lab <- names(x$benchmarks$goric_weights)
   # first letter to upper-case
   #paste0(toupper(substring(x$type, 1, 1)), substring(x$type, 2))
@@ -99,7 +119,51 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
     title <- paste0("Benchmark: Log-likelihood-Difference Distribution for ", hypo_label, " ", pref_hypo_name)
   }
   
+  # A density needs at least two draws per population.
+  n_draws <- vapply(DATA, function(m) {
+    m <- as.matrix(m)
+    if (ncol(m) == 0L) 0L else min(colSums(!is.na(m)))
+  }, numeric(1))
+  if (length(n_draws) == 0L || any(n_draws < 2)) {
+    stop("\nrestriktor ERROR: The benchmark distributions cannot be plotted: there are fewer ",
+         "than two draws for at least one population. Please rerun the ",
+         "benchmark with a larger number of draws ('iter').", call. = FALSE)
+  }
+
   # -------------------------------------------------------------------------
+  # Per column of draws: the population it belongs to and the comparison of
+  # hypotheses (preferred/reference hypothesis versus another one). These are
+  # kept as such, instead of being parsed back from the combined label
+  # "<population> (<comparison>)": the name of a population can contain
+  # parentheses itself (e.g., "A (small)").
+  pop_label <- function(list_name) {
+    if (inherits(x, "benchmark_asymp")) {
+      sub("^pop_est", "Population estimates", list_name)
+    } else {
+      sub("^pop_es", "Effect-size", list_name)
+    }
+  }
+  comparison_names <- function(list_name) {
+    cn <- colnames(DATA[[list_name]])
+    # the labels of the rows with the sample values (same order as the columns
+    # with the draws)
+    rn <- rownames(sample_value)
+    if (output_type != "gw" && !is.null(rn) && length(rn) == NCOL(DATA[[list_name]])) {
+      rn
+    } else {
+      trimws(paste(pref_hypo_name, cn))
+    }
+  }
+  group_info <- do.call(rbind, lapply(names(DATA), function(list_name) {
+    data.frame(Group_pop_values = pop_label(list_name),
+               Group_hypo_comparison = if (output_type == "gw") {
+                 rep(pref_hypo_name, NCOL(DATA[[list_name]]))
+               } else {
+                 comparison_names(list_name)
+               },
+               stringsAsFactors = FALSE)
+  }))
+
   new_combined_values <- lapply(names(DATA), function(list_name) { 
     colnames <- colnames(DATA[[list_name]])
     new_colnames <- construct_colnames(list_name, colnames, pref_hypo_name)
@@ -108,6 +172,10 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
   })
   
   df <- combine_matrices_cbind(new_combined_values)
+  # (unique labels; they are used to tell the columns apart below)
+  names(df) <- make.unique(names(df))
+  # the column of 'df' of each row of the long format below
+  df_col <- rep(seq_len(ncol(df)), each = nrow(df))
   # -------------------------------------------------------------------------
   
   # Reshape the dataframe 
@@ -120,9 +188,9 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
   row.names(df_long) <- NULL
   
   if (inherits(x, "benchmark_asymp")) {
-    df_long$Group <- gsub("pop_est", "Population estimates", df_long$Group)
+    df_long$Group <- sub("^pop_est", "Population estimates", df_long$Group)
   } else {
-    df_long$Group <- gsub("pop_es", "Effect-size", df_long$Group)
+    df_long$Group <- sub("^pop_es", "Effect-size", df_long$Group)
   } 
   
   # Rename the Group column to replace triple dots with equals sign
@@ -152,8 +220,8 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
 
   if (!output_type == "gw") {
     # sub plots per hypo, dus h1 vs h2, maar wel alle ES in dezelfde plot
-    df_long$Group_pop_values <- sub("\\s*\\(.*\\)", "", df_long$Group)
-    df_long$Group_hypo_comparison <- trimws(gsub("\\(|\\)", "",  extract_in_parentheses(df_long$Group)))
+    df_long$Group_pop_values <- group_info$Group_pop_values[df_col]
+    df_long$Group_hypo_comparison <- group_info$Group_hypo_comparison[df_col]
     sample_value <- setNames(as.vector(t(sample_value)), rownames(sample_value))
     
     sample_value_df <- data.frame(
@@ -169,8 +237,8 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
     df_long <- df_long[order(df_long$id_Pop), ]
   } else {
     df_long$Group <- paste(df_long$Group, "()") 
-    df_long$Group_pop_values <- sub("\\s*\\(.*\\)", "", df_long$Group)
-    df_long$Group_hypo_comparison <- gsub("\\(|\\)", "",  extract_in_parentheses(df_long$Group))
+    df_long$Group_pop_values <- group_info$Group_pop_values[df_col]
+    df_long$Group_hypo_comparison <- group_info$Group_hypo_comparison[df_col]
     sample_value <- as.vector(sample_value)
     df_long <- suppressWarnings(cbind(df_long, sample_value, 
                                       percentile_first_group,
@@ -345,28 +413,12 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
   if (!is.null(x_lim) && length(x_lim) == 2) {
     if (log_scale & !x_lim[1] > 0) {
       x_lim[1] <- .001
-      warning(paste("\nrestriktor Message: log_scale is set to TRUE, then the lower bound of x_lim must be greater than 0.", 
+      warning(paste("\nrestriktor WARNING: log_scale is set to TRUE, then the lower bound of x_lim must be greater than 0.", 
               "The lower bound of x_lim is adjusted to 0.001.", 
               "You can manually specify a value greater than 0 if needed."))
     }
     p <- p + ggplot2::coord_cartesian(xlim = x_lim)
-   } 
-  #  else {
-  #   if (log_scale) {
-  #     value <- log10(df_subset$Value)
-  #   } else {
-  #     value <- df_subset$Value
-  #   }
-  #   iqr <- IQR(value, na.rm = TRUE)
-  #   q1 <- quantile(value, 0.05, na.rm = TRUE)
-  #   q3 <- quantile(value, 0.95, na.rm = TRUE)
-  #   lower_limit <- q1 - 1.5 * iqr
-  #   upper_limit <- q3 + 1.5 * iqr
-  #   if (log_scale) {
-  #     lower_limit <- max(lower_limit, min(value[value > 0], na.rm = TRUE)) 
-  #   }
-  #   p <- p + coord_cartesian(xlim = c(lower_limit, upper_limit))
-  # }
+  }
   
   return(p)
 }

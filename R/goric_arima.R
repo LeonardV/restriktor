@@ -79,7 +79,8 @@ goric.Arima <- function(object, ..., hypotheses = NULL,
   # the data (needed for the GORIC, the bootstrap and benchmark_tsme()) are
   # taken from the call of arima(), unless given via 'y' (and 'xreg')
   # (type = NULL: the GORIC when the data are found, otherwise the GORICA)
-  need_data <- (!is.null(type) && type %in% c("goric", "goricc")) || VCOV_method == "bootstrap"
+  # (any(): an invalid 'type' of length > 1 gets its error message in goric_tsme())
+  need_data <- (!is.null(type) && any(type %in% c("goric", "goricc"))) || VCOV_method == "bootstrap"
   mi <- arima_interface(object, y = y, xreg = xreg, envir = parent.frame(),
                         need_data = need_data)
 
@@ -214,13 +215,18 @@ arima_interface <- function(object, y = NULL, xreg = NULL, envir = parent.frame(
 
   # data ---------------------------------------------------------------------------
   yy <- y; X <- xreg
+  # (the data were found, but contain missing values)
+  data_has_NA <- FALSE
   if (simple) {
     if (is.null(yy)) yy <- tryCatch(eval(object$call$x, envir), error = function(e) NULL)
     if (m > 0 && is.null(X)) X <- tryCatch(eval(object$call$xreg, envir), error = function(e) NULL)
     if (!is.null(yy)) yy <- as.numeric(yy)
     if (m > 0 && !is.null(X)) X <- as.matrix(X)
     ok <- !is.null(yy) && (m == 0 || (!is.null(X) && ncol(X) == m && nrow(X) == length(yy)))
-    if (ok && anyNA(yy)) ok <- FALSE
+    if (ok && (anyNA(yy) || (m > 0 && anyNA(X)))) {
+      ok <- FALSE
+      data_has_NA <- TRUE
+    }
     if (!ok) yy <- NULL
   }
   if (need_data && (!simple || is.null(yy))) {
@@ -228,6 +234,10 @@ arima_interface <- function(object, y = NULL, xreg = NULL, envir = parent.frame(
                    if (!simple) paste0("the likelihood (GORIC), bootstrap and benchmark are only ",
                                        "available for non-seasonal arima models without ",
                                        "differencing and without fixed coefficients.")
+                   else if (data_has_NA) paste0("the time series (or xreg) contains missing values; ",
+                                                "the likelihood (GORIC), bootstrap and benchmark ",
+                                                "are only available for series without missing ",
+                                                "values.")
                    else paste0("the data could not be retrieved from the call of arima(); ",
                                "please provide them via the arguments 'y' (and 'xreg').")))
   }
@@ -255,15 +265,45 @@ arima_interface <- function(object, y = NULL, xreg = NULL, envir = parent.frame(
       ssq <- kl$s2 * nn
       -0.5 * (nn * log(2 * pi * s2a) + sumlog + ssq / s2a)
     }
-    # sanity check: the log-likelihood at the estimates should equal that of arima()
-    if (method != "CSS" && is.finite(object$loglik) &&
-        abs(loglik(est$base_est) - object$loglik) > 1e-3 * (1 + abs(object$loglik))) {
-      message(paste0("\nrestriktor Message: the log-likelihood could not be reproduced from the ",
-                     "data that were found (", round(loglik(est$base_est), 3), " versus ",
-                     round(object$loglik, 3), " in the arima object); please provide the ",
-                     "data via the arguments 'y' (and 'xreg'). The GORIC and bootstrap are ",
-                     "not available now."))
-      loglik <- NULL; yy <- NULL
+    # sanity check: are the data that were found the data of the arima object?
+    # - method "ML" / "CSS-ML": the log-likelihood at the estimates should equal
+    #   that of arima();
+    # - method "CSS": 'loglik' in the arima object is not the exact
+    #   log-likelihood, so it cannot be compared. Instead, the residuals are
+    #   recomputed from the data and the estimates (conditional sum of squares;
+    #   see arima_css_residuals()) and compared with those in the object.
+    if (method != "CSS") {
+      if (is.finite(object$loglik) &&
+          abs(loglik(est$base_est) - object$loglik) > 1e-3 * (1 + abs(object$loglik))) {
+        message(paste0("\nrestriktor Message: the log-likelihood could not be reproduced from the ",
+                       "data that were found (", round(loglik(est$base_est), 3), " versus ",
+                       round(object$loglik, 3), " in the arima object); please provide the ",
+                       "data via the arguments 'y' (and 'xreg'). The GORIC and bootstrap are ",
+                       "not available now."))
+        loglik <- NULL; yy <- NULL
+      }
+    } else {
+      th_hat <- unname(est$base_est)
+      w_hat <- yy - (if (include_mean) th_hat[p + q + 1] else 0)
+      if (m) w_hat <- w_hat - drop(X %*% th_hat[p + q + include_mean + seq_len(m)])
+      res_obj <- as.numeric(object$residuals)
+      n_cond <- tryCatch(if (!is.null(object$call$n.cond)) eval(object$call$n.cond, envir) else p,
+                         error = function(e) p)
+      if (!is.numeric(n_cond) || length(n_cond) != 1L || is.na(n_cond)) n_cond <- p
+      n_cond <- max(n_cond, p)
+      res_new <- arima_css_residuals(w_hat, th_hat[seq_len(p)], th_hat[p + seq_len(q)], n_cond)
+      # (the first n_cond residuals are 0 by construction)
+      cmp <- if (length(res_obj) == nn && n_cond < nn) (n_cond + 1L):nn else integer(0)
+      css_ok <- length(cmp) > 0L && all(is.finite(res_obj[cmp])) &&
+        max(abs(res_new[cmp] - res_obj[cmp])) <= 1e-6 * (1 + max(abs(res_obj[cmp])))
+      if (!css_ok) {
+        message(paste0("\nrestriktor Message: the residuals of the arima object (method = \"CSS\") ",
+                       "could not be reproduced from the data that were found, so these are ",
+                       "(probably) not the data the model was fitted to; please provide the ",
+                       "data via the arguments 'y' (and 'xreg'). The GORIC and bootstrap are ",
+                       "not available now."))
+        loglik <- NULL; yy <- NULL
+      }
     }
   }
 
@@ -306,6 +346,8 @@ arima_interface <- function(object, y = NULL, xreg = NULL, envir = parent.frame(
 
   no_lik_reason <- if (!simple) {
     "the likelihood is only available for non-seasonal arima models without differencing and without fixed coefficients"
+  } else if (data_has_NA) {
+    "the likelihood is only available for a time series without missing values"
   } else if (is.null(loglik)) {
     "the data could not be retrieved from the call of arima() (provide them via the argument 'y', and 'xreg' if used)"
   } else NULL
@@ -321,6 +363,27 @@ arima_interface <- function(object, y = NULL, xreg = NULL, envir = parent.frame(
        vcov_source = "'var.coef' of the arima object (with Var(sigma2) = 2 sigma2^2 / n)",
        defaults = if (est$me) tsme_defaults_univariate else NULL,
        id_check = if (est$me) function() arima_identification_check(est) else NULL)
+}
+
+
+# Residuals of an ARMA(p, q) model for the (mean-corrected) series w by the
+# conditional sum of squares method, as in arima(method = "CSS"): the first
+# 'ncond' residuals are 0, and for t > ncond
+#   e_t = w_t - sum_i phi_i w_{t-i} - sum_j theta_j e_{t-j},
+# where only residuals after the first 'ncond' time points are used.
+arima_css_residuals <- function(w, phi, theta, ncond) {
+  n <- length(w)
+  p <- length(phi); q <- length(theta)
+  e <- numeric(n)
+  if (ncond >= n) return(e)
+  for (t in (ncond + 1L):n) {
+    tmp <- w[t]
+    if (p) tmp <- tmp - sum(phi * w[t - seq_len(p)])
+    jq <- min(t - 1L - ncond, q)
+    if (jq > 0L) tmp <- tmp - sum(theta[seq_len(jq)] * e[t - seq_len(jq)])
+    e[t] <- tmp
+  }
+  e
 }
 
 

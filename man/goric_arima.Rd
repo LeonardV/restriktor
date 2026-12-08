@@ -40,14 +40,17 @@ goric_arima(object, ...)
   \item{hypotheses}{a named list of hypotheses, specified as in
   \code{\link{goric}}, using the parameter names listed under 'Details'. The
   word \code{delta} in a hypothesis is replaced by the value of the argument
-  \code{delta} (e.g., \code{"pme < delta"}). If \code{NULL} (default), the
+  \code{delta} (e.g., \code{"pme < delta"}); unless one of the parameters is
+  itself called \code{delta} (e.g., an \code{xreg} variable with that name):
+  then \code{delta} in the hypotheses refers to that parameter (with a message),
+  and a bound should be given as a number (e.g., \code{"pme < 0.1"}). If \code{NULL} (default), the
   default hypotheses chosen via \code{default_hypotheses} are used; these are
   only available for an ARMA(1,1) model.}
   \item{comparison}{as in \code{\link{goric}}. If \code{NULL} and the default
   hypotheses are used, the comparison that belongs to that set is used (see
   'Details'); otherwise, the default of \code{\link{goric}}.}
   \item{type}{\code{"gorica"} (default), \code{"goricac"}, \code{"goric"} or
-  \code{NULL}. The GORIC uses the order-restricted maximum log-likelihood of
+  \code{NULL} (one value). The GORIC uses the order-restricted maximum log-likelihood of
   the arima model (see 'Details'); it needs the data (found via the call of
   \code{arima()}, or given via \code{y}) and is available for non-seasonal
   models without differencing and without fixed coefficients; when it is not
@@ -71,8 +74,10 @@ goric_arima(object, ...)
   method for the derived parameters) or \code{"bootstrap"} (a parametric
   bootstrap; see 'Details').}
   \item{B}{the number of bootstrap samples (for \code{VCOV_method =
-  "bootstrap"}).}
-  \item{seed}{a seed for the bootstrap (optional).}
+  "bootstrap"}); a whole number of at least 20.}
+  \item{seed}{a seed for the bootstrap (optional). If a seed is given, the
+  state of the random number generator of the R session is restored when the
+  function is done.}
   \item{boot_trim}{each parameter's bootstrap estimates are winsorized at the
   \code{boot_trim} and \code{1 - boot_trim} quantiles before the covariance
   matrix is computed (default 0.025; 0 = no winsorizing).}
@@ -80,8 +85,14 @@ goric_arima(object, ...)
   regressors). Only needed for \code{type = "goric"}, \code{VCOV_method =
   "bootstrap"} and \code{\link{benchmark_tsme}}, and only when they cannot be
   retrieved from the call of \code{arima()} (e.g., when \code{goric()} is
-  called in another environment). It is checked that the log-likelihood of the
-  arima object is reproduced.}
+  called in another environment). It is checked that these are the data the
+  model was fitted to: for \code{method = "ML"} or \code{"CSS-ML"} in
+  \code{arima()}, the log-likelihood of the arima object should be reproduced;
+  for \code{method = "CSS"} (where the arima object does not contain the exact
+  log-likelihood), its residuals should be reproduced. If not, a message is
+  given and the GORIC, the bootstrap and \code{\link{benchmark_tsme}} are not
+  available (the GORICA is used). They are not available either for a series
+  with missing values.}
   \item{sample_nobs}{not used: the number of observations is taken from the
   arima object (needed for \code{type = "goricac"}).}
   \item{debug}{as in \code{\link{goric}}.}
@@ -230,7 +241,11 @@ goric_arima(object, ...)
   itself (computed with \code{\link[stats]{KalmanLike}}), maximized under the
   restrictions of each hypothesis (order-restricted maximum likelihood; for
   restrictions on derived parameters such as \code{pme}, a penalty method is
-  used, started from several points). The penalties are the same as those of
+  used, started from several points; if, for a hypothesis with inequalities 
+  only, the solution found lies strictly inside the hypothesis while the 
+  unrestricted estimates do not satisfy it, the solution is a local maximum 
+  and the fits on the boundary, with one of the inequalities as an equality, 
+  are obtained as well, and the best one is used). The penalties are the same as those of
   the GORICA. When the ME parameters are weakly identified, the likelihood is
   far from normal. In a simulation (AR(1) with and without ME, scored on the
   conclusion 'ME' versus 'no ME'), the GORIC was less often convincingly wrong

@@ -1,18 +1,18 @@
 # =============================================================================
 # Tests: iht_joint(), pchibar_joint(), pfbar_joint()
 #
-# Wolak (1989, J. Econometrics 41, Theorem 1): gezamenlijke verdeling van de
-# type-A- (EI) en type-B- (IU) teststatistiek onder de gedeelde (least
-# favorable) nulhypothese Rb = r:
+# Wolak (1989, J. Econometrics 41, Theorem 1): joint distribution of the
+# type A (EI) and type B (IU) test statistics under the shared (least
+# favourable) null hypothesis Rb = r:
 #
 #   Pr[IU >= c1, EI >= c2] = sum_k w(L,k,Omega) Pr[chi2_{q-k} >= c1]
 #                                              Pr[chi2_k >= c2]
 #
-# Opzet volgt test-conTest.R: restriktor() met mix_weights = "pmvnorm" zodat
-# wt.bar 1x berekend en gecachet wordt; alle assertions op gecachte resultaten.
+# Set-up as in test-conTest.R: restriktor() with mix_weights = "pmvnorm" such that
+# wt.bar is computed once and cached; all assertions on cached results.
 # =============================================================================
 
-# --- Gedeelde testdata ---
+# --- Shared test data ---
 set.seed(42)
 n <- 60
 group <- factor(rep(1:3, each = n / 3))
@@ -36,20 +36,20 @@ df2_lm <- out_joint$df.residual
 
 
 # =============================================================================
-# (a) Numerieke consistentie: randgevallen en monotonie
+# (a) Numerical consistency: edge cases and monotonicity
 # =============================================================================
 
-test_that("pchibar_joint/pfbar_joint: randgevallen", {
+test_that("pchibar_joint/pfbar_joint: edge cases", {
   expect_equal(pchibar_joint(0, 0, q_lm, wt_lm), 1)
   expect_equal(pchibar_joint(Inf, Inf, q_lm, wt_lm), 0)
   expect_equal(pfbar_joint(0, 0, q_lm, df2_lm, wt_lm), 1)
   expect_equal(pfbar_joint(Inf, Inf, q_lm, df2_lm, wt_lm), 0)
-  # df2 = Inf reduceert de F-bar-versie tot de chi-bar-versie
+  # df2 = Inf reduces the F-bar version to the chi-bar version
   expect_equal(pfbar_joint(2.5, 1.5, q_lm, Inf, wt_lm),
                pchibar_joint(2.5, 1.5, q_lm, wt_lm))
 })
 
-test_that("pfbar_joint: numeriek stabiel voor grote df2, convergeert naar chi-bar", {
+test_that("pfbar_joint: numerically stable for large df2, converges to chi-bar", {
   wt <- c(1/3, 1/2, 1/6)  # q = 2, corr(Omega) = -0.5
   for (df2 in c(1000, 1e5, 1e7)) {
     expect_equal(pfbar_joint(0, 4.9, 2, df2, wt),
@@ -60,7 +60,7 @@ test_that("pfbar_joint: numeriek stabiel voor grote df2, convergeert naar chi-ba
                pchibar_joint(5.4, 4.9, 2, wt), tolerance = 1e-05)
 })
 
-test_that("pchibar_joint/pfbar_joint: monotoon dalend in beide argumenten", {
+test_that("pchibar_joint/pfbar_joint: monotonically decreasing in both arguments", {
   grid <- c(0, 0.5, 1, 2, 5, 10)
   for (fixed in c(0, 1.3)) {
     pc1 <- sapply(grid, function(cc) pchibar_joint(cc, fixed, q_lm, wt_lm))
@@ -76,29 +76,29 @@ test_that("pchibar_joint/pfbar_joint: monotoon dalend in beide argumenten", {
 
 
 # =============================================================================
-# (b) Marginalisatie: joint met een grens op 0 = bestaande marginale functies
+# (b) Marginalisation: joint with one bound at 0 = existing marginal functions
 # =============================================================================
 
-test_that("marginalisatie: pchibar_joint consistent met pchibar", {
-  meq <- con_lm$neq  # 0 hier
+test_that("marginalisation: pchibar_joint consistent with pchibar", {
+  meq <- con_lm$neq  # 0 here
   L <- q_lm - meq
   for (cc in c(0.3, 1.2, 3.7, 8, 15)) {
-    # cIU = 0: joint reduceert tot marginale type-A-staartkans
+    # cIU = 0: joint reduces to the marginal type A tail probability
     expect_equal(pchibar_joint(0, cc, q_lm, wt_lm),
                  1 - restriktor:::pchibar(cc, df = 0:L, wt.bar = wt_lm),
                  tolerance = 1e-12)
-    # cEI = 0: joint reduceert tot marginale type-B-staartkans
+    # cEI = 0: joint reduces to the marginal type B tail probability
     expect_equal(pchibar_joint(cc, 0, q_lm, wt_lm),
                  1 - restriktor:::pchibar(cc, df = meq:q_lm, wt.bar = rev(wt_lm)),
                  tolerance = 1e-12)
   }
 })
 
-test_that("marginalisatie: pfbar_joint consistent met pfbar", {
+test_that("marginalisation: pfbar_joint consistent with pfbar", {
   meq <- con_lm$neq
   L <- q_lm - meq
-  # tolerance is relatief; de kwadratuur in pfbar_joint (rel.tol 1e-09) geeft
-  # in verre staarten (kansen ~1e-4) relatieve afwijkingen tot ~1e-07
+  # tolerance is relative; the quadrature in pfbar_joint (rel.tol 1e-09) gives
+  # relative deviations up to ~1e-07 in the far tails (probabilities ~1e-4)
   for (cc in c(0.3, 1.2, 3.7, 8, 15)) {
     expect_equal(pfbar_joint(0, cc, q_lm, df2_lm, wt_lm),
                  1 - restriktor:::pfbar(cc, df1 = 0:L, df2 = df2_lm,
@@ -111,7 +111,7 @@ test_that("marginalisatie: pfbar_joint consistent met pfbar", {
   }
 })
 
-test_that("iht_joint: statistieken en marginale p-waarden identiek aan iht", {
+test_that("iht_joint: statistics and marginal p-values identical to iht", {
   outA <- iht(con_lm, type = "A", test = "F")
   outB <- iht(con_lm, type = "B", test = "F")
   expect_equal(out_joint$Ts.A, outA$Ts, tolerance = 1e-10)
@@ -120,17 +120,17 @@ test_that("iht_joint: statistieken en marginale p-waarden identiek aan iht", {
                tolerance = 1e-10)
   expect_equal(as.numeric(out_joint$pvalue.B), as.numeric(outB$pvalue),
                tolerance = 1e-10)
-  # joint p-waarde is de staartkans op de waargenomen (Ts.B, Ts.A)
+  # the joint p-value is the tail probability at the observed (Ts.B, Ts.A)
   expect_equal(out_joint$pvalue.joint,
                pfbar_joint(out_joint$Ts.B, out_joint$Ts.A, q_lm, df2_lm, wt_lm),
                tolerance = 1e-12)
   expect_true(out_joint$pvalue.joint >= 0 && out_joint$pvalue.joint <= 1)
-  # joint staartkans kan niet groter zijn dan elk van de marginale staartkansen
+  # the joint tail probability cannot exceed any of the marginal tail probabilities
   expect_lte(out_joint$pvalue.joint, as.numeric(out_joint$pvalue.A) + 1e-08)
   expect_lte(out_joint$pvalue.joint, as.numeric(out_joint$pvalue.B) + 1e-08)
 })
 
-test_that("iht_joint: werkt ook direct op een ongefit lm-object", {
+test_that("iht_joint: also works directly on an lm object (without restriktor)", {
   out2 <- iht_joint(fit_lm, constraints = "group1 < group2 < group3")
   expect_equal(out2$Ts.A, out_joint$Ts.A, tolerance = 1e-10)
   expect_equal(out2$Ts.B, out_joint$Ts.B, tolerance = 1e-10)
@@ -139,12 +139,12 @@ test_that("iht_joint: werkt ook direct op een ongefit lm-object", {
 
 
 # =============================================================================
-# (d) Onafhankelijke referentie-implementatie: P = 3, niet-diagonale Omega
-#     Gewichten via de subset-decompositie met gesloten-vorm orthantkansen
-#     (arcsin-formule, Kudo 1963), onafhankelijk van ic_weights().
+# (d) Independent reference implementation: P = 3, non-diagonal Omega
+#     Weights via the subset decomposition with closed-form orthant probabilities
+#     (arcsin formula, Kudo 1963), independent of ic_weights().
 # =============================================================================
 
-# positieve-orthantkans P(Z > 0), Z ~ N(0, S), gesloten vorm voor dim 1-3
+# positive orthant probability P(Z > 0), Z ~ N(0, S), closed form for dim 1-3
 orthant_ref <- function(S) {
   k <- NROW(S)
   if (k == 0L) return(1)
@@ -154,14 +154,14 @@ orthant_ref <- function(S) {
   0.125 + (asin(r[1, 2]) + asin(r[1, 3]) + asin(r[2, 3])) / (4 * pi)
 }
 
-# level-kansen w_j = Pr[EI-component ~ chi2_j], j = 0..g (Kudo 1963;
+# level probabilities w_j = Pr[EI-component ~ chi2_j], j = 0..g (Kudo 1963;
 # Silvapulle & Sen 2005, eq. 3.23), W = Amat %*% Sigma %*% t(Amat):
 #   w_j = sum_{|S| = g - j} P(Z_S > 0 | (W_SS)^-1) *
 #         P(Z_Sbar > 0 | W_SbarSbar - W_SbarS (W_SS)^-1 W_SSbar)
 wt_bar_ref <- function(W) {
   g <- nrow(W)
   sapply(0:g, function(j) {
-    k <- g - j  # subsetgrootte
+    k <- g - j  # size of the subset
     if (k == 0L) return(orthant_ref(W))
     subsets <- utils::combn(g, k)
     total <- 0
@@ -177,10 +177,10 @@ wt_bar_ref <- function(W) {
   })
 }
 
-test_that("P = 3, niet-diagonale Omega: wt.bar en joint vs referentie", {
+test_that("P = 3, non-diagonal Omega: wt.bar and joint vs the reference", {
   set.seed(123)
   n3 <- 80
-  # gecorreleerde predictoren -> niet-diagonale Omega = Amat Sigma Amat'
+  # correlated predictors -> non-diagonal Omega = Amat Sigma Amat'
   z1 <- rnorm(n3)
   z2 <- 0.6 * z1 + sqrt(1 - 0.36) * rnorm(n3)
   z3 <- -0.4 * z1 + 0.3 * z2 + rnorm(n3)
@@ -192,14 +192,14 @@ test_that("P = 3, niet-diagonale Omega: wt.bar en joint vs referentie", {
   Amat3 <- con3$constraints
   Sigma3 <- vcov(fit3)
   W <- Amat3 %*% Sigma3 %*% t(Amat3)
-  expect_true(max(abs(cov2cor(W)[upper.tri(W)])) > 0.05)  # echt niet-diagonaal
+  expect_true(max(abs(cov2cor(W)[upper.tri(W)])) > 0.05)  # really non-diagonal
 
-  # 1. gewichten: gecachete wt.bar vs onafhankelijke referentie
+  # 1. weights: cached wt.bar vs the independent reference
   wt_ref <- wt_bar_ref(W)
   expect_equal(sum(wt_ref), 1, tolerance = 1e-10)
   expect_equal(as.numeric(con3$wt.bar), wt_ref, tolerance = 1e-06)
 
-  # 2. joint staartkans: pchibar_joint vs directe som met referentiegewichten
+  # 2. joint tail probability: pchibar_joint vs the direct sum with the reference weights
   joint_ref <- function(cIU, cEI) {
     g <- nrow(W)
     sum(sapply(0:g, function(k) {
@@ -215,7 +215,7 @@ test_that("P = 3, niet-diagonale Omega: wt.bar en joint vs referentie", {
                  joint_ref(cc[1], cc[2]), tolerance = 1e-06)
   }
 
-  # 3. iht_joint op dezelfde fit gebruikt dezelfde gewichten
+  # 3. iht_joint on the same fit uses the same weights
   outj3 <- iht_joint(con3)
   expect_equal(outj3$wt.bar, wt_ref, tolerance = 1e-06)
   expect_true(outj3$pvalue.joint >= 0 && outj3$pvalue.joint <= 1)
@@ -223,10 +223,10 @@ test_that("P = 3, niet-diagonale Omega: wt.bar en joint vs referentie", {
 
 
 # =============================================================================
-# glm / rlm: rooktests
+# glm / rlm: smoke tests
 # =============================================================================
 
-test_that("iht_joint werkt voor conGLM en conRLM", {
+test_that("iht_joint works for conGLM and conRLM", {
   outg <- iht_joint(con_glm)
   outr <- iht_joint(con_rlm, test = "Wald")
   for (out in list(outg, outr)) {
@@ -237,7 +237,7 @@ test_that("iht_joint werkt voor conGLM en conRLM", {
   }
 })
 
-test_that("print.conTestJoint geeft leesbare output", {
+test_that("print.conTestJoint gives readable output", {
   txt <- capture.output(print(out_joint))
   expect_true(any(grepl("Wolak", txt)))
   expect_true(any(grepl("Type A test", txt)))
@@ -248,21 +248,21 @@ test_that("print.conTestJoint geeft leesbare output", {
 
 
 # =============================================================================
-# Integratie in conTest_summary / iht(type = "summary")
+# Integration in conTest_summary / iht(type = "summary")
 # =============================================================================
 
-test_that("iht(type = 'summary') bevat de joint p-waarde (Wolak)", {
-  s <- iht(con_lm)  # type = "summary" is de default
+test_that("iht(type = 'summary') contains the joint p-value (Wolak)", {
+  s <- iht(con_lm)  # type = "summary" is the default
   expect_false(is.null(s$joint))
   expect_equal(s$joint$pvalue, out_joint$pvalue.joint, tolerance = 1e-10)
   expect_equal(s$joint$Ts.A, out_joint$Ts.A, tolerance = 1e-10)
   expect_equal(s$joint$Ts.B, out_joint$Ts.B, tolerance = 1e-10)
-  # print toont de joint-regel
+  # print shows the joint line
   txt <- capture.output(print(s))
   expect_true(any(grepl("Joint Type A and Type B test \\(Wolak", txt)))
 })
 
-test_that("summary zonder chi-bar-gewichten of met bootstrap: geen joint", {
+test_that("summary without chi-bar weights or with the bootstrap: no joint", {
   con_nw <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        mix_weights = "none")
   s_nw <- iht(con_nw, boot = "parametric", R = 9)
@@ -271,19 +271,19 @@ test_that("summary zonder chi-bar-gewichten of met bootstrap: geen joint", {
 
 
 # =============================================================================
-# Beslisregel en foutafhandeling
+# Decision rule and error handling
 # =============================================================================
 
-test_that("beslisregel: regio's a/b/c", {
-  # duidelijk oplopende gemiddelden: type A verwerpt, type B niet -> regio (b)
+test_that("decision rule: regions a/b/c", {
+  # clearly increasing means: type A rejects, type B does not -> region (b)
   expect_identical(out_joint$decision, "b")
-  # geen effect: type A verwerpt niet -> regio (a)
+  # no effect: type A does not reject -> region (a)
   set.seed(7)
   y0 <- rnorm(n)
   fit0 <- lm(y0 ~ -1 + group, data = data.frame(y0, group))
   out0 <- iht_joint(fit0, constraints = "group1 < group2 < group3")
   expect_identical(out0$decision, "a")
-  # sterk dalende gemiddelden: type B verwerpt -> regio (c)
+  # strongly decreasing means: type B rejects -> region (c)
   set.seed(8)
   yc <- 6 - 3 * as.numeric(group) + rnorm(n)
   fitc <- lm(yc ~ -1 + group, data = data.frame(yc, group))
@@ -291,36 +291,36 @@ test_that("beslisregel: regio's a/b/c", {
   expect_identical(outc$decision, "c")
 })
 
-test_that("iht_joint foutafhandeling", {
-  # alleen gelijkheidsrestricties
+test_that("iht_joint error handling", {
+  # equality restrictions only
   expect_error(iht_joint(con_lm_ceq), "equality restrictions only")
-  # neq.alt > 0 niet ondersteund
+  # neq.alt > 0 not supported
   expect_error(iht_joint(con_lm, neq.alt = 1), "neq.alt")
-  # bootstrap p-waarden niet ondersteund
+  # bootstrap p-values not supported
   expect_error(iht_joint(con_lm, boot = "parametric"), "boot")
-  # geen constraints
+  # no constraints
   expect_error(iht_joint(fit_lm), "no constraints")
-  # geen gewichten beschikbaar
+  # no weights available
   con_nw <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        mix_weights = "none")
   expect_error(iht_joint(con_nw), "mix_weights")
-  # ongeldig alpha
+  # invalid alpha
   expect_error(iht_joint(con_lm, alpha = 1.5), "alpha")
 })
 
 
 # =============================================================================
-# (c) Monte-Carlo type-I-fout onder de gedeelde nul Rb = r
+# (c) Monte Carlo type I error under the shared null Rb = r
 #
-# >= 50.000 simulaties; duurt ~10-15 minuten en wordt daarom alleen gedraaid
-# als RESTRIKTOR_RUN_MC=yes is gezet (en nooit op CRAN):
+# >= 50,000 simulations; takes ~10-15 minutes and is therefore only run
+# if RESTRIKTOR_RUN_MC=yes is set (and never on CRAN):
 #   RESTRIKTOR_RUN_MC=yes Rscript -e 'testthat::test_local(filter="iht_joint")'
 # =============================================================================
 
-test_that("Monte-Carlo: marginale en gezamenlijke type-I-fout volgen Wolak", {
+test_that("Monte Carlo: the marginal and joint type I errors follow Wolak", {
   skip_on_cran()
   skip_if(Sys.getenv("RESTRIKTOR_RUN_MC") != "yes",
-          "zet RESTRIKTOR_RUN_MC=yes voor de Monte-Carlo type-I-fout test")
+          "set RESTRIKTOR_RUN_MC=yes for the Monte Carlo type I error test")
 
   nsim <- 50000L
   set.seed(2026)
@@ -334,7 +334,7 @@ test_that("Monte-Carlo: marginale en gezamenlijke type-I-fout volgen Wolak", {
   wt_mc <- NULL
   df2_mc <- NULL
   for (i in seq_len(nsim)) {
-    # DGP onder Rb = r: alle groepsgemiddelden gelijk (least favorable nul)
+    # DGP under Rb = r: all group means equal (least favourable null)
     y_mc <- rnorm(n_mc)
     fit_mc <- lm(y_mc ~ -1 + group_mc)
     out <- iht_joint(fit_mc, constraints = Amat_mc, rhs = c(0, 0), neq = 0)
@@ -343,22 +343,22 @@ test_that("Monte-Carlo: marginale en gezamenlijke type-I-fout volgen Wolak", {
     pA[i]  <- out$pvalue.A
     pB[i]  <- out$pvalue.B
     if (i == 1L) {
-      wt_mc  <- out$wt.bar   # vaste X -> Omega en dus wt.bar identiek per sim
+      wt_mc  <- out$wt.bar   # fixed X -> Omega and hence wt.bar identical per simulation
       df2_mc <- out$df.residual
     }
   }
 
   mc_se <- function(p) sqrt(p * (1 - p) / nsim)
 
-  # -- marginale verwerpingsfrequenties = nominaal alpha (binnen 4 MC-se) --
+  # -- marginal rejection frequencies = nominal alpha (within 4 MC se) --
   for (a in c(0.10, 0.05, 0.01)) {
     expect_lt(abs(mean(pA < a) - a), 4 * mc_se(a))
     expect_lt(abs(mean(pB < a) - a), 4 * mc_se(a))
   }
 
-  # -- gezamenlijke verwerpingsfrequentie = pfbar_joint, != alpha_A * alpha_B --
+  # -- joint rejection frequency = pfbar_joint, != alpha_A * alpha_B --
   for (a in c(0.10, 0.05)) {
-    # marginale kritieke waarden bij nominale alpha
+    # marginal critical values at the nominal alpha
     cA <- uniroot(function(cc) {
       (1 - restriktor:::pfbar(cc, df1 = 0:q_mc, df2 = df2_mc, wt.bar = wt_mc)) - a
     }, interval = c(1e-08, 500))$root
@@ -371,11 +371,11 @@ test_that("Monte-Carlo: marginale en gezamenlijke type-I-fout volgen Wolak", {
     theo_joint <- pfbar_joint(cB, cA, q_mc, df2_mc, wt_mc)
     naive_prod <- a * a
 
-    # empirisch consistent met Wolak Theorem 1 (F-bar-vorm)
+    # empirically consistent with Wolak Theorem 1 (F-bar form)
     expect_lt(abs(emp_joint - theo_joint), 4 * mc_se(max(theo_joint, 1e-04)))
-    # het naieve product van de marginale niveaus wijkt systematisch af ...
+    # the naive product of the marginal levels deviates systematically ...
     expect_gt(abs(emp_joint - naive_prod), 8 * mc_se(max(theo_joint, 1e-04)))
-    # ... en de joint-functie zit er aantoonbaar dichter op
+    # ... and the joint function is demonstrably closer
     expect_lt(abs(emp_joint - theo_joint), abs(emp_joint - naive_prod))
   }
 })

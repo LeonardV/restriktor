@@ -1,21 +1,13 @@
 # =============================================================================
-# Tests: penalty_goric en penalty_complement_goric
+# Tests: penalty_goric and penalty_complement_goric
 # =============================================================================
-# Zorg dat vereiste imports beschikbaar zijn in het huidige library-pad
-# for (pkg in c("lavaan", "mvtnorm", "tmvtnorm", "quadprog", "norm")) {
-#   if (!requireNamespace(pkg, quietly = TRUE)) install.packages(pkg)
-# }
-
-# # Laad het restriktor package vanuit broncode
-# setwd("/Workspace/Users/l.vanbrabant@ggdwestbrabant.nl/restriktor")
-# devtools::load_all(".")
 
 # --- penalty_goric ---
 
-test_that("penalty_goric met boot methode", {
+test_that("penalty_goric with the boot method", {
   p <- 3
   Amat <- diag(p)
-  LP <- c(0.1, 0.3, 0.4, 0.2)  # gewichten voor 0:p restricties
+  LP <- c(0.1, 0.3, 0.4, 0.2)  # weights for 0:p restrictions
   attr(LP, "method") <- "boot"
   
   result <- restriktor:::penalty_goric(Amat, meq = 0L, LP, correction = FALSE)
@@ -25,15 +17,15 @@ test_that("penalty_goric met boot methode", {
   expect_equal(result, expected, tolerance = 1e-10)
 })
 
-test_that("penalty_goric met pmvnorm methode en restricties", {
+test_that("penalty_goric with the pmvnorm method and restrictions", {
   p <- 4
-  q1 <- 2  # ongelijkheidsrestricties
-  q2 <- 0  # gelijkheidsrestricties
+  q1 <- 2  # inequality restrictions
+  q2 <- 0  # equality restrictions
   Amat <- matrix(0, nrow = q1, ncol = p)
   Amat[1, 1] <- 1
   Amat[2, 2] <- 1
   
-  LP <- c(0.3, 0.5, 0.2)  # gewichten voor min_col:max_col
+  LP <- c(0.3, 0.5, 0.2)  # weights for min_col:max_col
   attr(LP, "method") <- "pmvnorm"
   
   result <- restriktor:::penalty_goric(Amat, meq = q2, LP, correction = FALSE)
@@ -44,7 +36,7 @@ test_that("penalty_goric met pmvnorm methode en restricties", {
   expect_equal(result, expected, tolerance = 1e-10)
 })
 
-test_that("penalty_goric met small sample correctie", {
+test_that("penalty_goric with the small-sample correction", {
   p <- 3
   Amat <- matrix(0, nrow = 1, ncol = p)
   LP <- rep(1 / (p + 1), p + 1)
@@ -55,7 +47,7 @@ test_that("penalty_goric met small sample correctie", {
                                         correction = TRUE, 
                                         sample.nobs = N)
   
-  # Met correctie: resultaat moet > standaard penalty zijn
+  # With the correction: the result must be > the standard penalty
   result_no_corr <- restriktor:::penalty_goric(Amat, meq = 0L, LP, 
                                                 correction = FALSE)
   expect_true(result > result_no_corr)
@@ -64,7 +56,7 @@ test_that("penalty_goric met small sample correctie", {
 
 # --- penalty_complement_goric ---
 
-test_that("penalty_complement_goric berekent correcte complementpenalty (goric)", {
+test_that("penalty_complement_goric computes the correct complement penalty (goric)", {
   p <- 3
   Amat <- diag(p)
   meq <- 0L
@@ -75,13 +67,13 @@ test_that("penalty_complement_goric berekent correcte complementpenalty (goric)"
   result <- restriktor:::penalty_complement_goric(Amat, meq, type = "goric",
                                                    wt.bar = wt.bar)
   
-  # PTc = 1 + p - wt.bar[last] * q1, met q1 = rank(Amat) - meq
+  # PTc = 1 + p - wt.bar[last] * q1, with q1 = rank(Amat) - meq
   q1 <- qr(Amat)$rank - meq  # 3
   expected <- 1 + p - wt.bar[length(wt.bar)] * q1
   expect_equal(result, expected, tolerance = 1e-10)
 })
 
-test_that("penalty_complement_goric gorica trekt 1 af", {
+test_that("penalty_complement_goric gorica subtracts 1", {
   p <- 3
   Amat <- diag(p)
   meq <- 0L
@@ -145,4 +137,42 @@ test_that("complement of a hypothesis with equality and inequality: comparison s
                             comparison = "complement", type = "gorica"),
                  "at least one equality")
   expect_equal(as.character(r$result$model), c("H1", "unconstrained"))
+})
+
+
+# --- tests moved here from the former fix-round test files -------------------
+
+# --- A3: small-sample correction ------------------------------------------------
+
+test_that("A3: goricc with a too small sample gives a clear error", {
+  set.seed(1)
+  d_small   <- data.frame(y = rnorm(6), x1 = rnorm(6), x2 = rnorm(6), x3 = rnorm(6))
+  fit_small <- lm(y ~ x1 + x2 + x3, data = d_small) # N = 6, p = 4: N - p - 2 = 0
+  expect_error(goric(fit_small, hypotheses = list(H1 = "x1 > 0"), type = "goricc"),
+               "restriktor ERROR: The sample size is too small")
+  expect_error(summary(restriktor(fit_small, constraints = "x1 > 0"), goric = "goricc"),
+               "restriktor ERROR: The sample size is too small")
+  # negative denominator (N - p - 2 < 0)
+  expect_error(small_sample_PT(4, N = 5), "too small")
+  # the general (n_nuis != 1) and the multivariate version
+  expect_error(small_sample_PT(3, N = 6, n_nuis = 2), "too small")
+  expect_error(small_sample_PT(4, N = 5, n_nuis = 3, n_resp = 2), "too small")
+  # large enough: the usual value
+  expect_equal(small_sample_PT(2, N = 20), 20 * 3 / 16)
+  # the uncorrected versions still work for the small sample
+  expect_s3_class(goric(fit_small, hypotheses = list(H1 = "x1 > 0"), type = "goric"), "con_goric")
+})
+
+
+# --- complement: log-likelihood based on the original constraints ---------------
+
+test_that("range restrictions: the complement's penalty is lower than the unconstrained one", {
+  est <- c(b1 = .3, b2 = .1)
+  fc <- goric(est, VCOV = diag(2) * .01, hypotheses = list(H1 = "-0.2 < b1 < 0.5; b2 > 0"))
+  fu <- goric(est, VCOV = diag(2) * .01, hypotheses = list(H1 = "-0.2 < b1 < 0.5; b2 > 0"),
+              comparison = "unconstrained")
+  expect_lt(fc$result$penalty[2], fu$result$penalty[2])
+  # the complement's log-likelihood is the maximum outside the region of H1:
+  # here at b2 = 0 (b1 stays at its estimate), so loglik(H1) - 0.5 * .1^2 / .01
+  expect_equal(fc$result$loglik[2], fc$result$loglik[1] - 0.5, tolerance = 1e-6)
 })

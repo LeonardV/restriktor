@@ -60,6 +60,9 @@ con_augmented_information <- function(information  = NULL,
     if (meq > 0L) {
       H <- H[-c(1:meq),,drop = FALSE]
       bvec <- bvec[-c(1:meq)]
+      # the Lagrangean coefficients of the inequality constraints (lambda is
+      # used below for these rows only)
+      lambda <- lambda[-c(1:meq)]
     }
     
     #inactive inequality constraints

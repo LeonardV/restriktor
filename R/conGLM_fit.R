@@ -108,7 +108,7 @@ conGLM_fit <- function(x, y, weights = rep(1, nobs), start = NULL,
                             meq = meq, maxit = control$maxit, 
                             epsilon = control$epsilon)
       
-      if (any(!is.finite(fit$coefficients))) {
+      if (any(!is.finite(fit$solution))) {
         conv <- FALSE
         warning(gettextf("non-finite coefficients at iteration %d", 
                          iter), domain = NA)

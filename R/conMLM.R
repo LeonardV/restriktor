@@ -12,7 +12,14 @@ conMLM.mlm <- function(object, constraints = NULL, se = "none",
     stop("restriktor ERROR: object must be of class mlm.")
   }
 
+  # a seed gives reproducible results, without changing the state of the
+  # random number generator of the user (see con_rng.R)
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
   # standard error methods
+  con_check_se(se)
   if (se == "default") {
     se <- "standard"
   }
@@ -330,7 +337,8 @@ conMLM.mlm <- function(object, constraints = NULL, se = "none",
 
   timing$mix_weights <- (proc.time()[3] - start.time)
   OUT$messages <- messages
-  OUT$timing$total <- (proc.time()[3] - start.time0)
+  timing$total <- (proc.time()[3] - start.time0)
+  OUT$timing <- timing
 
   class(OUT) <- c("restriktor", "conMLM")
 

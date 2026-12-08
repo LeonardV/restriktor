@@ -28,21 +28,31 @@ con_solver_lm <- function(X, y, w = NULL, Amat, bvec, meq,
   n <- dim(X)[1]
   p <- dim(X)[2]
   
+  if (!is.null(w)) {
+    # weights: X'WX = crossprod(sqrt(w) * X), so the weighted problem is the
+    # unweighted problem for sqrt(w) * X and sqrt(w) * y (this avoids the
+    # n x n matrix diag(w))
+    X <- sqrt(w) * X
+    y <- sqrt(w) * y
+  }
+  # one response: the residual variance s2 only scales the objective function
+  # (Dmat and dvec) and does not change the solution. It is left out of the
+  # QP, which then does not depend on the scale of the response (a very small
+  # s2, e.g., for an (almost) perfect fit or a response on a very small scale,
+  # made solve.QP() fail with 'constraints are inconsistent').
+  univariate <- ncol(y) == 1L
+  XtX <- crossprod(X)
+  
   for (i in 1:maxit) {
-    if (!is.null(w)) {
-      # weights  
-      W <- diag(w)
-      # dividing by n or (n-p-rank(meq)). Probably only needed for mlm.
-      s2 <- (t(y - X %*% matrix(b.restr, ncol = ncol(y))) %*% W %*%
-                  (y - X %*% matrix(b.restr, ncol = ncol(y)))) / (n - p)
-      yVx <- kronecker(solve(s2), t(X)) %*% W %*% as.vector(y)  
-      Dmat <- 2 * kronecker(solve(s2), t(X) %*% W %*% X)
+    # dividing by n or (n-p-rank(meq)). Probably only needed for mlm.
+    s2 <- (t(y - X %*% matrix(b.restr, ncol = ncol(y))) %*%
+                (y - X %*% matrix(b.restr, ncol = ncol(y)))) / (n - p)  
+    if (univariate) {
+      yVx  <- t(X) %*% as.vector(y)
+      Dmat <- 2 * XtX
     } else {
-      # no weights
-      s2 <- (t(y - X %*% matrix(b.restr, ncol = ncol(y))) %*%
-                  (y - X %*% matrix(b.restr, ncol = ncol(y)))) / (n - p)  
-      yVx <- kronecker(solve(s2), t(X)) %*% as.vector(y)  
-      Dmat <- 2 * kronecker(solve(s2), t(X) %*% X)
+      yVx  <- kronecker(solve(s2), t(X)) %*% as.vector(y)  
+      Dmat <- 2 * kronecker(solve(s2), XtX)
     }
     
     dvec <- 2 * yVx
@@ -82,7 +92,6 @@ con_solver_rlm <- function(X, y, Amat, bvec, meq,
   b.restr <- as.vector(coef(b.unrestr))
   invW <- crossprod(X)
   Dmat <- 2 * invW
-  iact <- which(Amat %*% b.restr - bvec < 0)
   
   val <- 0 
   for (i in 1:maxit) {
@@ -109,6 +118,12 @@ con_solver_rlm <- function(X, y, Amat, bvec, meq,
   }
 
   out <- out.qp
+  # active constraints: the restrictions that hold with equality in the 
+  # solution (as in conGLM.glm()). The iact of the last QP cannot be used: it 
+  # starts in the solution and therefore reports no active constraints.
+  slack <- abs(Amat %*% b.restr - bvec)
+  iact <- which(slack < sqrt(.Machine$double.eps))
+  if (length(iact) == 0L) { iact <- 0L }
   out$iact <- iact
   
   out

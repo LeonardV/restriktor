@@ -11,7 +11,14 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   if (!(class(object)[1] %in% c("lm", "aov"))) {
     stop("restriktor ERROR: object must be of class lm.")
   }
+  # a seed gives reproducible results, without changing the state of the
+  # random number generator of the user (see con_rng.R)
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
   # standard error methods
+  con_check_se(se)
   if (se == "default") {
     se <- "standard"
   } else if (se == "boot.residual") {
@@ -81,8 +88,9 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   so <- summary(object)
   # unconstrained residual variance (weighted)
   s2 <- so$sigma^2
-  # weigths
-  weights <- weights(object)
+  # weigths (object$weights; weights(object) is padded with NAs in case of
+  # na.action = na.exclude)
+  weights <- object$weights
   # unconstrained estimates
   b.unrestr <- coef(object)
   b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
@@ -410,10 +418,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
         print(list(information = OUT$information))
       }
     } else if (se == "boot.model.based") {
-      if (attr(object$terms, "intercept") && any(Amat[, 1] == 1)) {
-          stop("restriktor ERROR: no restrictions on intercept possible",
-               " for 'se = boot.model.based' bootstrap method.", call. = FALSE)
-      }
+      con_check_boot_intercept(object, Amat)
       
       OUT$bootout <- con_boot_lm(object      = object, 
                                  B           = B, 
@@ -503,7 +508,8 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   
   timing$mix_weights <- (proc.time()[3] - start.time)
   OUT$messages <- messages
-  OUT$timing$total <- (proc.time()[3] - start.time0)
+  timing$total <- (proc.time()[3] - start.time0)
+  OUT$timing <- timing
   
   class(OUT) <- c("restriktor", "conLM")
     

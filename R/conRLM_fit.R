@@ -132,6 +132,7 @@ conRLM_fit <- function (x, y, weights, ..., w = rep(1, nrow(x)), init = "ls",
     
   done <- FALSE
   conv <- NULL
+  iact <- 0L
   n1 <- (if (is.null(wt)) 
     nrow(x)
     else sum(wt)) - ncol(x)
@@ -155,6 +156,11 @@ conRLM_fit <- function (x, y, weights, ..., w = rep(1, nrow(x)), init = "ls",
       else sqrt(sum(wt * pmin(resid^2, (k2 * scale)^2))/(n1 * 
                                                            gamma))
       if (scale == 0) {
+        if (iiter == 1L) {
+          # no restricted estimates have been computed yet
+          stop("\nrestriktor ERROR: the estimate of the scale is zero (perfect fit); ",
+               "the restricted robust estimates cannot be computed.", call. = FALSE)
+        }
         done <- TRUE
         break
       }

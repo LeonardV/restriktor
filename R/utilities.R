@@ -42,47 +42,55 @@ clean_constraints <- function(constraints) {
 }
 
 # Functie om haakjesinhoud uit te breiden
+# A group in parentheses with a comma at its own (top) level, e.g. '(a, b)' in
+# 'x > (a, b)', is expanded: one constraint per element ('x > a', 'x > b').
+# Parentheses without such a comma are arithmetic grouping and are left as
+# they are; such parentheses may also occur inside a comma group, e.g.
+# '(2*(a+b), c) > d' becomes '2*(a+b) > d' and 'c > d'. Parentheses directly
+# after a name (a function call, e.g. 'abs(a)') are not expanded.
 expand_parentheses <- function(hyp) {
   if (!validate_parentheses(hyp)) {
     stop("Not all opening parentheses are matched by a closing parenthesis, or vice versa.")
   }
-  
-  # Vind de locaties van haakjes: the first (innermost) group that contains a
-  # comma. A group without a comma, e.g. '(a)' in '(a) > (b, c)', is
-  # arithmetic grouping; it is skipped, and is no reason to stop looking.
-  grp <- gregexpr("\\([^()]*\\)", hyp)[[1]]
-
-  if (grp[1] != -1) {
-    grp_txt <- regmatches(hyp, list(grp))[[1]]
-    k <- which(grepl(",", grp_txt))[1]
-
-    # Geen komma = rekenkundige groepering -> niet uitbreiden
-    if (is.na(k)) {
-      return(hyp)
+  chars <- strsplit(hyp, NULL)[[1]]
+  n <- length(chars)
+  # pairs of matching parentheses (in the order of the opening parenthesis)
+  open_pos <- integer(0); close_of <- integer(n); stack <- integer(0)
+  for (i in seq_len(n)) {
+    if (chars[i] == "(") {
+      stack <- c(stack, i); open_pos <- c(open_pos, i)
+    } else if (chars[i] == ")") {
+      close_of[stack[length(stack)]] <- i
+      stack <- stack[-length(stack)]
     }
-    # Haal de inhoud tussen deze set haakjes op
-    parenth_locations <- c(grp[k], grp[k] + attr(grp, "match.length")[k] - 1L)
-    inner_content <- substring(hyp, parenth_locations[1] + 1, parenth_locations[2] - 1)
-
-    # Komma aanwezig = bain-stijl uitbreiding
-    expanded_contents <- strsplit(inner_content, ",\\s*")[[1]]
-    
-    expanded_strings <- sapply(expanded_contents, function(content) {
-      paste0(
-        substring(hyp, 1, parenth_locations[1] - 1), 
-        content, 
-        substring(hyp, parenth_locations[2] + 1, nchar(hyp))
-      )
-    }, USE.NAMES = FALSE)
-    
-    if (any(grepl("\\(", expanded_strings))) {
-      return(unlist(lapply(expanded_strings, expand_parentheses)))
-    } else {
-      return(expanded_strings)
-    }
-  } else {
-    return(hyp)
   }
+  for (o in open_pos) {
+    # a function call: the parenthesis directly follows a name
+    if (o > 1L && grepl("[A-Za-z0-9._]", chars[o - 1L])) next
+    cl <- close_of[o]
+    if (cl - o < 2L) next
+    # positions of the commas at the top level of this group
+    depth <- 0L; commas <- integer(0)
+    for (i in (o + 1L):(cl - 1L)) {
+      if (chars[i] == "(") depth <- depth + 1L
+      else if (chars[i] == ")") depth <- depth - 1L
+      else if (chars[i] == "," && depth == 0L) commas <- c(commas, i)
+    }
+    if (length(commas) == 0L) next  # arithmetic grouping
+    bounds <- c(o, commas, cl)
+    elements <- vapply(seq_len(length(bounds) - 1L), function(k) {
+      trimws(substring(hyp, bounds[k] + 1L, bounds[k + 1L] - 1L))
+    }, character(1))
+    if (any(elements == "")) {
+      stop("restriktor ERROR: the group ", sQuote(substring(hyp, o, cl)),
+           " in the constraint ", sQuote(hyp), " contains an empty element.",
+           call. = FALSE)
+    }
+    expanded <- paste0(substring(hyp, 1L, o - 1L), elements,
+                       substring(hyp, cl + 1L, n))
+    return(unlist(lapply(expanded, expand_parentheses)))
+  }
+  hyp
 }
 
 

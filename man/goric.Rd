@@ -265,7 +265,9 @@ in the set and are comparable to the Akaike weights.
   To obtain the unbiased one, one should make an adjustment based on samples size and the rank of the model (i.e., number of predictors including intercept);
   as shown in an example below.
   If the estimates are named and the row and column names of \code{VCOV} are these names in another order, 
-  \code{VCOV} is put in the order of the estimates; otherwise, it is used by position.
+  \code{VCOV} is put in the order of the estimates. If the row or column names of \code{VCOV}
+  (partly) differ from the names of the estimates, an error is given. Without names, 
+  \code{VCOV} is used by position (in the order of the estimates).
   }
 
   \item{sample_nobs}{the number of observations, only needed if \code{type = "goricac"}. Note that,
@@ -346,7 +348,9 @@ in the set and are comparable to the Akaike weights.
   The values are used in the order of the hypotheses in the output. Alternatively, a named vector 
   can be used, e.g., \code{c(H2 = .9, H1 = .1)}; then, the names determine to which hypothesis each value 
   belongs (the names should be exactly those of the hypotheses in the set, where the failsafe 
-  hypothesis can be called \code{complement} or \code{unconstrained}). 
+  hypothesis can be called \code{complement} or \code{unconstrained}; with \code{add_Hc}, the added 
+  complement can be called \code{Complement of <name>}, \code{complement}, \code{compl} or \code{Hc}, 
+  where case is ignored). 
   A prior IC weight of 0 results in an IC weight of 0. 
   A matrix (or data frame) with one row or one column is used as a vector.
   In case the prior IC weights do not sum to 1, they will be rescaled such that they do;

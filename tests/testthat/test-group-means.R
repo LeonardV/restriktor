@@ -51,3 +51,18 @@ test_that("warnings for factors coded by hand", {
   expect_no_warning(group_means(lm(len ~ supp * dose + sex, d,
                                    contrasts = list(dose = "contr.sum"))))
 })
+
+test_that("ambiguous group-mean names (numeric levels) give an error", {
+  set.seed(1)
+  d <- data.frame(g = factor(rep(0:2, each = 20)))
+  d$y <- c(0, .5, 1)[d$g] + rnorm(60)
+  fit <- lm(y ~ g, d)
+  # 'mu_1 < mu_2' exists in the number and in the level notation
+  expect_error(goric(fit, hypotheses = list(H1 = "mu_1 < mu_2")),
+               "can denote\\s+different groups")
+  # 'mu_0' only exists in the level notation: not ambiguous
+  expect_no_error(goric(fit, hypotheses = list(H1 = "mu_0 < mu_1 < mu_2")))
+  # own definitions (via :=) are used as they are
+  expect_no_error(goric(fit, hypotheses = list(
+    H1 = "mu_1 := .Intercept. + g1; mu_2 := .Intercept. + g2; mu_1 < mu_2")))
+})

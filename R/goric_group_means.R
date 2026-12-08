@@ -298,15 +298,27 @@ expand_group_means_lm <- function(object, hypotheses, prefix = "mu") {
   ambiguous <- used[vapply(used, function(u) {
     length(unique(unlist(lapply(cand, function(s) if (u %in% names(s)) sub("^.*:= ", "", s[[u]]))))) > 1L
   }, logical(1))]
+  if (length(ambiguous) > 0L) {
+    # Guessing the notation could silently compare the wrong groups; hence,
+    # an error that shows the readings, so that the user can choose one.
+    readings <- vapply(ambiguous, function(u) {
+      labs <- names(cand)[vapply(cand, function(s) u %in% names(s), logical(1))]
+      defs <- vapply(cand[labs], function(s) s[[u]], character(1))
+      paste(vapply(unique(defs), function(d) {
+        paste0(d, " (", paste(labs[defs == d], collapse = "/"), " notation)")
+      }, character(1)), collapse = " or ")
+    }, character(1))
+    stop("\nrestriktor ERROR: the group-mean name(s) ",
+         paste(sQuote(ambiguous), collapse = ", "), " can denote different groups, ",
+         "depending on the notation of group_means() (the levels are numbers): ",
+         paste(readings, collapse = "; "), ". Please define the group means that are ",
+         "meant yourself in the hypothesis (via ':='; e.g., copy the definitions from ",
+         "group_means(<model>, labels = \"number\") or labels = \"level\"), or use names ",
+         "that exist in one notation only. See group_means().", call. = FALSE)
+  }
   syn_list <- c(syn_list[covers], syn_list[!covers])
   syn <- character(0)
   for (s in syn_list) syn <- c(syn, s[setdiff(names(s), names(syn))])
-  if (length(ambiguous) > 0L) {
-    warning("\nrestriktor WARNING: the group-mean name(s) ",
-            paste(sQuote(ambiguous), collapse = ", "), " denote different groups in the ",
-            "different notations of group_means(); used: ",
-            paste(syn[ambiguous], collapse = "; "), ". See group_means().", call. = FALSE)
-  }
   # do not overrule actual parameter names
   par_names <- if (inherits(object, "mlm")) {
     names(mlm_coef_vector(coef(object)))

@@ -490,12 +490,12 @@ tsme_posthoc <- function(mi, res, objectList, psi_fun, b_inv, lik_info, type) {
   ol$posthoc <- FALSE
   # prior weights for the best hypothesis and its complement (as in
   # goric_posthoc(); those in 'objectList' are the ones of the full set):
-  # equal, unless the prior weights in the set are unequal; then, the best
-  # hypothesis keeps its own prior weight, and its complement gets the rest
+  # equal ones (if the prior weights in the set are unequal, the print output
+  # says so)
   pr <- res$priorICweights
-  prior_rescaled <- !is.null(pr) && length(pr) == nrow(res$result) &&
+  prior_set_unequal <- !is.null(pr) && length(pr) == nrow(res$result) &&
     any(abs(pr - pr[1]) > 1e-12)
-  prior_ph <- if (prior_rescaled) unname(c(pr[res$best_hypo], 1 - pr[res$best_hypo])) else c(0.5, 0.5)
+  prior_ph <- c(0.5, 0.5)
   ol$priorICweights <- prior_ph
   g <- tryCatch(suppressMessages(do.call(goric.default, ol)), error = function(e) NULL)
   if (is.null(g) || !"complement" %in% g$result$model) {
@@ -514,7 +514,7 @@ tsme_posthoc <- function(mi, res, objectList, psi_fun, b_inv, lik_info, type) {
                  comparison = "complement", result = g2$result,
                  ratio.gw = g2$result$goric.weights[1] / g2$result$goric.weights[2],
                  error_prob = g2$result$goric.weights[2],
-                 priorICweights = prior_ph, priorICweights_rescaled = prior_rescaled,
+                 priorICweights = prior_ph, priorICweights_set_unequal = prior_set_unequal,
                  goric = g2),
             class = "goric_posthoc")
 }

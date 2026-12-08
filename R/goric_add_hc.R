@@ -220,10 +220,13 @@ goric_add_complement <- function(ans, add_Hc, hypotheses, objectnames,
   if (!is.null(priorICweights)) {
     check_priorICweights_values(priorICweights)
     # named prior weights are linked to the hypotheses by name (as without
-    # add_Hc); the complement can be called 'Complement of <name>',
-    # 'complement' or 'unconstrained'
+    # add_Hc); the added complement can be called 'Complement of <name>',
+    # 'complement', 'compl' or 'Hc' (case is ignored). ('unconstrained' is
+    # not used here: the set does not contain the unconstrained hypothesis.)
     priorICweights <- match_named_weights(priorICweights, df$model,
-                                          failsafe = nameCompl)
+                                          failsafe = nameCompl,
+                                          failsafe_aliases = c(nameCompl, "complement",
+                                                               "compl", "Hc"))
   }
   if (is.null(priorICweights)) {
     priorICweights <- rep(1 / NrHypos_incl, NrHypos_incl)

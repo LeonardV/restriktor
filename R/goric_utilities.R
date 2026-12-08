@@ -837,7 +837,8 @@ fit_hypothesis <- function(name, fun, args) {
 # 'failsafe': name of the failsafe hypothesis in 'ref' ('complement' or
 # 'unconstrained'), which may be referred to by either of these two names.
 match_named_weights <- function(w, ref, name = "priorICweights", 
-                                what = "hypotheses in the set", failsafe = NULL) {
+                                what = "hypotheses in the set", failsafe = NULL,
+                                failsafe_aliases = c("complement", "unconstrained")) {
   w_names <- names(w)
   if (is.null(w_names) || is.null(ref) || length(w) != length(ref)) {
     return(w)
@@ -848,7 +849,8 @@ match_named_weights <- function(w, ref, name = "priorICweights",
   ref <- as.character(ref)
   w_names_m <- w_names
   if (!is.null(failsafe)) {
-    w_names_m[tolower(w_names_m) %in% c("complement", "unconstrained")] <- failsafe
+    # (other names for the failsafe hypothesis; case is ignored)
+    w_names_m[tolower(w_names_m) %in% tolower(failsafe_aliases)] <- failsafe
   }
   if (anyDuplicated(w_names_m) || !setequal(w_names_m, ref)) {
     stop("\nrestriktor ERROR: The names of '", name, "' (", 

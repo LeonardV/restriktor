@@ -333,6 +333,28 @@ goric.default <- function(object, ..., hypotheses = NULL,
         !identical(rownames(VCOV), names(object))) {
       VCOV <- VCOV[names(object), names(object), drop = FALSE]
     }
+    # VCOV with names that (partly) differ from those of the estimates: the
+    # (co)variances would be used by position, i.e., possibly for the wrong
+    # parameters; hence, an error. (Without names, VCOV is used by position.)
+    if (is.numeric(object) && !is.null(names(object)) && all(names(object) != "") &&
+        (!is.null(rownames(VCOV)) || !is.null(colnames(VCOV)))) {
+      vc_names <- list(rows = rownames(VCOV), columns = colnames(VCOV))
+      vc_names <- vc_names[!vapply(vc_names, is.null, logical(1))]
+      bad <- vapply(vc_names, function(nm) !identical(as.character(nm), names(object)),
+                    logical(1))
+      if (any(bad)) {
+        nm <- vc_names[[which(bad)[1]]]
+        stop("\nrestriktor ERROR: the ", names(vc_names)[which(bad)[1]], " of 'VCOV' have ",
+             "other names than the estimates. ",
+             if (length(setdiff(names(object), nm))) paste0("Not in VCOV: ",
+               paste(sQuote(setdiff(names(object), nm)), collapse = ", "), ". "),
+             if (length(setdiff(nm, names(object)))) paste0("Not in the estimates: ",
+               paste(sQuote(setdiff(nm, names(object))), collapse = ", "), ". "),
+             "Please make sure that the row and column names of VCOV are the names of ",
+             "the estimates (in any order), or remove the names of VCOV (then, VCOV is ",
+             "used in the order of the estimates).", call. = FALSE)
+      }
+    }
   }
 
   ldots <- list(...)

@@ -14,8 +14,9 @@ and level probabilities).
 }
 
 \arguments{
-  \item{VCOV}{variance-covariance matrix of the data for which
-  the weights are to be calculated.}
+  \item{VCOV}{variance-covariance matrix of the parameter estimates 
+  (\eqn{\theta}; e.g., \code{vcov(model)}) for which the weights are to be 
+  calculated. It must be symmetric and positive definite.}
   
   \item{Amat}{constraints matrix \eqn{R} (or a vector in 
   case of one constraint) and defines the left-hand side of the 
@@ -48,7 +49,11 @@ and level probabilities).
   \code{convergence_crit}. The default is 5e-03. Set to 0 to always use all
   \code{R} draws. See details for more information.}
 
-  \item{seed}{seed value.}
+  \item{seed}{seed value; the default (\code{NULL}) does not set a seed. In
+  both cases the state of the random number generator of the session 
+  (\code{.Random.seed}) is put back afterwards, so the function does not
+  change the random numbers drawn after it (and, without a seed, repeated 
+  calls from the same state give the same weights).}
 
   \item{verbose}{logical; if TRUE, information is shown at each
   bootstrap draw.}

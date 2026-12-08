@@ -56,6 +56,18 @@ ic_weights <- function(corr, tolerance, ridge_constant, ...) {
   
   g <- nrow(corr)
   
+  # The weights (level probabilities) do not depend on the scale of the 
+  # variables, so a covariance matrix is first standardised to a correlation
+  # matrix. Then, the checks on small eigenvalues (tolerance) and the ridge 
+  # constant below are on the scale they are meant for, and the weights do
+  # not depend on the scale of the parameters (e.g., a covariance matrix with
+  # variances of about 1e-18, for slopes of predictors measured in counts,
+  # would otherwise be treated as a zero matrix).
+  var_corr <- diag(corr)
+  if (all(is.finite(var_corr)) && all(var_corr > 0)) {
+    corr <- corr / tcrossprod(sqrt(var_corr))
+  }
+  
   # Make corr positive definite; returns both corr and its inverse.
   # This avoids redundant eigen() and solve() calls.
   pd <- make_positive_definite(corr, tolerance = tolerance, 

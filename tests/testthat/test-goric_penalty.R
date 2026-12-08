@@ -137,3 +137,12 @@ test_that("a specified sample_nobs is used for all GORICC penalties of a fitted 
   expect_equal(r0$sample_nobs, 30)
   expect_equal(r0$result$penalty[1], sum(LP * spt(1:3, 30, 1)))
 })
+
+test_that("complement of a hypothesis with equality and inequality: comparison set to unconstrained", {
+  est <- c(a = .5, b = .3, c = .1)
+  V <- diag(.01, 3); dimnames(V) <- list(names(est), names(est))
+  expect_message(r <- goric(est, VCOV = V, hypotheses = list(H1 = "a = b > c"),
+                            comparison = "complement", type = "gorica"),
+                 "at least one equality")
+  expect_equal(as.character(r$result$model), c("H1", "unconstrained"))
+})

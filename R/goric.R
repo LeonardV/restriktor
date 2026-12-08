@@ -700,11 +700,19 @@ goric.default <- function(object, ..., hypotheses = NULL,
   }
 
  
-  if (comparison == "complement" && length(conList) == 1L && 
-      nrow(conList[[1]]$constraints) == conList[[1]]$neq) {
+  # The complement of a hypothesis with at least one equality constraint is 
+  # the unconstrained hypothesis (with the same log-likelihood and penalty);
+  # hence, it is called that. (Range restrictions are inequality constraints.)
+  if (comparison == "complement" && length(conList) == 1L && conList[[1]]$neq > 0L) {
     comparison  <- "unconstrained"
-    message("\nrestriktor Message: The complement of a hypothesis with only equality", 
-    " constraints is the unconstrained model. Comparison set to 'unconstrained' instead.")
+    if (nrow(conList[[1]]$constraints) == conList[[1]]$neq) {
+      message("\nrestriktor Message: The complement of a hypothesis with only equality", 
+      " constraints is the unconstrained model. Comparison set to 'unconstrained' instead.")
+    } else {
+      message("\nrestriktor Message: The complement of a hypothesis with at least one equality", 
+      " constraint is the unconstrained model (with the same log-likelihood and penalty).",
+      " Comparison set to 'unconstrained' instead.")
+    }
   }
   
   names(conList) <- objectnames

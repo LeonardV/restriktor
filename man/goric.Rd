@@ -224,11 +224,11 @@ in the set and are comparable to the Akaike weights.
   only be computed for one model/hypothesis at a time for now (when more than one
   hypothesis is specified, \code{comparison} is set to "\code{unconstrained}" with
   a warning; to add the complement of one of several hypotheses, see \code{add_Hc}).
-  The complement of a hypothesis with only equality restrictions is the unconstrained 
-  hypothesis (then, \code{comparison} is set to "\code{unconstrained}"); the complement of a 
-  hypothesis with at least one equality restriction (and also inequality restrictions) equals 
-  the unconstrained hypothesis as well: it gets the log-likelihood and penalty of the 
-  unconstrained hypothesis (range restrictions do not count as equality restrictions here).
+  The complement of a hypothesis with at least one equality restriction (with or without 
+  inequality restrictions) is the unconstrained hypothesis: then, \code{comparison} is set to 
+  "\code{unconstrained}" (with a message). Range restrictions do not count as equality 
+  restrictions here. (With \code{Heq = TRUE}, the set is kept, and the complement gets the 
+  log-likelihood and penalty of the unconstrained hypothesis.)
   If "\code{none}" is chosen, the model is compared only against those provided by
   the user; note that then there is no safeguard, so the best hypothesis in the set
   can still be a weakly supported one.}

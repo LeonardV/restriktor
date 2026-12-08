@@ -42,8 +42,10 @@ goric_posthoc(object, priorICweights = NULL, ...)
   in \code{$reason}) when the best hypothesis is the unconstrained hypothesis
   (then none of the hypotheses is supported), a complement, or the
   equality-restricted hypothesis Heq; nor when the output already contains the
-  (single) hypothesis versus its complement (\code{comparison = "complement"}).
-  If the best hypothesis contains only equality restrictions, its complement
+  (single) hypothesis versus its complement (\code{comparison = "complement"}),
+  or when the best hypothesis is the reference hypothesis of \code{add_Hc}
+  (its complement is then in the set already, with the same ratio of IC weights).
+  If the best hypothesis contains at least one equality restriction, its complement
   is the unconstrained hypothesis.
 
   Since the best hypothesis is selected based on the data, the result is

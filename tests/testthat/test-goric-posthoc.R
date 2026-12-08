@@ -278,3 +278,15 @@ test_that("add_Hc: named prior weights by name; the complement can be called Hc 
   expect_error(goric(est, VCOV = V, hypotheses = H, add_Hc = "H1", priorICweights = pr),
                "do not match")
 })
+
+test_that("add_Hc: no post-hoc analysis when the reference hypothesis is the best", {
+  est <- c(g1 = 0.1, g2 = 1.6, g3 = 0.9)
+  V <- diag(0.04, 3); dimnames(V) <- list(names(est), names(est))
+  H <- list(H0 = "g1 < g2 < g3", H1 = "g1 < g3")
+  fit <- goric(est, VCOV = V, hypotheses = H, add_Hc = "H1")
+  expect_equal(as.character(fit$result$model[which.max(fit$result[, 7])]), "H1")
+  ph <- goric_posthoc(fit)
+  expect_false(ph$applicable)
+  expect_match(ph$reason, "add_Hc")
+  expect_null(fit$posthoc)
+})

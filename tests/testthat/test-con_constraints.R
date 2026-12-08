@@ -1,13 +1,13 @@
 # =============================================================================
-# Tests: con_constraints (constraint parsing en matrix-opbouw)
+# Tests: con_constraints (constraint parsing and construction of the matrices)
 # =============================================================================
 
 
 # =============================================================================
-# 1. Character constraints met numerieke vector
+# 1. Character constraints with a numeric vector
 # =============================================================================
 
-test_that("con_constraints parseert enkelvoudige ongelijkheidsrestrictie", {
+test_that("con_constraints parses a single inequality restriction", {
   est <- c(x1 = 3, x2 = 1, x3 = 2)
   VCOV <- diag(3)
   
@@ -16,30 +16,30 @@ test_that("con_constraints parseert enkelvoudige ongelijkheidsrestrictie", {
     constraints = "x1 > x2"
   )
   
-  # Output structuur controleren
+  # Check the structure of the output
   expect_type(result, "list")
   expect_named(result, c("CON", "parTable", "Amat", "bvec", "meq"))
   
-  # Geen gelijkheidsbeperkingen
+  # No equality restrictions
   expect_equal(result$meq, 0L)
   
-  # Amat moet 1 rij hebben (1 restrictie)
+  # Amat must have 1 row (1 restriction)
   expect_equal(nrow(result$Amat), 1)
   expect_equal(ncol(result$Amat), 3)
   
-  # bvec moet lengte 1 zijn met waarde 0
+  # bvec must have length 1 with value 0
   expect_equal(length(result$bvec), 1)
   expect_equal(result$bvec, 0)
   
-  # Amat rij: x1 - x2 >= 0 → coëfficiënten (1, -1, 0)
+  # Amat row: x1 - x2 >= 0 → coefficients (1, -1, 0)
   expect_equal(as.numeric(result$Amat[1, ]), c(1, -1, 0))
   
-  # CON object moet bestaan
+  # the CON object must exist
   expect_false(is.null(result$CON))
 })
 
 
-test_that("con_constraints parseert gelijkheidsbeperkingen correct", {
+test_that("con_constraints parses equality restrictions correctly", {
   est <- c(x1 = 3, x2 = 1)
   VCOV <- diag(2)
   
@@ -48,10 +48,10 @@ test_that("con_constraints parseert gelijkheidsbeperkingen correct", {
     constraints = "x1 == x2"
   )
   
-  # Eén gelijkheidsbeperking
+  # One equality restriction
   expect_equal(result$meq, 1L)
   
-  # Amat: x1 - x2 = 0 → coëfficiënten (1, -1)
+  # Amat: x1 - x2 = 0 → coefficients (1, -1)
   expect_equal(nrow(result$Amat), 1)
   expect_equal(as.numeric(result$Amat[1, ]), c(1, -1))
   
@@ -60,11 +60,11 @@ test_that("con_constraints parseert gelijkheidsbeperkingen correct", {
 })
 
 
-test_that("con_constraints parseert meerdere ongelijkheden", {
+test_that("con_constraints parses several inequalities", {
   est <- c(x1 = 3, x2 = 2, x3 = 1)
   VCOV <- diag(3)
   
-  # Ordening: x1 > x2 > x3
+  # Ordering: x1 > x2 > x3
   result <- restriktor:::con_constraints(
     model = est, VCOV = VCOV, est = est,
     constraints = "x1 > x2; x2 > x3"
@@ -73,8 +73,8 @@ test_that("con_constraints parseert meerdere ongelijkheden", {
   expect_equal(result$meq, 0L)
   expect_equal(nrow(result$Amat), 2)
   
-  # Rij 1: x1 - x2 >= 0 → (1, -1, 0)
-  # Rij 2: x2 - x3 >= 0 → (0, 1, -1)
+  # Row 1: x1 - x2 >= 0 → (1, -1, 0)
+  # Row 2: x2 - x3 >= 0 → (0, 1, -1)
   expect_equal(as.numeric(result$Amat[1, ]), c(1, -1, 0))
   expect_equal(as.numeric(result$Amat[2, ]), c(0, 1, -1))
   
@@ -82,7 +82,7 @@ test_that("con_constraints parseert meerdere ongelijkheden", {
 })
 
 
-test_that("con_constraints parseert gemengde gelijkheid en ongelijkheid", {
+test_that("con_constraints parses a mixed equality and inequality", {
   est <- c(x1 = 3, x2 = 2, x3 = 1)
   VCOV <- diag(3)
   
@@ -91,13 +91,13 @@ test_that("con_constraints parseert gemengde gelijkheid en ongelijkheid", {
     constraints = "x1 == x2; x2 > x3"
   )
   
-  # 1 gelijkheid + 1 ongelijkheid
+  # 1 equality + 1 inequality
   expect_equal(result$meq, 1L)
   expect_equal(nrow(result$Amat), 2)
 })
 
 
-test_that("con_constraints parseert constraint met constante rhs", {
+test_that("con_constraints parses a constraint with a constant rhs", {
   est <- c(x1 = 5, x2 = 2)
   VCOV <- diag(2)
   
@@ -109,15 +109,15 @@ test_that("con_constraints parseert constraint met constante rhs", {
   expect_equal(result$meq, 0L)
   expect_equal(nrow(result$Amat), 1)
   
-  # bvec moet 2 zijn (x1 >= 2)
+  # bvec must be 2 (x1 >= 2)
   expect_equal(result$bvec, 2)
   
-  # Amat: alleen x1 coëfficiënt = 1
+  # Amat: only the x1 coefficient = 1
   expect_equal(as.numeric(result$Amat[1, ]), c(1, 0))
 })
 
 
-test_that("con_constraints bewaart oorspronkelijke constraints in CON", {
+test_that("con_constraints keeps the original constraints in CON", {
   est <- c(x1 = 3, x2 = 1)
   VCOV <- diag(2)
   constraints_text <- "x1 > x2"
@@ -131,7 +131,7 @@ test_that("con_constraints bewaart oorspronkelijke constraints in CON", {
 })
 
 
-test_that("con_constraints parseert compound constraints (x1 > x2 > x3)", {
+test_that("con_constraints parses compound constraints (x1 > x2 > x3)", {
   est <- c(x1 = 3, x2 = 2, x3 = 1)
   VCOV <- diag(3)
   
@@ -141,7 +141,7 @@ test_that("con_constraints parseert compound constraints (x1 > x2 > x3)", {
   )
   
   expect_equal(result$meq, 0L)
-  # Compound wordt gesplitst in 2 restricties
+  # The compound constraint is split into 2 restrictions
   expect_equal(nrow(result$Amat), 2)
   expect_equal(as.numeric(result$Amat[1, ]), c(1, -1, 0))
   expect_equal(as.numeric(result$Amat[2, ]), c(0, 1, -1))
@@ -152,7 +152,7 @@ test_that("con_constraints parseert compound constraints (x1 > x2 > x3)", {
 # 2. Matrix constraints
 # =============================================================================
 
-test_that("con_constraints accepteert constraint matrix", {
+test_that("con_constraints accepts a constraint matrix", {
   est <- c(x1 = 3, x2 = 1, x3 = 2)
   VCOV <- diag(3)
   
@@ -164,17 +164,17 @@ test_that("con_constraints accepteert constraint matrix", {
     constraints = Amat
   )
   
-  # CON moet NULL zijn bij matrix-invoer
+  # CON must be NULL for matrix input
   expect_null(result$CON)
   
-  # Amat, bvec, meq moeten correct zijn
+  # Amat, bvec, meq must be correct
   expect_equal(nrow(result$Amat), 3)
   expect_equal(result$bvec, rep(0L, 3))
   expect_equal(result$meq, 0L)
 })
 
 
-test_that("con_constraints respecteert custom bvec en meq bij matrix", {
+test_that("con_constraints uses a custom bvec and meq for a matrix", {
   est <- c(x1 = 3, x2 = 1)
   VCOV <- diag(2)
   
@@ -192,11 +192,11 @@ test_that("con_constraints respecteert custom bvec en meq bij matrix", {
 })
 
 
-test_that("con_constraints converteert vector naar matrix", {
+test_that("con_constraints converts a vector to a matrix", {
   est <- c(x1 = 3, x2 = 1)
   VCOV <- diag(2)
   
-  # Vector in plaats van matrix
+  # Vector instead of matrix
   constraints_vec <- c(1, 0)
   
   result <- restriktor:::con_constraints(
@@ -204,7 +204,7 @@ test_that("con_constraints converteert vector naar matrix", {
     constraints = constraints_vec
   )
   
-  # Moet geconverteerd zijn naar matrix met 1 rij
+  # Must have been converted to a matrix with 1 row
   expect_true(is.matrix(result$Amat))
   expect_equal(nrow(result$Amat), 1)
 })
@@ -214,7 +214,7 @@ test_that("con_constraints converteert vector naar matrix", {
 # 3. lm model input
 # =============================================================================
 
-test_that("con_constraints werkt met lm model en character constraints", {
+test_that("con_constraints works with an lm model and character constraints", {
   set.seed(42)
   n <- 50
   x1 <- rnorm(n)
@@ -233,17 +233,17 @@ test_that("con_constraints werkt met lm model en character constraints", {
   expect_type(result, "list")
   expect_equal(result$meq, 0L)
   expect_equal(nrow(result$Amat), 1)
-  # Intercept niet betrokken: Amat rij moet 0 hebben op positie 1
+  # Intercept not involved: the Amat row must have 0 at position 1
   expect_equal(as.numeric(result$Amat[1, 1]), 0)
 })
 
 
 # =============================================================================
-# 4. Foutafhandeling
+# 4. Error handling
 # =============================================================================
 
 
-test_that("con_constraints stopt bij lavaan-operatoren in constraints", {
+test_that("con_constraints stops for lavaan operators in the constraints", {
   est <- c(x1 = 1, x2 = 2)
   VCOV <- diag(2)
   
@@ -265,7 +265,7 @@ test_that("con_constraints stopt bij lavaan-operatoren in constraints", {
 })
 
 
-test_that("con_constraints stopt bij dubbele operatoren (>> of <<)", {
+test_that("con_constraints stops for double operators (>> of <<)", {
   est <- c(x1 = 1, x2 = 2)
   VCOV <- diag(2)
   
@@ -279,7 +279,7 @@ test_that("con_constraints stopt bij dubbele operatoren (>> of <<)", {
 })
 
 
-test_that("con_constraints stopt wanneer meq > nrow(Amat)", {
+test_that("con_constraints stops when meq > nrow(Amat)", {
   est <- c(x1 = 1, x2 = 2)
   VCOV <- diag(2)
   Amat <- matrix(c(1, -1), nrow = 1)
@@ -295,15 +295,15 @@ test_that("con_constraints stopt wanneer meq > nrow(Amat)", {
 
 
 # =============================================================================
-# 5. Redundante constraints en randgevallen
+# 5. Redundant constraints and edge cases
 # =============================================================================
 
-test_that("con_constraints verwijdert redundante constraints", {
+test_that("con_constraints removes redundant constraints", {
   est <- c(x1 = 5, x2 = 2)
   VCOV <- diag(2)
   
-  # Twee identieke restricties: x1 >= 1 en x1 >= 2
-  # Na remove_redundant_constraints blijft alleen x1 >= 1 over (strengste)
+  # Two restrictions on the same parameter: x1 >= 1 and x1 >= 2
+  # After remove_redundant_constraints() only the strictest one is left
   Amat <- matrix(c(1, 0,
                    1, 0), nrow = 2, byrow = TRUE)
   bvec <- c(1, 2)
@@ -313,12 +313,12 @@ test_that("con_constraints verwijdert redundante constraints", {
     constraints = Amat, bvec = bvec
   )
   
-  # Na deduplicatie: 1 rij over
+  # After deduplication: 1 row left
   expect_equal(nrow(result$Amat), 1)
 })
 
 
-test_that("con_constraints output dimensies zijn consistent", {
+test_that("con_constraints output dimensions are consistent", {
   est <- c(x1 = 3, x2 = 2, x3 = 1)
   VCOV <- diag(3)
   
@@ -327,12 +327,55 @@ test_that("con_constraints output dimensies zijn consistent", {
     constraints = "x1 > x2; x2 > x3"
   )
   
-  # nrow(Amat) moet gelijk zijn aan length(bvec)
+  # nrow(Amat) must equal length(bvec)
   expect_equal(nrow(result$Amat), length(result$bvec))
   
-  # ncol(Amat) moet gelijk zijn aan het aantal parameters
+  # ncol(Amat) must equal the number of parameters
   expect_equal(ncol(result$Amat), length(est))
   
   # meq <= nrow(Amat)
   expect_true(result$meq <= nrow(result$Amat))
+})
+
+
+# --- tests moved here from the former fix-round test files -------------------
+
+set.seed(3)
+d_lm_rf   <- data.frame(y = rnorm(50), x1 = rnorm(50), x2 = rnorm(50))
+fit_lm_rf <- lm(y ~ x1 + x2, data = d_lm_rf)
+
+
+# --- A2: conflicting restrictions -----------------------------------------------
+
+test_that("A2: conflicting restrictions give a restriktor error", {
+  expect_error(restriktor(fit_lm_rf, constraints = "x1 == 0; x1 > 1"), "conflicting")
+  expect_error(restriktor(fit_lm_rf, constraints = "x1 == 0; x1 == 1"), "conflicting")
+  # opposite direction ('<' is stored as a row with the opposite sign)
+  expect_error(restriktor(fit_lm_rf, constraints = "x1 == 0; x1 < -1"), "restriktor ERROR.*conflicting")
+  # not on identical rows: scaled row and empty range
+  expect_error(restriktor(fit_lm_rf, constraints = "x1 == 0; 2*x1 > 2", se = "none"), "restriktor ERROR.*conflicting")
+  expect_error(restriktor(fit_lm_rf, constraints = "x1 > 2; x1 < 1", se = "none"), "restriktor ERROR.*conflicting")
+})
+
+
+test_that("A2: redundant (non-conflicting) restrictions are still accepted", {
+  # x1 > 1 is implied by x1 > 2; x1 > -1 is implied by x1 == 0
+  expect_silent(f1 <- restriktor(fit_lm_rf, constraints = "x1 > 1; x1 > 2", se = "none"))
+  expect_equal(nrow(f1$constraints), 1L)
+  expect_equal(f1$rhs, 2)
+  f2 <- restriktor(fit_lm_rf, constraints = "x1 == 0; x1 > -1", se = "none")
+  expect_equal(f2$neq, 1L)
+  expect_equal(nrow(f2$constraints), 1L)
+  # a range restriction is not a conflict
+  f3 <- restriktor(fit_lm_rf, constraints = "x1 > -1; x1 < 1", se = "none")
+  expect_equal(nrow(f3$constraints), 2L)
+})
+
+
+test_that("A2: remove_redundant_constraints() keeps the equalities first", {
+  A <- rbind(c(1, 0), c(0, 1), c(1, 0))
+  out <- remove_redundant_constraints(A, rhs = c(0, 1, -2), meq = 1L)
+  expect_equal(out$meq, 1L)
+  expect_equal(out$constraints, rbind(c(1, 0), c(0, 1)), ignore_attr = TRUE)
+  expect_equal(out$rhs, c(0, 1))
 })

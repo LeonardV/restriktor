@@ -87,6 +87,7 @@ test_that("truncation arguments without tmvtnorm give a clear error", {
 })
 
 test_that("print() of benchmark plots arranges them in a grid (without gridExtra)", {
+  skip_on_cran()   # takes more than a second
   skip_if_not_installed("ggplot2")
   g <- goric(est_sg, VCOV = vcov_sg, hypotheses = list(H1 = "a < b < c", H2 = "a > b > c"))
   b <- quiet_bm_sg(g, iter = 10, seed = 1)

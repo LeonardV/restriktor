@@ -1,16 +1,8 @@
 # =============================================================================
 # Tests: restriktor() / conLM / conGLM / conRLM / conMLM
 # =============================================================================
-# Zorg dat vereiste imports beschikbaar zijn in het huidige library-pad
-# for (pkg in c("lavaan", "mvtnorm", "tmvtnorm", "quadprog", "norm")) {
-#   if (!requireNamespace(pkg, quietly = TRUE)) install.packages(pkg)
-# }
 
-# # Laad het restriktor package vanuit broncode
-# setwd("/Workspace/Users/l.vanbrabant@ggdwestbrabant.nl/restriktor")
-# devtools::load_all(".")
-
-# --- Gedeelde testdata ---
+# --- Shared test data ---
 
 set.seed(42)
 n <- 60
@@ -39,29 +31,29 @@ fit_mlm <- lm(Y_mat ~ -1 + group, data = df_test)
 
 
 # =============================================================================
-# conLM.lm: basisgedrag
+# conLM.lm: basic behaviour
 # =============================================================================
 
-test_that("conLM.lm: string-restrictie geeft restriktor object", {
+test_that("conLM.lm: string restriction gives a restriktor object", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   expect_s3_class(result, "restriktor")
   expect_true("conLM" %in% class(result))
 })
 
-test_that("conLM.lm: beperkte schattingen respecteren ongelijkheden", {
+test_that("conLM.lm: restricted estimates satisfy the inequalities", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   b <- coef(result)
   expect_true(b["group1"] <= b["group2"] + 1e-6)
   expect_true(b["group2"] <= b["group3"] + 1e-6)
 })
 
-test_that("conLM.lm: gelijkheidsbeperking wordt gerespecteerd", {
+test_that("conLM.lm: equality restriction is satisfied", {
   result <- restriktor(fit_lm, constraints = "group1 = group2")
   b <- coef(result)
   expect_equal(unname(b["group1"]), unname(b["group2"]), tolerance = 1e-5)
 })
 
-test_that("conLM.lm: matrixrestricties werken", {
+test_that("conLM.lm: matrix restrictions work", {
   Amat <- rbind(c(-1, 1, 0), c(0, -1, 1))
   result <- restriktor(fit_lm, constraints = Amat)
   b <- coef(result)
@@ -69,20 +61,20 @@ test_that("conLM.lm: matrixrestricties werken", {
   expect_true(b["group2"] <= b["group3"] + 1e-6)
 })
 
-test_that("conLM.lm: matrixrestrictie met rhs en neq", {
+test_that("conLM.lm: matrix restriction with rhs and neq", {
   Amat <- rbind(c(1, -1, 0), c(0, 1, -1))
   result <- restriktor(fit_lm, constraints = Amat, rhs = c(0, 0), neq = 1)
   b <- coef(result)
-  # Eerste restrictie is gelijkheid: group1 = group2
+  # The first restriction is an equality: group1 = group2
   expect_equal(unname(b["group1"]), unname(b["group2"]), tolerance = 1e-4)
 })
 
 
 # =============================================================================
-# conLM.lm: output structuur
+# conLM.lm: output structure
 # =============================================================================
 
-test_that("conLM.lm: output bevat alle verwachte velden", {
+test_that("conLM.lm: output contains all expected elements", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
 
   expect_true(!is.null(result$b.restr))
@@ -96,19 +88,19 @@ test_that("conLM.lm: output bevat alle verwachte velden", {
   expect_true(!is.null(result$fitted))
 })
 
-test_that("conLM.lm: wt.bar gewichten tellen op tot 1", {
+test_that("conLM.lm: wt.bar weights sum to 1", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   expect_equal(sum(result$wt.bar), 1, tolerance = 1e-4)
 })
 
-test_that("conLM.lm: logLik methode werkt", {
+test_that("conLM.lm: logLik method works", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   ll <- logLik(result)
   expect_true(is.numeric(ll))
   expect_true(is.finite(ll))
 })
 
-test_that("conLM.lm: coef methode geeft benoemde vector", {
+test_that("conLM.lm: coef method gives a named vector", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   b <- coef(result)
   expect_true(is.numeric(b))
@@ -116,7 +108,7 @@ test_that("conLM.lm: coef methode geeft benoemde vector", {
   expect_equal(length(b), length(coef(fit_lm)))
 })
 
-test_that("conLM.lm: model.matrix methode werkt", {
+test_that("conLM.lm: model.matrix method works", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   mm <- model.matrix(result)
   expect_true(is.matrix(mm))
@@ -128,36 +120,52 @@ test_that("conLM.lm: model.matrix methode werkt", {
 # conLM.lm: summary
 # =============================================================================
 
-test_that("conLM.lm: summary geeft verwacht object", {
+test_that("conLM.lm: summary gives the expected object", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   s <- summary(result)
   expect_true(!is.null(s$coefficients))
   expect_true(is.matrix(s$coefficients))
   expect_equal(nrow(s$coefficients), length(coef(fit_lm)))
+  # the group means are in the order of the restriction, so the restriction is
+  # not active: the coefficient table is that of the lm
+  expect_true(all(diff(coef(fit_lm)) > 0))
+  expect_equal(s$coefficients, summary(fit_lm)$coefficients, tolerance = 1e-8)
 })
 
-test_that("conLM.lm: summary met goric = 'none' werkt", {
+test_that("conLM.lm: summary with goric = 'none' works", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3")
   s <- summary(result, goric = "none")
   expect_true(!is.null(s$coefficients))
+  # no information criterion is computed, the rest of the summary is unchanged
+  expect_null(s$goric)
+  s_default <- summary(result)
+  expect_equal(s$coefficients, s_default$coefficients)
+  # the default is the GORIC = -2 * loglik + 2 * penalty. The restriction is
+  # not active, so the log-likelihood is that of the lm. The penalty is 1 (the
+  # residual variance) + the expected number of distinct group means under a
+  # simple order of 3 groups of equal size, with the level probabilities
+  # 1/3, 1/2 and 1/6 for 1, 2 and 3 levels: 1/3 + 2/2 + 3/6 = 11/6.
+  expect_equal(attr(s_default$goric, "penalty"), 1 + 11 / 6, tolerance = 1e-6)
+  expect_equal(as.numeric(s_default$goric),
+               -2 * as.numeric(logLik(fit_lm)) + 2 * (1 + 11 / 6), tolerance = 1e-6)
 })
 
 
 # =============================================================================
-# conLM.lm: se-opties
+# conLM.lm: se options
 # =============================================================================
 
-test_that("conLM.lm: se = 'none' geeft geen standaardfouten", {
+test_that("conLM.lm: se = 'none' gives no standard errors", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        se = "none")
   s <- summary(result)
-  # Bij se = none: geen standard errors
+  # With se = none: no standard errors
   expect_true(is.null(s$coefficients) || ncol(s$coefficients) <= 1 ||
               all(is.na(s$coefficients[, "Std. Error"])) ||
               !("Std. Error" %in% colnames(s$coefficients)))
 })
 
-test_that("conLM.lm: se = 'standard' geeft standaardfouten", {
+test_that("conLM.lm: se = 'standard' gives standard errors", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        se = "standard")
   s <- summary(result)
@@ -165,7 +173,7 @@ test_that("conLM.lm: se = 'standard' geeft standaardfouten", {
   expect_true(all(s$coefficients[, "Std. Error"] >= 0))
 })
 
-test_that("conLM.lm: HC standaardfouten werken", {
+test_that("conLM.lm: HC standard errors work", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        se = "HC0")
   s <- summary(result)
@@ -174,41 +182,42 @@ test_that("conLM.lm: HC standaardfouten werken", {
 
 
 # =============================================================================
-# conLM.lm: mix_weights opties
+# conLM.lm: mix_weights options
 # =============================================================================
 
-test_that("conLM.lm: mix_weights = 'pmvnorm' werkt", {
+test_that("conLM.lm: mix_weights = 'pmvnorm' works", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        mix_weights = "pmvnorm")
   expect_equal(attr(result$wt.bar, "method"), "pmvnorm")
 })
 
-test_that("conLM.lm: mix_weights = 'boot' werkt", {
+test_that("conLM.lm: mix_weights = 'boot' works", {
+  skip_on_cran()   # takes more than a second
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        mix_weights = "boot", seed = 42)
   expect_equal(attr(result$wt.bar, "method"), "boot")
 })
 
-test_that("conLM.lm: mix_weights = 'none' slaat gewichten over", {
+test_that("conLM.lm: mix_weights = 'none' skips the weights", {
   result <- restriktor(fit_lm, constraints = "group1 < group2 < group3",
                        mix_weights = "none")
-  # Bij 'none': wt.bar is NA of NULL
+  # With 'none': wt.bar is NA or NULL
   expect_true(is.null(result$wt.bar) || all(is.na(result$wt.bar)))
 })
 
 
 # =============================================================================
-# conLM.lm: regressiemodel (met predictors, niet alleen groepsgemiddelden)
+# conLM.lm: regression model (with predictors, not only group means)
 # =============================================================================
 
-test_that("conLM.lm: restricties op regressiecoefficienten", {
+test_that("conLM.lm: restrictions on regression coefficients", {
   result <- restriktor(fit_lm2, constraints = "x1 > 0; x2 > 0")
   b <- coef(result)
   expect_true(b["x1"] >= -1e-6)
   expect_true(b["x2"] >= -1e-6)
 })
 
-test_that("conLM.lm: gelijkheid op regressiecoefficienten", {
+test_that("conLM.lm: equality on regression coefficients", {
   result <- restriktor(fit_lm2, constraints = "x1 = x2")
   b <- coef(result)
   expect_equal(unname(b["x1"]), unname(b["x2"]), tolerance = 1e-6)
@@ -219,7 +228,7 @@ test_that("conLM.lm: gelijkheid op regressiecoefficienten", {
 # conGLM.glm
 # =============================================================================
 
-test_that("conGLM.glm: Poisson met ongelijkheidsrestricties", {
+test_that("conGLM.glm: Poisson with inequality restrictions", {
   result <- restriktor(fit_glm, constraints = "x1 > 0")
   expect_s3_class(result, "restriktor")
   expect_true("conGLM" %in% class(result))
@@ -227,20 +236,20 @@ test_that("conGLM.glm: Poisson met ongelijkheidsrestricties", {
   expect_true(b["x1"] >= -1e-6)
 })
 
-test_that("conGLM.glm: gelijkheidsbeperking", {
+test_that("conGLM.glm: equality restriction", {
   result <- restriktor(fit_glm, constraints = "x1 = x2")
   b <- coef(result)
   expect_equal(unname(b["x1"]), unname(b["x2"]), tolerance = 1e-4)
 })
 
-test_that("conGLM.glm: output heeft restriktor klasse", {
+test_that("conGLM.glm: output has class restriktor", {
   result <- restriktor(fit_glm, constraints = "x1 > 0")
   expect_true(inherits(result, "restriktor"))
   expect_true(!is.null(result$b.restr))
   expect_true(!is.null(result$wt.bar))
 })
 
-test_that("conGLM.glm: summary werkt", {
+test_that("conGLM.glm: summary works", {
   result <- restriktor(fit_glm, constraints = "x1 > 0")
   s <- summary(result)
   expect_true(!is.null(s$coefficients))
@@ -251,7 +260,7 @@ test_that("conGLM.glm: summary werkt", {
 # conRLM.rlm
 # =============================================================================
 
-test_that("conRLM.rlm: robuuste lm met ongelijkheidsrestricties", {
+test_that("conRLM.rlm: robust lm with inequality restrictions", {
   result <- restriktor(fit_rlm, constraints = "group1 < group2 < group3")
   expect_s3_class(result, "restriktor")
   expect_true("conRLM" %in% class(result))
@@ -260,13 +269,13 @@ test_that("conRLM.rlm: robuuste lm met ongelijkheidsrestricties", {
   expect_true(b["group2"] <= b["group3"] + 1e-6)
 })
 
-test_that("conRLM.rlm: gelijkheidsbeperking", {
+test_that("conRLM.rlm: equality restriction", {
   result <- restriktor(fit_rlm, constraints = "group1 = group2")
   b <- coef(result)
   expect_equal(unname(b["group1"]), unname(b["group2"]), tolerance = 1e-4)
 })
 
-test_that("conRLM.rlm: output bevat verwachte velden", {
+test_that("conRLM.rlm: output contains the expected elements", {
   result <- restriktor(fit_rlm, constraints = "group1 < group2 < group3")
   expect_true(!is.null(result$b.restr))
   expect_true(!is.null(result$b.unrestr))
@@ -279,10 +288,10 @@ test_that("conRLM.rlm: output bevat verwachte velden", {
 # =============================================================================
 # conMLM.mlm
 # =============================================================================
-# Coefficientvolgorde vec(B): eerst de 3 coefficienten van y, dan die van y2.
+# Order of the coefficients vec(B): first the 3 coefficients of y, then those of y2.
 
-test_that("conMLM.mlm: matrixrestrictie geeft restriktor object en respecteert restricties", {
-  # geschonden restrictie: group1 (y) >= group3 (y)
+test_that("conMLM.mlm: matrix restriction gives a restriktor object and satisfies the restrictions", {
+  # violated restriction: group1 (y) >= group3 (y)
   Amat <- rbind(c(1, 0, -1, 0, 0, 0))
   result <- restriktor(fit_mlm, constraints = Amat, mix_weights = "none")
   expect_s3_class(result, "restriktor")
@@ -291,29 +300,29 @@ test_that("conMLM.mlm: matrixrestrictie geeft restriktor object en respecteert r
   expect_true(b["group1", "y"] >= b["group3", "y"] - 1e-6)
 })
 
-test_that("conMLM.mlm: gelijkheidsbeperking wordt gerespecteerd", {
+test_that("conMLM.mlm: equality restriction is satisfied", {
   Amat <- rbind(c(1, -1, 0, 0, 0, 0))
   result <- restriktor(fit_mlm, constraints = Amat, neq = 1, mix_weights = "none")
   b <- result$b.restr
   expect_equal(unname(b["group1", "y"]), unname(b["group2", "y"]), tolerance = 1e-5)
 })
 
-test_that("conMLM.mlm: R2.reduced komt overeen met handmatige berekening per respons", {
+test_that("conMLM.mlm: R2.reduced agrees with a manual computation per response", {
   Amat <- rbind(c(1, 0, -1, 0, 0, 0))
   result <- restriktor(fit_mlm, constraints = Amat, mix_weights = "none")
   fitted <- result$fitted
   resid  <- result$residuals
-  # fit_mlm heeft geen intercept, dus mss = colSums(fitted^2)
+  # fit_mlm has no intercept, so mss = colSums(fitted^2)
   mss <- colSums(fitted^2)
   rss <- colSums(resid^2)
   expect_equal(unname(result$R2.reduced), unname(mss / (mss + rss)), tolerance = 1e-8)
 })
 
-test_that("conMLM.mlm: R2.reduced correct bij model met intercept en responsen op verschillende schaal", {
-  # regressietest voor de recycling-bug in de gecentreerde kwadratensom
+test_that("conMLM.mlm: R2.reduced is correct for a model with intercept and responses on different scales", {
+  # regression test for the recycling bug in the centred sum of squares
   y2_scaled <- 100 + df_test$y + rnorm(n)
   fit_mlm_int <- lm(cbind(y, y2_scaled) ~ x1, data = cbind(df_test, y2_scaled = y2_scaled))
-  # geschonden restrictie op de slope van y: b_x1 (y) >= 1
+  # violated restriction on the slope of y: b_x1 (y) >= 1
   Amat <- rbind(c(0, 1, 0, 0))
   result <- restriktor(fit_mlm_int, constraints = Amat, rhs = 1, mix_weights = "none")
   fitted <- result$fitted
@@ -324,14 +333,14 @@ test_that("conMLM.mlm: R2.reduced correct bij model met intercept en responsen o
   expect_true(all(result$R2.reduced < 1))
 })
 
-test_that("conMLM.mlm: loglik neemt niet toe door restricties", {
+test_that("conMLM.mlm: loglik does not increase due to restrictions", {
   Amat <- rbind(c(1, 0, -1, 0, 0, 0))
   result <- restriktor(fit_mlm, constraints = Amat, mix_weights = "none")
   ll.unrestr <- restriktor(fit_mlm, mix_weights = "none")$loglik
   expect_true(result$loglik <= ll.unrestr + 1e-8)
 })
 
-test_that("conMLM.mlm: se = 'standard' zonder restricties reproduceert vcov(mlm)", {
+test_that("conMLM.mlm: se = 'standard' without restrictions reproduces vcov(mlm)", {
   result <- restriktor(fit_mlm, se = "standard", mix_weights = "none")
   s <- summary(result)
   se.restr <- s$coefficients[, "Std. Error"]
@@ -339,7 +348,7 @@ test_that("conMLM.mlm: se = 'standard' zonder restricties reproduceert vcov(mlm)
   expect_equal(unname(se.restr), unname(se.vcov), tolerance = 1e-6)
 })
 
-test_that("conMLM.mlm: se = 'standard' met actieve restrictie geeft bruikbare summary", {
+test_that("conMLM.mlm: se = 'standard' with an active restriction gives a usable summary", {
   Amat <- rbind(c(1, 0, -1, 0, 0, 0))
   result <- restriktor(fit_mlm, constraints = Amat, se = "standard",
                        mix_weights = "none")
@@ -351,14 +360,14 @@ test_that("conMLM.mlm: se = 'standard' met actieve restrictie geeft bruikbare su
   expect_true(all(is.finite(coefs[, "Std. Error"])))
 })
 
-test_that("conMLM.mlm: summary met se = 'none' behoudt coefficientenmatrix", {
+test_that("conMLM.mlm: summary with se = 'none' keeps the coefficient matrix", {
   Amat <- rbind(c(1, 0, -1, 0, 0, 0))
   result <- restriktor(fit_mlm, constraints = Amat, mix_weights = "none")
   s <- summary(result)
   expect_equal(ncol(s$coefficients), ncol(coef(fit_mlm)))
 })
 
-test_that("conMLM.mlm: fout bij niet-ondersteunde se methode", {
+test_that("conMLM.mlm: error for an unsupported se method", {
   expect_error(
     restriktor(fit_mlm, constraints = rbind(c(1, 0, -1, 0, 0, 0)),
                se = "boot.standard"),
@@ -366,7 +375,7 @@ test_that("conMLM.mlm: fout bij niet-ondersteunde se methode", {
   )
 })
 
-test_that("conMLM.mlm: fout bij gewogen mlm fit", {
+test_that("conMLM.mlm: error for a weighted mlm fit", {
   w <- runif(n, 0.5, 1.5)
   fit_mlm_w <- lm(Y_mat ~ -1 + group, data = df_test, weights = w)
   expect_error(
@@ -377,33 +386,33 @@ test_that("conMLM.mlm: fout bij gewogen mlm fit", {
 
 
 # =============================================================================
-# Foutafhandeling
+# Error handling
 # =============================================================================
 
-test_that("conLM fout bij verkeerde object klasse", {
+test_that("conLM error for a wrong object class", {
   expect_error(conLM.lm(list()), "class lm")
 })
 
-test_that("conGLM fout bij verkeerde object klasse", {
+test_that("conGLM error for a wrong object class", {
   expect_error(conGLM.glm(fit_lm), "class glm")
 })
 
-test_that("conRLM fout bij verkeerde object klasse", {
+test_that("conRLM error for a wrong object class", {
   expect_error(conRLM.rlm(fit_lm), "class rlm")
 })
 
-test_that("conMLM fout bij verkeerde object klasse", {
+test_that("conMLM error for a wrong object class", {
   expect_error(conMLM.mlm(fit_lm), "class mlm")
 })
 
-test_that("restriktor fout bij ongeldige se methode", {
+test_that("restriktor error for an invalid se method", {
   expect_error(
-    restriktor(fit_lm, constraints = "group1 < group2", se = "onbekend"),
+    restriktor(fit_lm, constraints = "group1 < group2", se = "nonexistent"),
     "unknown"
   )
 })
 
-test_that("restriktor fout bij ongeldige mix_weights", {
+test_that("restriktor error for invalid mix_weights", {
   expect_error(
     restriktor(fit_lm, constraints = "group1 < group2", mix_weights = "xyz"),
     "unknown"

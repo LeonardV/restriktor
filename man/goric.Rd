@@ -279,6 +279,11 @@ in the set and are comparable to the Akaike weights.
   \item{sample_nobs}{the number of observations, only needed if \code{type = "goricac"}. Note that,
   for many fit objects and/or if \code{type = "goricc"},
   the number of observations are inherited from the fitted object.
+  If \code{sample_nobs} is specified for a fitted object (e.g., an lm object), the specified
+  value is used for all penalties (of the hypotheses, the complement, and the unconstrained
+  hypothesis), also when it differs from the number of observations in the fitted object
+  (then, a message gives both values); the covariance matrix of the estimates is based on the
+  fitted object. The value used is stored in the output (\code{$sample_nobs}).
   In case a vector is given, it is assumed that those are group sizes;
   then, their sum is used as the number of observations.}
 

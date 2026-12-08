@@ -452,9 +452,6 @@ goric.default <- function(object, ..., hypotheses = NULL,
   if (is.null(nr_nuis_n_resp)) nr_nuis_n_resp <- 1L
   
   object_class <- class(object)
-  # the (specified) sample size that is stored in the output, if it is not
-  # the one used for the penalties (fitted model; see below)
-  sample_nobs_out <- NULL
   
   if (any(object_class %in% c("aov","lm","rlm","glm","mlm")) && isConChar) { 
     # mlm (multivariate lm): the coefficient matrix is turned into a named
@@ -511,12 +508,11 @@ goric.default <- function(object, ..., hypotheses = NULL,
         sample_nobs <- nrow(model.frame(object)) # This is sample size N, not group sizes
       }
       VCOV <- VCOV.unbiased(ans$model.org, sample_nobs) # unrestricted VCOV + check sample_nobs
-      # The penalties of the hypotheses are based on the sample size of the
-      # fitted model (see summary.restriktor()); use the same value for the
-      # penalties of the unconstrained hypothesis and the complement.
-      # (the specified value is still stored in the output, as before)
-      sample_nobs_out <- if (type %in% c("goricc", "goricac")) sum(sample_nobs) else sample_nobs
-      sample_nobs <- stats::nobs(object)
+      # The penalties (of the hypotheses, see summary.restriktor(), and of the
+      # unconstrained hypothesis and the complement) use the specified 
+      # sample_nobs, if any (group sizes are summed), and otherwise the sample 
+      # size of the fitted model; the covariance matrix is based on the model.
+      sample_nobs <- sum(sample_nobs)
     }
     idx <- length(conList)
     objectnames <- vector("character", idx)
@@ -574,12 +570,11 @@ goric.default <- function(object, ..., hypotheses = NULL,
         sample_nobs <- nrow(model.frame(object)) # This is sample size N, not group sizes
       }
       VCOV <- VCOV.unbiased(ans$model.org, sample_nobs) # unrestricted VCOV + check sample_nobs
-      # The penalties of the hypotheses are based on the sample size of the
-      # fitted model (see summary.restriktor()); use the same value for the
-      # penalties of the unconstrained hypothesis and the complement.
-      # (the specified value is still stored in the output, as before)
-      sample_nobs_out <- if (type %in% c("goricc", "goricac")) sum(sample_nobs) else sample_nobs
-      sample_nobs <- stats::nobs(object)
+      # The penalties (of the hypotheses, see summary.restriktor(), and of the
+      # unconstrained hypothesis and the complement) use the specified 
+      # sample_nobs, if any (group sizes are summed), and otherwise the sample 
+      # size of the fitted model; the covariance matrix is based on the model.
+      sample_nobs <- sum(sample_nobs)
     }
     idx <- length(conList)
     objectnames <- vector("character", idx)
@@ -1106,7 +1101,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
     ans[[attr]] <- extracted
   }
   
-  ans$sample_nobs <- if (is.null(sample_nobs_out)) sample_nobs else sample_nobs_out
+  ans$sample_nobs <- sample_nobs
   ans$VCOV <- VCOV 
   ans$b.unrestr <- conList[[1]]$b.unrestr
   ans$ormle$b.restr <- coefs  

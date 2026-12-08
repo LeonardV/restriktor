@@ -21,14 +21,13 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
   check_suggested("ggplot2", "evSyn_forest()")
   # Two-level evidence synthesis (evSyn(..., cluster = , dependence = "cluster")):
   # the order, names, and weights in the object are those of the clusters, 
-  # while goric_studies contains the studies; not supported here.
-  if (!is.null(object$cluster_info) && identical(object$cluster_info$dependence, "cluster") &&
-      object$cluster_info$n_clusters < object$cluster_info$n_studies) {
-    stop("\nrestriktor ERROR: The forest plot is not available for a two-level evidence synthesis ",
-         "(evSyn(..., cluster = , dependence = 'cluster')), since the study-specific results in the ",
-         "evSyn object are then those of the clusters. Use dependence = 'rve' or evSyn() without 'cluster'.", 
-         call. = FALSE)
-  }
+  # while goric_studies contains the studies (in the input order). Then, one 
+  # row per cluster is shown (the unit of the synthesis), with the studies of 
+  # that cluster below it (in grey); cf. the forest plot with aggregated values
+  # in metafor (aggregate per cluster, then plot with the multilevel result).
+  ci_info <- object$cluster_info
+  two_level <- !is.null(ci_info) && identical(ci_info$dependence, "cluster") &&
+    ci_info$n_clusters < ci_info$n_studies
   method_study  <- match.arg(method_study)
   method_aggregated <- match.arg(method_aggregated)
   if (!is.null(seed)) set.seed(seed)
@@ -62,11 +61,19 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
   b <- match(best, hn)
 
   # Study order and labels as in the evSyn object (possibly re-ordered)
-  ord <- object$order_studies
-  if (is.null(ord)) ord <- seq_len(S)
-  st_names <- object$study_names
-  if (is.null(st_names)) st_names <- as.character(ord)
-  sw <- object$study_weights
+  if (two_level) {
+    # studies in the input order (the object's order and names are those of the clusters)
+    ord <- seq_len(S)
+    st_names <- ci_info$study_names
+    if (is.null(st_names) || length(st_names) != S) st_names <- as.character(seq_len(S))
+    sw <- ci_info$study_weights
+  } else {
+    ord <- object$order_studies
+    if (is.null(ord)) ord <- seq_len(S)
+    st_names <- object$study_names
+    if (is.null(st_names)) st_names <- as.character(ord)
+    sw <- object$study_weights
+  }
   if (is.null(sw)) sw <- rep(1 / S, S)
   sw <- sw / sum(sw)
 
@@ -93,11 +100,46 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
       study_rows[[length(study_rows) + 1L]] <- data.frame(
         comparison = paste0(best, " vs. ", k), label = st_names[pos], kind = "study",
         ratio = rd$ratio[j] * pr, lower = rd$lower[j] * pr, upper = rd$upper[j] * pr,
-        same_fit = isTRUE(rd$same_loglik[j]), study_weight = sw[s],
+        same_fit = isTRUE(rd$same_loglik[j]), study_weight = sw[s], study = s,
         stringsAsFactors = FALSE)
     }
   }
   df <- do.call(rbind, study_rows)
+  row_levels <- st_names
+
+  if (two_level) {
+    # Cluster rows: as in the two-level synthesis, the studies within a cluster
+    # are averaged (weighted by the study weights, rescaled within the cluster)
+    # on the log scale. The studies within a cluster are treated as fully 
+    # dependent (as in evSyn_CI()); then, the quantiles of the average are the 
+    # averages of the quantiles, so the CI of a cluster consists of the 
+    # (weighted) averages of the log CI bounds of its studies.
+    cl <- ci_info$cluster
+    c_ord <- object$order_studies
+    if (is.null(c_ord) || length(c_ord) != ci_info$n_clusters) c_ord <- seq_len(ci_info$n_clusters)
+    c_names <- ci_info$levels[c_ord]
+    w_cl <- vapply(c_names, function(lv) sum(sw[cl == lv]), numeric(1))
+    cl_rows <- list(); row_levels <- character(0)
+    for (lv in c_names) {
+      idx <- which(cl == lv)
+      lab_c <- paste0("Cluster ", lv)
+      lab_s <- paste0("   ", st_names[idx])
+      row_levels <- c(row_levels, lab_c, lab_s)
+      for (k in vs) {
+        cmp <- paste0(best, " vs. ", k)
+        dk <- df[df$comparison == cmp & df$study %in% idx, , drop = FALSE]
+        ww <- sw[dk$study] / sum(sw[dk$study])
+        wlog <- function(x) exp(sum(ww * log(x)))
+        cl_rows[[length(cl_rows) + 1L]] <- data.frame(
+          comparison = cmp, label = lab_c, kind = "cluster",
+          ratio = wlog(dk$ratio), lower = wlog(dk$lower), upper = wlog(dk$upper),
+          same_fit = all(dk$same_fit), study_weight = unname(w_cl[lv]), study = NA_integer_,
+          stringsAsFactors = FALSE)
+      }
+      df$label[df$study %in% idx] <- paste0("   ", df$label[df$study %in% idx])
+    }
+    df <- rbind(df, do.call(rbind, cl_rows))
+  }
 
   # Aggregated CIs (evSyn_CI; re-used from evSyn(..., CI = TRUE) when possible)
   pooled_note <- NULL
@@ -120,22 +162,27 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
     }
     data.frame(comparison = paste0(best, " vs. ", k), label = "Aggregated (pooled)", kind = "pooled",
                ratio = unname(fin), lower = lo, upper = up, same_fit = FALSE, study_weight = NA_real_,
-               stringsAsFactors = FALSE)
+               study = NA_integer_, stringsAsFactors = FALSE)
   })
   df <- rbind(df, do.call(rbind, pooled_rows))
   df$comparison <- factor(df$comparison, levels = paste0(best, " vs. ", vs))
   # first study on top, the aggregated result at the bottom
-  df$label <- factor(df$label, levels = rev(c(st_names, "Aggregated (pooled)")))
+  df$label <- factor(df$label, levels = rev(c(row_levels, "Aggregated (pooled)")))
   df$point_type <- ifelse(df$kind == "pooled", "Aggregated (pooled)",
-                          ifelse(df$same_fit, paste0(unit_cap, ": same LL (ratio at a bound if nested)"),
-                                 unit_cap))
+                          ifelse(df$kind == "cluster", "Cluster",
+                                 ifelse(df$same_fit, paste0(unit_cap, ": same LL (ratio at a bound if nested)"),
+                                        unit_cap)))
 
-  weighted <- length(unique(round(sw, 12))) > 1
+  weighted <- length(unique(round(sw, 12))) > 1 && !two_level
   pct <- paste0(format(100 * level), "%")
   cap <- paste0("Horizontal lines: ", pct, " CIs (", units, ": goric_CI(), method = '", method_study,
                 if (is.null(ci_p)) "" else paste0("'; aggregated: evSyn_CI(), method = '", ci_p$method), "').\n",
                 "Dashed line: ratio = 1 (equal support).")
   if (weighted) cap <- paste0(cap, "\nPoint size: study weight.")
+  if (two_level) {
+    cap <- paste0(cap, "\nTwo-level evidence synthesis: per cluster, the (weighted) average of its studies ",
+                  "(grey) on the log scale; its CI treats these studies as fully dependent (as evSyn_CI()).")
+  }
   if (length(unique(prior)) > 1) {
     cap <- paste0(cap, if (isTRUE(object$priorICweights_study)) {
       "\nThe ratios include the ratio of the prior IC weights (priorICweights)."
@@ -146,8 +193,9 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
   }
   if (!is.null(pooled_note)) cap <- paste0(cap, "\n", pooled_note)
 
-  shape_vals <- c(16, 1, 18)
-  names(shape_vals) <- c(unit_cap, paste0(unit_cap, ": same LL (ratio at a bound if nested)"), "Aggregated (pooled)")
+  shape_vals <- c(16, 1, 15, 18)
+  names(shape_vals) <- c(unit_cap, paste0(unit_cap, ": same LL (ratio at a bound if nested)"), "Cluster",
+                         "Aggregated (pooled)")
   shape_vals <- shape_vals[names(shape_vals) %in% unique(df$point_type)]
 
   p <- ggplot2::ggplot(df, ggplot2::aes(y = .data[["label"]], x = .data[["ratio"]])) +
@@ -174,9 +222,11 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
     ggplot2::scale_shape_manual(values = shape_vals, breaks = names(shape_vals)) +
     # legend symbols in the same colours as in the plot (aggregated result in orange)
     ggplot2::guides(shape = ggplot2::guide_legend(override.aes = list(
-      colour = ifelse(names(shape_vals) == "Aggregated (pooled)", "#D95F02", "black"),
+      colour = ifelse(names(shape_vals) == "Aggregated (pooled)", "#D95F02",
+                      ifelse(two_level & names(shape_vals) != "Cluster", "gray60", "black")),
       size = ifelse(names(shape_vals) == "Aggregated (pooled)", 4, 3)))) +
-    ggplot2::scale_colour_manual(values = c(study = "black", pooled = "#D95F02"), guide = "none") +
+    ggplot2::scale_colour_manual(values = c(study = if (two_level) "gray60" else "black",
+                                            cluster = "black", pooled = "#D95F02"), guide = "none") +
     { if (weighted) ggplot2::scale_size_continuous(range = c(1.5, 5), guide = "none") } +
     ggplot2::facet_wrap(~ comparison, scales = "free_x") +
     ggplot2::labs(x = paste0("Ratio of ", type_label, " weights (log scale)"), y = NULL, shape = NULL,

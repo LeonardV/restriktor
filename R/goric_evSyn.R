@@ -1013,7 +1013,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     if (!is.null(element_hypo_names) && !all(unlist(check_name_in_list))) {
       l_hnames <- vapply(list_hypo_names, function(x) paste0("(", x, ")", collapse = ', '), character(1))
       warning(sprintf(
-        "\nrestriktor WARNING: The hypothesis names (%s) within each hypothesis set must be identical and appear in the same order. ",
+        "\nrestriktor WARNING: The hypothesis names (%s) must be the same in each hypothesis set (the order may differ). ",
         paste(l_hnames, collapse = " and ")
       ),
       "Renaming hypotheses to 'H1', 'H2', ... instead.",

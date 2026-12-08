@@ -1,13 +1,19 @@
 print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
                                                "rgw_log", "rlw_log", "all"),
                             hypo_rate_threshold = NULL,
-                            threshold_rlw = NULL, color = TRUE,
+                            threshold_rlw = NULL, color = NULL,
                             percentiles = NULL, ...) {
 
   # Ensure the object is of class 'benchmark_means'
   if (!inherits(x, "benchmark")) {
     stop("Invalid object. The object should be of class 'benchmark'.", call. = FALSE)
   }
+
+  # The object as it was passed in. print() returns it (invisibly), with only
+  # the rates recomputed at the thresholds of this call (see the end of this
+  # function); 'x' itself is changed below for printing purposes only (extra
+  # columns in the tables, rates of the baseline population set to NA).
+  x_org <- x
   
   # No line breaks in the text of the benchmark output (irrespective of the
   # width of the console): the wrapping of long lines (see output_wrap.R) is 
@@ -58,6 +64,9 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
   if (is.null(threshold_rlw)) {
     threshold_rlw <- if (!is.null(x$threshold_rlw)) x$threshold_rlw else 1
   }
+  check_benchmark_threshold(hypo_rate_threshold, "hypo_rate_threshold")
+  check_benchmark_threshold(threshold_rlw, "threshold_rlw")
+  check_benchmark_probs(percentiles, "percentiles")
 
   # compute hypothesis rate
   # x$hypothesis_rate already exists on the object itself (benchmark_means()/
@@ -80,6 +89,14 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
                                    calculate_hypothesis_rate_band, q = hypo_rate_threshold)
   x$rate_rlw_band <- lapply(x$combined_values$rlw_combined,
                             calculate_hypothesis_rate_band, q = threshold_rlw)
+  # The returned object: the original one with these rates (for all
+  # populations, including the baseline one) and the thresholds they belong to.
+  x_org$hypothesis_rate <- x$hypothesis_rate
+  x_org$rate_rlw <- x$rate_rlw
+  x_org$hypothesis_rate_band <- x$hypothesis_rate_band
+  x_org$rate_rlw_band <- x$rate_rlw_band
+  x_org$hypo_rate_threshold <- hypo_rate_threshold
+  x_org$threshold_rlw <- threshold_rlw
 
   # no effect / no inequalities names
   # benchmark_means() names this baseline category "pop_es = No effect"
@@ -152,7 +169,27 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
   if (is.null(output_format)) {
     output_format <- "console"
   }
-  
+  if (!is.character(output_format) || length(output_format) != 1L ||
+      !output_format %in% c("console", "html", "latex")) {
+    stop("\nrestriktor ERROR: The argument 'output_format' should be \"console\" (the default), ",
+         "\"html\" or \"latex\".", call. = FALSE)
+  }
+
+  # Colours. By default (color = NULL), ANSI colour codes are only used for
+  # output_format = "console" when the output goes to a console that is
+  # expected to show them (see bm_use_color(); not in R Markdown / knitr, not
+  # in non-interactive sessions and not in captured output, where the codes
+  # would show up as stray characters). color = TRUE / FALSE switches the
+  # colours on / off regardless; the option 'restriktor.color' sets the
+  # default. For "html" and "latex" the colour markup was asked for by
+  # choosing that format, so it is used unless color = FALSE.
+  if (is.null(color)) {
+    color <- if (output_format == "console") bm_use_color() else TRUE
+  }
+  if (!is.logical(color) || length(color) != 1L || is.na(color)) {
+    stop("\nrestriktor ERROR: The argument 'color' should be TRUE, FALSE or NULL.", call. = FALSE)
+  }
+
   # ANSI escape codes for console colors
   if (color) {
     # ANSI escape codes for console colors
@@ -293,7 +330,7 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
       cat(sprintf("  Number of successful bootstrap draws for %*s: %s\n", 
                   10, names(succesful_draws)[i], succesful_draws[i]))
     }
-    text_msg <- paste("Advise: If a substantial number of bootstrap draws fail to converge,", 
+    text_msg <- paste("Advice: If a substantial number of bootstrap draws fail to converge,", 
                       "it is advisable to increase the number of bootstrap iterations.")
     message("---\n", text_msg)
   }
@@ -649,5 +686,8 @@ print.benchmark <- function(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
             " population were true, with this sample size.")
   }
 
-  return(invisible(x))
+  # The object itself (not the copy with the tables as printed), with the
+  # rates at the thresholds of this call; so, it can be printed and plotted
+  # again.
+  return(invisible(x_org))
 }

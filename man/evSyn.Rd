@@ -793,7 +793,8 @@ evS4_added
 # Study-specific, cumulative, and final results:
 summary(evS4_added)
 # evSyn plot:
-if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS4_added) # Note that this renders a ggplot which you can change accordingly, as done below.
+# Note that this renders a ggplot which you can change accordingly, as done below.
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS4_added)
 
 
 # GORICA evidence synthesis (equal-approach)

@@ -20,22 +20,22 @@ restriktor(object, constraints = NULL, \dots)
 \method{conLM}{lm}(object, constraints = NULL, se = "standard",
       B = 999L, rhs = NULL, neq = 0L, mix_weights = "pmvnorm",
       missing = "none", auxiliary = c(),
-      parallel = "no", ncpus = 1L, cl = NULL, seed = NULL,
+      seed = NULL,
       control = list(), verbose = FALSE, debug = FALSE, \dots)
       
 \method{conRLM}{rlm}(object, constraints = NULL, se = "standard", 
        B = 999, rhs = NULL, neq = 0L, mix_weights = "pmvnorm", 
-       parallel = "no", ncpus = 1L, cl = NULL, seed = NULL, 
+       seed = NULL, 
        control = list(), verbose = FALSE, debug = FALSE, \dots)
        
 \method{conGLM}{glm}(object, constraints = NULL, se = "standard", 
        B = 999L, rhs = NULL, neq = 0L, mix_weights = "pmvnorm", 
-       parallel = "no", ncpus = 1L, cl = NULL, seed = NULL, 
+       seed = NULL, 
        control = list(), verbose = FALSE, debug = FALSE, \dots)
 
 \method{conMLM}{mlm}(object, constraints = NULL, se = "none", 
        B = 999, rhs = NULL, neq = 0L, mix_weights = "pmvnorm", 
-       parallel = "no", ncpus = 1L, cl = NULL, seed = NULL, 
+       seed = NULL, 
        control = list(), verbose = FALSE, debug = FALSE, \dots)
 }
 
@@ -140,14 +140,6 @@ restriktor(object, constraints = NULL, \dots)
   them improves the missing-data handling (the saturated-correlates
   approach); the target model itself is unchanged. Only used when
   \code{missing = "fiml"}.}
-  \item{parallel}{the type of parallel operation to be used (if any).
-  If missing, the default is set "no".}
-  \item{ncpus}{integer: number of processes to be used in parallel 
-  operation: typically one would chose this to the number of 
-  available CPUs.}
-  \item{cl}{an optional parallel or snow cluster for use if 
-  parallel = "snow". If not supplied, a cluster on the local machine 
-  is created for the duration of the \code{restriktor} call.}
   \item{seed}{seed value, used for the bootstrapped standard errors and for
   the chi-bar-square weights computed with \code{mix_weights = "boot"}. The
   default (\code{NULL}) does not set a seed.}
@@ -300,6 +292,29 @@ syntax:
   }
   Such a restriction can evidently never hold and is thus impossible to evaluate. 
   To prevent this type of error delete the one that is incorrect.
+}
+
+\section{Parallel computing}{
+  Bootstrap computations (bootstrap p-values, bootstrapped standard errors
+  and the bootstrap of \code{conTestD}/\code{bootstrapD}) can run in
+  parallel via the \pkg{future} framework: set a plan before the call, e.g.,
+  \code{future::plan(future::multisession, workers = 4)} (on Linux/macOS,
+  \code{future::plan(future::multicore, workers = 4)} has less overhead), and
+  \code{future::plan(future::sequential)} to switch back. This requires the
+  suggested packages \pkg{future} and \pkg{future.apply}; without them, or with
+  the default sequential plan, everything runs sequentially, with the same
+  results as before.
+
+  Under a parallel plan, every bootstrap draw (or block of draws) gets its own
+  random number stream, so results are reproducible for a given seed and do
+  not depend on the number of workers. Bootstrap p-values with a \code{seed}
+  give exactly the same results in parallel as sequentially (draw \code{b}
+  uses \code{seed + b}). Bootstrapped standard errors are computed in 20 blocks
+  under a parallel plan, which gives different (equally valid) draws than the
+  sequential computation.
+
+  The former arguments \code{parallel}, \code{ncpus} and \code{cl} have been
+  removed; when given, they are ignored with a warning.
 }
 
 \value{

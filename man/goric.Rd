@@ -147,10 +147,12 @@ in the set and are comparable to the Akaike weights.
   The accompanying argument \code{seed} is passed on as well. The (maximum)
   number of bootstrap draws for \code{mix_weights = "boot"} is set via
   \code{control = list(mix_weights_bootstrap_limit = ...)}, see below (not via
-  \code{B}). For a fitted \code{lm}-type object, \code{B}, \code{parallel},
-  \code{ncpus} and \code{cl} are passed on to \code{\link{restriktor}}, but they
-  have no effect on the results of \code{goric}; with estimates as input, they
-  are not supported.
+  \code{B}). For a fitted \code{lm}-type object, \code{B} is passed on to
+  \code{\link{restriktor}}, but it has no effect on the results of
+  \code{goric}; with estimates as input, it is not supported. (The former
+  arguments \code{parallel}, \code{ncpus} and \code{cl} have been removed;
+  when given, they are ignored with a warning. Parallel computing is done via a
+  \pkg{future} plan, see below.)
 
   Parameters passed to the truncated multivariate normal distribution. By default,
   restriktor (i.e. \code{con_weights_boot} function) uses no truncation points

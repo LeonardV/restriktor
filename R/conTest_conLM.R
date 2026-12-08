@@ -5,9 +5,12 @@
 # constraints in the linear regression model Journal of the American 
 # statistical association, 1987, 82, 782-793
 conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9999, 
-                           p.distr = rnorm, parallel = "no", ncpus = 1L,
-                           cl = NULL, seed = 1234, verbose = FALSE,
+                           p.distr = rnorm, seed = 1234, verbose = FALSE,
                            control = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   # rename for internal use
   meq.alt <- neq.alt
@@ -212,9 +215,6 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
                                           meq.alt  = meq.alt, 
                                           R        = R, 
                                           p.distr  = p.distr,
-                                          parallel = parallel,
-                                          ncpus    = ncpus, 
-                                          cl       = cl,
                                           seed     = seed,
                                           control  = control,
                                           verbose  = verbose)
@@ -225,9 +225,6 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
                                            test     = "F", 
                                            meq.alt  = meq.alt,
                                            R        = R,
-                                           parallel = parallel, 
-                                           ncpus    = ncpus,
-                                           cl       = cl, 
                                            seed     = seed, 
                                            control  = control,
                                            verbose  = verbose)
@@ -270,9 +267,12 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
 # Wolak, F. An exact test for multiple inequality and equality constraints in the 
 # linear regression model Journal of the American statistical association, 1987, 82, 782-793
 conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9999, 
-                             p.distr = rnorm, parallel = "no", ncpus = 1L,
-                             cl = NULL, seed = 1234, verbose = FALSE,
+                             p.distr = rnorm, seed = 1234, verbose = FALSE,
                              control = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
 
   # rename for internal use
   meq.alt <- neq.alt
@@ -501,9 +501,6 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
                                          meq.alt  = meq.alt,
                                          R        = R, 
                                          p.distr  = p.distr,
-                                         parallel = parallel,
-                                         ncpus    = ncpus, 
-                                         cl       = cl,
                                          seed     = seed, 
                                          verbose  = verbose)
   } else if (boot == "model.based") {
@@ -513,9 +510,6 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
                                           test     = "LRT",
                                           meq.alt  = meq.alt,
                                           R        = R, 
-                                          parallel = parallel,
-                                          ncpus    = ncpus, 
-                                          cl       = cl,
                                           seed     = seed, 
                                           verbose  = verbose)
   } else {
@@ -556,9 +550,12 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
 # REF: Robertson, Wright and Dykstra (1988, p. 321). Order constrained statistical inference.
 # Global score 
 conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9999, 
-                               p.distr = rnorm, parallel = "no", ncpus = 1L,
-                               cl = NULL, seed = 1234, verbose = FALSE,
+                               p.distr = rnorm, seed = 1234, verbose = FALSE,
                                control = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   # rename for internal use
   meq.alt <- neq.alt
@@ -852,9 +849,6 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
                                          meq.alt  = meq.alt, 
                                          R        = R, 
                                          p.distr  = p.distr, 
-                                         parallel = parallel,
-                                         ncpus    = ncpus, 
-                                         cl       = cl,
                                          seed     = seed, 
                                          verbose  = verbose)
   } else if (boot == "model.based") {
@@ -864,9 +858,6 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
                                           test     = "score",
                                           meq.alt  = meq.alt,
                                           R        = R, 
-                                          parallel = parallel,
-                                          ncpus    = ncpus, 
-                                          cl       = cl,
                                           seed     = seed, 
                                           verbose  = verbose)
   } else {

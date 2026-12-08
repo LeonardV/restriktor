@@ -3,8 +3,11 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
                      return.test = TRUE, neq.alt = 0, 
                      double.bootstrap = "standard", double.bootstrap.R = 249, 
                      double.bootstrap.alpha = 0.05, 
-                     parallel = c("no", "multicore", "snow"), 
-                     ncpus = 1L, cl = NULL, verbose = FALSE, seed = NULL, ...) {
+                     verbose = FALSE, seed = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
 
   stopifnot(!is.null(constraints), all(type %in% c("A", "B")))
   if (!isTRUE(all.equal(neq.alt, 0))) {
@@ -55,7 +58,6 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
                         double.bootstrap = double.bootstrap, 
                         double.bootstrap.R = double.bootstrap.R, 
                         double.bootstrap.alpha = double.bootstrap.alpha, 
-                        parallel = parallel, ncpus = ncpus, cl = cl,
                         seed = seed)
   }
   
@@ -67,7 +69,6 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
                         double.bootstrap = double.bootstrap, 
                         double.bootstrap.R = double.bootstrap.R, 
                         double.bootstrap.alpha = double.bootstrap.alpha, 
-                        parallel = parallel, ncpus = ncpus, cl = cl,
                         seed = seed)
   }
   

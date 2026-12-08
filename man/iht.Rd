@@ -21,8 +21,7 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
          return.test = TRUE, neq.alt = 0, 
          double.bootstrap = "standard", double.bootstrap.R = 249, 
          double.bootstrap.alpha = 0.05, 
-         parallel = c("no", "multicore", "snow"), 
-         ncpus = 1L, cl = NULL, verbose = FALSE, seed = NULL, \dots)        
+         verbose = FALSE, seed = NULL, \dots)        
 }
 
 \arguments{
@@ -130,13 +129,6 @@ conTestD(model = NULL, data = NULL, constraints = NULL,
   \item{double.bootstrap.alpha}{The significance level to compute the adjusted 
     alpha based on the plugin p-values. Only used if \code{double.bootstrap = "standard"}. 
     The default value is set to 0.05.}
-  \item{parallel}{The type of parallel operation to be used (if any). If missing, 
-    the default is set "no".}
-  \item{ncpus}{Integer: number of processes to be used in parallel operation: 
-      typically one would chose this to the number of available CPUs.} 
-  \item{cl}{An optional parallel or snow cluster for use if 
-    \code{parallel = "snow"}. If not supplied, a cluster on the local machine 
-    is created for the duration of the \code{InformativeTesting} call.}
   \item{verbose}{Logical; if \code{TRUE}, information is shown at each bootstrap         
     draw.}
   \item{\dots}{further options for the \code{iht} and/or 
@@ -193,6 +185,15 @@ internally calls the \code{restriktor} function. Arguments for the
 arguments for the \code{conTest} function can also passed on via the \code{...}.
 See for example \code{\link{conTestF}} for all available arguments.
 
+}
+
+\section{Parallel computing}{
+  The bootstrap can run in parallel via the \pkg{future} framework, e.g.,
+  \code{future::plan(future::multisession, workers = 4)} before the call (this
+  requires the suggested packages \pkg{future} and \pkg{future.apply}). The
+  former arguments \code{parallel}, \code{ncpus} and \code{cl} have been
+  removed; when given, they are ignored with a warning. See the section
+  'Parallel computing' in \code{\link{restriktor}}.
 }
 
 \value{

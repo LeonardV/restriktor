@@ -3,8 +3,12 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
                        return.D = FALSE, double.bootstrap = "no", 
                        double.bootstrap.R = 500L, double.bootstrap.alpha = 0.05, 
                        verbose = FALSE, warn = -1L, 
-                       parallel = c("no", "multicore", "snow"), ncpus = 1L, cl = NULL, 
-                       seed = NULL) {
+                       seed = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
+
   
   bootstrap.type <- tolower(bootstrap.type)
   stopifnot(inherits(h0, "lavaan"),
@@ -28,20 +32,6 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
   }
   else if (double.bootstrap == "standard") {
     plugin.pvalues <- numeric(R)
-  }
-  if (missing(parallel)) {
-    parallel <- "no"
-  }
-  parallel <- match.arg(parallel)
-  have_mc <- have_snow <- FALSE
-  if (parallel != "no" && ncpus > 1L) {
-    if (parallel == "multicore") 
-      have_mc <- .Platform$OS.type != "windows"
-    else if (parallel == "snow") 
-      have_snow <- TRUE
-    if (!have_mc && !have_snow) 
-      ncpus <- 1L
-    loadNamespace("parallel")
   }
   
   data <- h0@Data
@@ -302,8 +292,7 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
                                   R = double.bootstrap.R,
                                   bootstrap.type = bootstrap.type, verbose = FALSE,
                                   return.D = FALSE,
-                                  double.bootstrap = "no", warn = warn,
-                                  parallel = parallel, ncpus = ncpus, cl = cl)
+                                  double.bootstrap = "no", warn = warn)
       if (verbose)
         cat(sprintf("%5.3f", plugin.pvalue), "\n")
       attr(D.boot, "plugin.pvalue") <- plugin.pvalue
@@ -312,8 +301,7 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
                                   constraints = constraints, type = type,
                                   R = 1L, bootstrap.type = bootstrap.type,
                                   verbose = FALSE, warn = warn,
-                                  return.D = TRUE, parallel = parallel, ncpus = ncpus,
-                                  cl = cl, double.bootstrap = "no")
+                                  return.D = TRUE, double.bootstrap = "no")
       D.2 <- attr(plugin.pvalue, "D")
       if (verbose)
         cat("  ... ... D2 = ", D.2, "\n")
@@ -332,26 +320,8 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
   options(warn = warn)
 
   RR <- sum(R)
-  res <- if (ncpus > 1L && (have_mc || have_snow)) {
-    if (have_mc) {
-      parallel::mclapply(seq_len(RR), fn, mc.cores = ncpus)
-    } else if (have_snow) {
-      if (is.null(cl)) {
-        cl <- parallel::makePSOCKcluster(rep("localhost", 
-                                             ncpus))
-        if (RNGkind()[1L] == "L'Ecuyer-CMRG") 
-          parallel::clusterSetRNGStream(cl, seed = seed)
-        
-        res <- parallel::parLapply(cl, seq_len(RR), fn)
-        parallel::stopCluster(cl)
-        res
-      } else {
-        parallel::parLapply(cl, seq_len(RR), fn)
-      }
-    }
-  } else { 
-    lapply(seq_len(RR), fn)
-  }
+  # in parallel according to the active future plan (see con_lapply())
+  res <- con_lapply(seq_len(RR), fn)
   error.idx <- integer(0)
   for (b in seq_len(RR)) {
     if (!is.null(res[[b]])) {

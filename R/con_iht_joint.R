@@ -31,6 +31,10 @@
 #   Statistical Association, 82, 782-793.
 iht_joint <- function(object, constraints = NULL, test = "F",
                       rhs = NULL, neq = 0L, alpha = 0.05, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
 
   if (!is.numeric(alpha) || length(alpha) != 1L || is.na(alpha) ||
       alpha <= 0 || alpha >= 1) {
@@ -47,7 +51,7 @@ iht_joint <- function(object, constraints = NULL, test = "F",
       ldots$se <- "none"
     }
     m.restr <- match(names(ldots), c("se", "B", "mix_weights",
-                                     "parallel", "ncpus", "cl", "seed", "control",
+                                     "seed", "control",
                                      "verbose", "debug"), 0L)
     CALL.restr <- c(list(object = object, constraints = constraints, rhs = rhs,
                          neq = neq), ldots[m.restr > 0L])

@@ -134,9 +134,6 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
                                        neq.alt  = 0L, 
                                        R        = 9999, 
                                        p.distr  = rnorm, 
-                                       parallel = "no", 
-                                       ncpus    = 1L, 
-                                       cl       = NULL,
                                        seed     = NULL, 
                                        warn     = -1L,
                                        control  = NULL,
@@ -202,27 +199,20 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
     ystar.shift <- 0L
   }
   
-  #parallel housekeeping
-  have_mc <- have_snow <- FALSE
-  if (parallel != "no" && ncpus > 1L) {
-    if (parallel == "multicore") {
-      have_mc <- .Platform$OS.type != "windows"
-    } else if (parallel == "snow") {
-      have_snow <- TRUE
-    }  
-    if (!have_mc && !have_snow) {
-      ncpus <- 1L
-    }  
-  }
 
   # prior weights of a weighted (robust) linear model; the bootstrap errors
   # are scaled by 1/sqrt(w) (not for glm, nor for rlm frequency weights)
   boot.w <- con_pvalue_boot_weights(model.org)
 
   Ts.boot <- vector("numeric", R)
+   rng_kind <- RNGkind()
    fn <- function(b) {
     if (!is.null(seed)) {
-	    set.seed(seed + b) 
+      # with the RNG kind of the calling session: on a parallel worker (future,
+      # future.seed = TRUE) the kind is L'Ecuyer-CMRG, which would give other
+      # draws than in a sequential run for the same seed
+      set.seed(seed + b, kind = rng_kind[1L], normal.kind = rng_kind[2L],
+               sample.kind = rng_kind[3L])
     }  
     if (!exists(".Random.seed", envir = .GlobalEnv))
       runif(1)
@@ -262,23 +252,8 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
    }
 
    RR <- sum(R)
-     res <- if (ncpus > 1L && (have_mc || have_snow)) {
-       if (have_mc) {
-         parallel::mclapply(seq_len(RR), fn, mc.cores = ncpus)
-       }
-       else if (have_snow) {
-         if (is.null(cl)) {
-           cl <- parallel::makePSOCKcluster(rep("localhost",
-                                                ncpus))
-           if (RNGkind()[1L] == "L'Ecuyer-CMRG")
-             parallel::clusterSetRNGStream(cl)
-           res <- parallel::parLapply(cl, seq_len(RR),
-                                      fn)
-           parallel::stopCluster(cl)
-           res
-         } else parallel::parLapply(cl, seq_len(RR), fn)
-       }
-     } else lapply(seq_len(RR), fn)
+     # in parallel according to the active future plan (see con_lapply())
+     res <- con_lapply(seq_len(RR), fn)
      error.idx <- integer(0)
      for (b in seq_len(RR)) {
        if (!is.null(res[[b]])) {
@@ -317,9 +292,6 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
                                         test     = "F", 
                                         neq.alt  = 0L,
                                         R        = 9999, 
-                                        parallel = "no", 
-                                        ncpus    = 1L,
-                                        cl       = NULL, 
                                         seed     = NULL, 
                                         warn     = -1L,
                                         control  = NULL,
@@ -360,19 +332,6 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   Amat <- model$constraints
   bvec <- model$rhs
   meq  <- model$neq
-  
-  # parallel housekeeping
-  have_mc <- have_snow <- FALSE
-  if (parallel != "no" && ncpus > 1L) {
-    if (parallel == "multicore") {
-      have_mc <- .Platform$OS.type != "windows"
-    } else if (parallel == "snow") {
-      have_snow <- TRUE
-    }  
-    if (!have_mc && !have_snow) {
-      ncpus <- 1L
-    }  
-  }
   
   if (!is.null(attr(type, "type.org"))) {
     type <- "global"
@@ -419,9 +378,18 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   boot.w <- con_pvalue_boot_weights(model.org)
 
   Ts.boot <- vector("numeric", R)
+  rng_kind <- RNGkind()
   fn <- function(b) {
     if (!is.null(seed))
-      set.seed(seed + b)
+      # with the RNG kind of the calling session: on a parallel worker (future,
+
+      # future.seed = TRUE) the kind is L'Ecuyer-CMRG, which would give other
+
+      # draws than in a sequential run for the same seed
+
+      set.seed(seed + b, kind = rng_kind[1L], normal.kind = rng_kind[2L],
+
+               sample.kind = rng_kind[3L])
     if (!exists(".Random.seed", envir = .GlobalEnv))
       runif(1) 
     RNGstate <- .Random.seed
@@ -459,22 +427,8 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   }
     
   RR <- sum(R)
-  res <- if (ncpus > 1L && (have_mc || have_snow)) {
-    if (have_mc) {
-      parallel::mclapply(seq_len(RR), fn, mc.cores = ncpus)
-    } else if (have_snow) {
-      if (is.null(cl)) {
-        cl <- parallel::makePSOCKcluster(rep("localhost",
-                                             ncpus))
-        if (RNGkind()[1L] == "L'Ecuyer-CMRG")
-          parallel::clusterSetRNGStream(cl)
-        res <- parallel::parLapply(cl, seq_len(RR),
-                                   fn)
-        parallel::stopCluster(cl)
-        res
-      } else parallel::parLapply(cl, seq_len(RR), fn)
-    }
-  } else { lapply(seq_len(RR), fn) }
+  # in parallel according to the active future plan (see con_lapply())
+  res <- con_lapply(seq_len(RR), fn)
   error.idx <- integer(0)
   for (b in seq_len(RR)) {
     if (!is.null(res[[b]])) {

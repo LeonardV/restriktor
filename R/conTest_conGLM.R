@@ -1,9 +1,12 @@
 ### computes the F-bar, LRT-bar and score-bar test statistic ####
 ## REF: Silvapulle and Sen (2005). Constrained statistical inference. Chapter 4.
 conTestF.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9999, 
-                            p.distr = rnorm, parallel = "no", ncpus = 1L,
-                            cl = NULL, seed = 1234, verbose = FALSE,
+                            p.distr = rnorm, seed = 1234, verbose = FALSE,
                             control = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
 
   # rename for internal use
   meq.alt <- neq.alt
@@ -179,9 +182,6 @@ conTestF.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
                                          meq.alt  = meq.alt, 
                                          R        = R, 
                                          p.distr  = p.distr,
-                                         parallel = parallel,
-                                         ncpus    = ncpus, 
-                                         cl       = cl,
                                          seed     = seed, 
                                          verbose  = verbose)
   } else if (boot == "model.based") {
@@ -196,9 +196,6 @@ conTestF.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
                                           test     = "F", 
                                           meq.alt  = meq.alt,
                                           R        = R,
-                                          parallel = parallel, 
-                                          ncpus    = ncpus,
-                                          cl       = cl, 
                                           seed     = seed, 
                                           verbose  = verbose)
   } else {
@@ -236,9 +233,12 @@ conTestF.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
 
 # REF: Silvapulle and Sen (2005). Constrained statistical inference. Chapter 4.
 conTestLRT.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9999, 
-                              p.distr = rnorm, parallel = "no", ncpus = 1L,
-                              cl = NULL, seed = 1234, verbose = FALSE,
+                              p.distr = rnorm, seed = 1234, verbose = FALSE,
                               control = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   # rename for internal use
   meq.alt <- neq.alt
@@ -411,9 +411,6 @@ conTestLRT.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                          meq.alt  = meq.alt,
                                          R        = R, 
                                          p.distr  = p.distr,
-                                         parallel = parallel,
-                                         ncpus    = ncpus, 
-                                         cl       = cl,
                                          seed     = seed, 
                                          verbose  = verbose)
   } else if (boot == "model.based") {
@@ -428,9 +425,6 @@ conTestLRT.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                           test     = "LRT",
                                           meq.alt  = meq.alt,
                                           R        = R, 
-                                          parallel = parallel,
-                                          ncpus    = ncpus, 
-                                          cl       = cl,
                                           seed     = seed, 
                                           verbose  = verbose)
   } else {
@@ -469,9 +463,12 @@ conTestLRT.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
 
 # REF: Robertson, Silvapulle and Sen (2005, chapter 4)
 conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9999, 
-                               p.distr = rnorm, parallel = "no", ncpus = 1L,
-                               cl = NULL, seed = 1234, verbose = FALSE,
+                               p.distr = rnorm, seed = 1234, verbose = FALSE,
                                control = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   #rename for internal use
   meq.alt <- neq.alt
@@ -738,9 +735,6 @@ conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
                                          meq.alt  = meq.alt,
                                          R        = R,
                                          p.distr  = p.distr,
-                                         parallel = parallel,
-                                         ncpus    = ncpus,
-                                         cl       = cl,
                                          seed     = seed,
                                          verbose  = verbose)
   } else if (boot == "model.based") {
@@ -751,9 +745,6 @@ conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
                                           test     = "score",
                                           meq.alt  = meq.alt,
                                           R        = R,
-                                          parallel = parallel,
-                                          ncpus    = ncpus,
-                                          cl       = cl,
                                           seed     = seed,
                                           verbose  = verbose)
   } else {

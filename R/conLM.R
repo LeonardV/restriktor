@@ -1,8 +1,12 @@
 conLM.lm <- function(object, constraints = NULL, se = "standard",
                      B = 999L, rhs = NULL, neq = 0L, mix_weights = "pmvnorm",
                      missing = "none", auxiliary = c(),
-                     parallel = "no", ncpus = 1L, cl = NULL, seed = NULL,
+                     seed = NULL,
                      control = list(), verbose = FALSE, debug = FALSE, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
 
   # check class
   if (!(class(object)[1] %in% c("lm", "aov"))) {
@@ -419,10 +423,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
                                  bvec        = bvec, 
                                  meq         = meq, 
                                  se          = "none",
-                                 mix_weights = "none",
-                                 parallel    = parallel, 
-                                 ncpus       = ncpus, 
-                                 cl          = cl)
+                                 mix_weights = "none")
       if (debug) {
         print(list(bootout = OUT$bootout))
       }
@@ -434,10 +435,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
                                  bvec        = bvec, 
                                  meq         = meq, 
                                  se          = "none",
-                                 mix_weights = "none",
-                                 parallel    = parallel, 
-                                 ncpus       = ncpus, 
-                                 cl          = cl)
+                                 mix_weights = "none")
       if (debug) {
         print(list(bootout = OUT$bootout))
       }

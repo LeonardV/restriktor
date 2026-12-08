@@ -5,6 +5,10 @@ conMLM <- function(object, constraints, ...) UseMethod("conMLM")
 
 
 restriktor <- function(object, constraints = NULL, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   # check the class of object
   if (!inherits(object, c("lm","rlm","glm","mlm"))) {
@@ -15,7 +19,7 @@ restriktor <- function(object, constraints = NULL, ...) {
   arguments <- list(...)
   if (length(arguments)) {
     pnames <- c("se", "B", "rhs", "neq", "mix_weights",
-                "missing", "auxiliary", "parallel", "ncpus", "cl", "seed",
+                "missing", "auxiliary", "seed",
                 "control", "verbose", "debug", "auto_bound",
                 # for rtmvnorm() function
                 "lower", "upper", "algorithm",

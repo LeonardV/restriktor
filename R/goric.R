@@ -786,9 +786,11 @@ goric.default <- function(object, ..., hypotheses = NULL,
   # equalities and linearly dependent rows are removed) are only used for 
   # the penalty, both for the hypotheses and for the complement (see 
   # penalty_complement_goric() below), such that the penalties are 
-  # comparable: the penalty of the complement is then (always) lower than 
-  # that of the unconstrained hypothesis (which equals the number of 
-  # parameters, plus the number of nuisance parameters for the goric(c)).
+  # comparable: the penalty of the complement is then lower than that of the
+  # unconstrained hypothesis (which equals the number of parameters, plus the
+  # number of nuisance parameters for the goric(c)). Exception: a hypothesis 
+  # with at least one equality constraint; then, its complement is the 
+  # unconstrained hypothesis (with the same log-likelihood and penalty).
   LL_c <- compute_complement_likelihood(ans$model.org, VCOV,
                                         Amat, Amat.ciq, Amat.ceq,
                                         bvec, bvec.ciq, bvec.ceq,
@@ -820,7 +822,10 @@ goric.default <- function(object, ..., hypotheses = NULL,
                                   debug = debug, 
                                   sample.nobs = sample_nobs,
                                   n_resp = n_resp_pt,
-                                  n_nuis = n_nuis_pt)
+                                  n_nuis = n_nuis_pt,
+                                  # at least one equality: the complement is
+                                  # the unconstrained hypothesis
+                                  has_equality = meq > 0L)
   }
    
   

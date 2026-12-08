@@ -56,10 +56,16 @@ its minimum otherwise; this bound also bounds the CI.
 For \code{type_ev = "average"}, the final ratio is shown without a CI, since the analyses
 (of the same data) are dependent (see \code{\link{evSyn_CI}}).
 
-The forest plot is not available for a two-level evidence synthesis of dependent studies 
-(\code{evSyn(..., cluster = )} with the default \code{dependence = "cluster"}, when studies 
-share a cluster): the study-specific results are then those of the clusters. It is available 
-for \code{dependence = "rve"}.
+For a two-level evidence synthesis of dependent studies (\code{evSyn(..., cluster = )} with the 
+default \code{dependence = "cluster"}), the clusters are the units of the synthesis. Then, the plot 
+shows one row per cluster (in the order of the clusters in the evSyn object), with the studies of 
+that cluster below it (in grey). As in the two-level synthesis, the ratio of a cluster is the 
+(weighted) geometric mean of the ratios of its studies (with the study weights rescaled within the 
+cluster). Its CI treats the studies within a cluster as fully dependent (as \code{\link{evSyn_CI}} 
+does); then, the bounds are the (weighted) geometric means of the bounds of its studies. A cluster 
+with one study thus has the ratio and CI of that study. (Cf. the forest plot with aggregated 
+values for a multilevel model in the metafor package.) For \code{dependence = "rve"}, the studies 
+are shown as usual.
 }
 \value{
 A \code{ggplot} object, which can be printed or adjusted further. The plotted data are

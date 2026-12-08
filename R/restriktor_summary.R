@@ -248,8 +248,11 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
                           meq         = ans$PT_meq, 
                           LP          = wt.bar, 
                           correction  = TRUE, 
-                          # NROW (not length): for an mlm, r is an N x q matrix
-                          sample.nobs = NROW(r),
+                          # a sample size specified by the user (via goric()'s
+                          # sample_nobs; group sizes are summed) is used;
+                          # otherwise, that of the model (NROW, not length: for
+                          # an mlm, r is an N x q matrix)
+                          sample.nobs = if (!is.null(ldots$sample.nobs)) sum(ldots$sample.nobs) else NROW(r),
                           n_resp      = n_resp,
                           n_nuis      = n_nuis)
       if (goric == "goricac") {

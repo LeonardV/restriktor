@@ -518,3 +518,25 @@ test_that("evSyn_PI: no truncation for a hypothesis versus its complement", {
   expect_false(restriktor:::.evSyn_PI_can_be_bounded(ev, "H1", "Complement"))
   expect_true(restriktor:::.evSyn_PI_can_be_bounded(ev, "H1", "Unconstrained"))
 })
+
+test_that("evSyn_forest(): two-level synthesis shows one row per cluster with its studies", {
+  skip_if_not_installed("ggplot2")
+  set.seed(7)
+  S <- 6
+  est <- lapply(1:S, function(s) c(a = rnorm(1, 0, .1), b = rnorm(1, .3, .1)))
+  V <- lapply(1:S, function(s) { v <- diag(.01, 2); dimnames(v) <- list(c("a", "b"), c("a", "b")); v })
+  ev <- suppressMessages(evSyn(est, VCOV = V, hypotheses = list(H1 = "a < b"),
+                               cluster = c(1, 1, 2, 2, 2, 3), study_names = paste0("S", 1:6)))
+  p <- suppressMessages(evSyn_forest(ev, B = 100, seed = 1))
+  fd <- attr(p, "forest_data")
+  expect_equal(sum(fd$kind == "cluster"), 3)
+  expect_equal(sum(fd$kind == "study"), 6)
+  st <- fd[fd$kind == "study", ]; cl <- fd[fd$kind == "cluster", ]
+  # cluster 1 = geometric mean of S1 and S2 (equal weights); cluster 3 = S6
+  expect_equal(cl$ratio[1], exp(mean(log(st$ratio[1:2]))))
+  expect_equal(cl$lower[1], exp(mean(log(st$lower[1:2]))))
+  expect_equal(cl$ratio[3], st$ratio[6])
+  # the cluster ratio equals the ratio of the cluster-level weights in the two-level synthesis
+  lr <- ev$LL_m[, "H1"] - ev$LL_m[, ncol(ev$LL_m)] - (ev$PT_m[, "H1"] - ev$PT_m[, ncol(ev$PT_m)])
+  expect_equal(unname(cl$ratio), unname(exp(lr)))
+})

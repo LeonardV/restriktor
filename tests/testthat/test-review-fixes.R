@@ -220,7 +220,8 @@ test_that("B5: mlm versus complement gives one column per coefficient", {
   d_mv$Age2 <- d_mv$Age^2 / 30 + rnorm(17)
   fit_mv <- lm(cbind(Age, Age2) ~ Group, data = d_mv)
   g <- suppressMessages(goric(fit_mv, comparison = "complement",
-    hypotheses = list(H1 = "Age.GroupPassive = 0; Age.GroupPassive < Age.GroupNo")))
+    # (inequalities only: with an equality, the complement is the unconstrained hypothesis)
+    hypotheses = list(H1 = "Age.GroupPassive > 0; Age.GroupPassive < Age.GroupNo")))
   expect_equal(ncol(g$ormle$b.restr), 6L)
   expect_false(anyNA(g$ormle$b.restr))
   expect_equal(rownames(g$ormle$b.restr), c("H1", "complement"))

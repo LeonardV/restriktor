@@ -224,11 +224,11 @@ in the set and are comparable to the Akaike weights.
   only be computed for one model/hypothesis at a time for now (when more than one
   hypothesis is specified, \code{comparison} is set to "\code{unconstrained}" with
   a warning; to add the complement of one of several hypotheses, see \code{add_Hc}).
-  The complement of a hypothesis with only equality restrictions is the unconstrained 
-  hypothesis (then, \code{comparison} is set to "\code{unconstrained}"); the complement of a 
-  hypothesis with at least one equality restriction (and also inequality restrictions) equals 
-  the unconstrained hypothesis as well: it gets the log-likelihood and penalty of the 
-  unconstrained hypothesis (range restrictions do not count as equality restrictions here).
+  The complement of a hypothesis with at least one equality restriction (with or without 
+  inequality restrictions) is the unconstrained hypothesis: then, \code{comparison} is set to 
+  "\code{unconstrained}" (with a message). Range restrictions do not count as equality 
+  restrictions here. (With \code{Heq = TRUE}, the set is kept, and the complement gets the 
+  log-likelihood and penalty of the unconstrained hypothesis.)
   If "\code{none}" is chosen, the model is compared only against those provided by
   the user; note that then there is no safeguard, so the best hypothesis in the set
   can still be a weakly supported one.}
@@ -279,6 +279,11 @@ in the set and are comparable to the Akaike weights.
   \item{sample_nobs}{the number of observations, only needed if \code{type = "goricac"}. Note that,
   for many fit objects and/or if \code{type = "goricc"},
   the number of observations are inherited from the fitted object.
+  If \code{sample_nobs} is specified for a fitted object (e.g., an lm object), the specified
+  value is used for all penalties (of the hypotheses, the complement, and the unconstrained
+  hypothesis), also when it differs from the number of observations in the fitted object
+  (then, a message gives both values); the covariance matrix of the estimates is based on the
+  fitted object. The value used is stored in the output (\code{$sample_nobs}).
   In case a vector is given, it is assumed that those are group sizes;
   then, their sum is used as the number of observations.}
 

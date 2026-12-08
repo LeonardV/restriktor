@@ -116,3 +116,33 @@ test_that("complement of a hypothesis with an equality equals the unconstrained 
               comparison = "complement", type = "gorica")$result
   expect_lt(rr$penalty[2], 3)
 })
+
+test_that("a specified sample_nobs is used for all GORICC penalties of a fitted model", {
+  set.seed(10)
+  d <- data.frame(g = factor(rep(1:3, each = 10)))
+  d$y <- c(0, .4, .8)[d$g] + rnorm(30)
+  fit <- lm(y ~ -1 + g, d)
+  r <- suppressMessages(goric(fit, hypotheses = list(H1 = "g1 < g2 < g3"), type = "goricc",
+                              sample_nobs = 300))
+  expect_equal(r$sample_nobs, 300)
+  LP <- r$objectList$H1$wt.bar
+  spt <- restriktor:::small_sample_PT
+  expect_equal(r$result$penalty[1], sum(LP * spt(1:3, 300, 1)))
+  expect_equal(r$result$penalty[2],
+               unname(LP[3] * spt(1, 300, 1) + (1 - LP[3]) * spt(3, 300, 1)))
+  expect_message(goric(fit, hypotheses = list(H1 = "g1 < g2 < g3"), type = "goricc",
+                       sample_nobs = 300), "specified value is used for the penalties")
+  # without sample_nobs: the model's N
+  r0 <- goric(fit, hypotheses = list(H1 = "g1 < g2 < g3"), type = "goricc")
+  expect_equal(r0$sample_nobs, 30)
+  expect_equal(r0$result$penalty[1], sum(LP * spt(1:3, 30, 1)))
+})
+
+test_that("complement of a hypothesis with equality and inequality: comparison set to unconstrained", {
+  est <- c(a = .5, b = .3, c = .1)
+  V <- diag(.01, 3); dimnames(V) <- list(names(est), names(est))
+  expect_message(r <- goric(est, VCOV = V, hypotheses = list(H1 = "a = b > c"),
+                            comparison = "complement", type = "gorica"),
+                 "at least one equality")
+  expect_equal(as.character(r$result$model), c("H1", "unconstrained"))
+})

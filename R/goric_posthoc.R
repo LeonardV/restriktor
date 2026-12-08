@@ -18,8 +18,8 @@
 # The post-hoc analysis is performed (i.e., is applicable) when the best
 # hypothesis is one of the specified hypotheses; not when the best is the
 # unconstrained hypothesis, a complement, or Heq, and not when the output
-# already contains the (single) hypothesis versus its complement
-# (comparison = "complement").
+# already contains the best hypothesis versus its complement (comparison =
+# "complement", or add_Hc with the best hypothesis as reference).
 #
 # It can be called directly (goric_posthoc(goric_object)) or via goric()'s
 # argument posthoc, in which case the result is stored in
@@ -83,11 +83,22 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
                          "versus its complement; hence, no post-hoc analysis is needed.")
     return(out)
   }
+  # add_Hc: if the best hypothesis is the one whose complement is in the set, 
+  # the output already contains it versus its complement (the ratio of their 
+  # IC weights is the same as in the post-hoc analysis)
+  if (!is.null(object$add_Hc) && identical(best_name, as.character(object$add_Hc))) {
+    out$reason <- paste0("The best hypothesis (", sQuote(best_name), ") is the one whose ",
+                         "complement was added (add_Hc); the output already contains it versus its ",
+                         "complement (with the same ratio of IC weights); hence, no post-hoc ",
+                         "analysis is needed.")
+    return(out)
+  }
 
   # (equality-restricted only?) If so, its complement is the unconstrained
   # hypothesis (as in goric()).
   best_pos <- match(best_name, object$objectNames)
-  ceq_only <- isTRUE(NROW(object$constraints[[best_pos]]) == object$neq[[best_pos]])
+  # (at least one equality: its complement is the unconstrained hypothesis)
+  ceq_only <- isTRUE(object$neq[[best_pos]] > 0L)
 
   # prior IC weights for the best hypothesis and its complement: equal ones,
   # unless the user specifies them here. (Also when the prior weights in the

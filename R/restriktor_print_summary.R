@@ -21,8 +21,14 @@ print.summary.restriktor <- function(x, digits = max(3, getOption("digits") - 2)
     cat("Restriktor: restricted multivariate linear model:\n\n")
   }  
   
-  cat(if (!is.null(x$weights) && diff(range(x$weights))) 
-    "Weighted ", "Residuals:\n", sep = "")
+  if (inherits(x, "summary.conGLM")) {
+    # (the working weights always vary, also without prior weights; the
+    # residuals shown are the working residuals)
+    cat("Working Residuals:\n")
+  } else {
+    cat(if (!is.null(x$weights) && diff(range(x$weights))) 
+      "Weighted ", "Residuals:\n", sep = "")
+  }
   if (rdf > 5L) {
     nam <- c("Min", "1Q", "Median", "3Q", "Max")
     # residuals may contain NAs when the model was fitted with missing = "fiml"
@@ -116,14 +122,17 @@ print.summary.restriktor <- function(x, digits = max(3, getOption("digits") - 2)
     } else if (attr(goric, "type") == "goricc") {
       cat("\nSmall sample generalized order-restricted information criterion: \n")
     } else if (attr(goric, "type") == "gorica") {
-      cat("\nGeneralized order-restricted information criteron approximation: \n")
+      cat("\nGeneralized order-restricted information criterion approximation: \n")
     } else if (attr(goric, "type") == "goricac") {
-      cat("\nSmall sample generalized order-restricted information criteron approximation: \n")
+      cat("\nSmall sample generalized order-restricted information criterion approximation: \n")
     } 
     print(result.goric, digits = digits)
   }  
   cat("\n")
-  message(x$messages$mix_weights)
+  msg <- x$messages[["mix_weights_rank"]]
+  if (!is.null(msg)) {
+    message(msg)
+  }
   cat("\n")
   
   invisible(x)

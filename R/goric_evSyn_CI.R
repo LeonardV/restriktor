@@ -60,6 +60,16 @@
 # .evSyn_joint_boot() below).
 # =============================================================================
 
+# Helper: check an argument that is a number of draws (e.g., B, nsim).
+.evSyn_check_count <- function(x, name, min = 2L, what = "the number of draws") {
+  if (!is.numeric(x) || length(x) != 1L || is.na(x) || !is.finite(x) || x < min || 
+      x != round(x)) {
+    stop("\nrestriktor ERROR: The argument '", name, "' (", what, ") should be a single whole number ",
+         "of at least ", min, ".", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 evSyn_CI <- function(object, level = 0.95, method = c("boot", "delta", "mc"),
                      boot_type = c("auto", "percentile", "centered"),
                      nsim = 10000L, B = 1000L, seed = NULL, tol = 1e-8, rho = 1,
@@ -69,6 +79,10 @@ evSyn_CI <- function(object, level = 0.95, method = c("boot", "delta", "mc"),
     stop("\nrestriktor ERROR: The object should be of class 'evSyn' ",
          "(i.e., output from the evSyn() function).", call. = FALSE)
   }
+  # The state of the random number generator of the user is restored on exit 
+  # (also when 'seed' is used), see con_rng_state().
+  old_rng <- con_rng_state()
+  on.exit(con_rng_restore(old_rng), add = TRUE)
   goric_list <- object$goric_studies
   # Dependent studies (evSyn(..., cluster = )): two-level evidence synthesis 
   # ("cluster") or robust variance estimation ("rve"); see .evSyn_cluster().
@@ -83,9 +97,14 @@ evSyn_CI <- function(object, level = 0.95, method = c("boot", "delta", "mc"),
          "(input type 'est_vcov' or 'escalc') or of goric objects (input type 'gorica'); for the other ",
          "input types, there is no information about the sampling variability.", call. = FALSE)
   }
-  if (!is.numeric(level) || length(level) != 1L || level <= 0 || level >= 1) {
+  if (!is.numeric(level) || length(level) != 1L || is.na(level) || level <= 0 || level >= 1) {
     stop("\nrestriktor ERROR: The argument 'level' should be a single number in between 0 and 1.",
          call. = FALSE)
+  }
+  .evSyn_check_count(B, "B", min = 2L, what = "the number of bootstrap draws")
+  .evSyn_check_count(nsim, "nsim", min = 2L, what = "the number of Monte Carlo draws")
+  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || is.na(seed))) {
+    stop("\nrestriktor ERROR: The argument 'seed' should be a single number (or NULL).", call. = FALSE)
   }
   if (!is.numeric(rho) || length(rho) != 1L || is.na(rho) || rho < 0 || rho > 1) {
     stop("\nrestriktor ERROR: The argument 'rho' should be a single number in between 0 and 1.",

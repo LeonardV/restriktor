@@ -504,3 +504,17 @@ test_that("evSyn summary: unequal study weights are shown in the order of the ou
   # the second study (weight 2, i.e., 0.5) is in the third row
   expect_true(any(grepl("^\\s+2\\s+3\\s+0.500", out)))
 })
+
+test_that("evSyn_PI: no truncation for a hypothesis versus its complement", {
+  set.seed(6)
+  S <- 4
+  est <- lapply(1:S, function(s) c(a = 0, b = rnorm(1, 1, .4)))
+  V <- lapply(1:S, function(s) { v <- diag(c(1e-4, .02)); dimnames(v) <- list(c("a", "b"), c("a", "b")); v })
+  ev <- suppressMessages(evSyn(est, VCOV = V, hypotheses = list(H1 = "b > a"), comparison = "complement"))
+  p <- suppressMessages(evSyn_PI(ev, B = 200, seed = 1))
+  # all studies lie well inside H1, but a new study can lie in the complement:
+  # the lower bound of the ratio (penalties equal here) is below 1
+  expect_lt(p$PI$lower[1], 1)
+  expect_false(restriktor:::.evSyn_PI_can_be_bounded(ev, "H1", "Complement"))
+  expect_true(restriktor:::.evSyn_PI_can_be_bounded(ev, "H1", "Unconstrained"))
+})

@@ -116,6 +116,11 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
       tq <- stats::qt(probs, df = S - 1)
       lim <- mean(y) + tq * sd_pred
       bound <- .evSyn_PI_bound(same, d, tol)
+      # a hypothesis and its complement (without equalities) are not nested:
+      # no bound, even if all analyses happen to lie on one side
+      if (!.evSyn_PI_can_be_bounded(object, models[b], models[k])) {
+        bound$side <- NA_character_; same[] <- FALSE
+      }
       # truncate only if at least one analysis is at the ceiling (otherwise
       # there is no value to truncate at)
       if (!is.na(bound$side) && any(same)) {
@@ -197,6 +202,11 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
     sd_d <- apply(dB, 2, stats::sd)
     same <- abs(d) < tol * pmax(1, abs(LL_in[, b]))
     bound <- .evSyn_PI_bound(same, dB, tol)
+    # a hypothesis and its complement (without equalities) are not nested:
+    # no bound (and no ceiling), even if all studies lie well inside one of them
+    if (!.evSyn_PI_can_be_bounded(object, models[b], models[k])) {
+      bound$side <- NA_character_; same[] <- FALSE
+    }
     n_u <- n_s
     if (!is.null(cl_info)) {
       # Dependent studies: the units are the clusters (a new cluster, or a new 
@@ -309,6 +319,32 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
   out
 }
 
+
+# Can the log-likelihood difference of hypotheses m1 and m2 have a structural
+# bound (ceiling)? Not for a hypothesis versus its complement when the
+# hypothesis has no equality restrictions: these are not nested, so that the
+# difference can take on any sign, even when all studies lie on one side
+# (then, an empirical bound would wrongly truncate the PI). With an equality,
+# the complement is the unconstrained hypothesis, in which the hypothesis is
+# nested. All other pairs (e.g., versus the unconstrained hypothesis, or with
+# Heq) are left to the empirical check in .evSyn_PI_bound().
+.evSyn_PI_can_be_bounded <- function(object, m1, m2) {
+  is_compl <- function(m) grepl("^complement$", m, ignore.case = TRUE)
+  if (is_compl(m1) == is_compl(m2)) return(TRUE)
+  h <- if (is_compl(m1)) m2 else m1
+  if (h %in% c("Heq", "unconstrained", "Unconstrained")) return(TRUE)
+  # equality restrictions in the hypothesis (from the goric objects, if any)
+  g <- object$goric_studies
+  if (!is.null(g) && length(g) > 0L) {
+    neq <- g[[1]]$neq
+    if (!is.null(neq)) {
+      n_h <- if (!is.null(names(neq)) && h %in% names(neq)) neq[[h]] else
+        neq[[setdiff(seq_along(neq), match("Heq", names(neq)))[1]]]
+      if (isTRUE(n_h > 0)) return(TRUE)
+    }
+  }
+  FALSE
+}
 
 # Side of the bound (ceiling) of the log-likelihood difference d = LL_b - LL_k:
 # "upper" when d <= 0 in all (bootstrap) draws (best hypothesis nested in the

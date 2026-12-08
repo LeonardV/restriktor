@@ -63,6 +63,10 @@ probability that a new study is at the ceiling is estimated by the proportion of
 ceiling, and the random-effects model is fitted to the other studies and truncated at the bound. The
 prediction interval consists of the quantiles of this mixture (and is thus capped at the bound), and the
 probability that a new study is at the ceiling is reported (\code{P(ceiling)}).
+A hypothesis with only inequality restrictions and its complement are not nested: the difference 
+\eqn{d_s} has no bound (it is positive for estimates inside the hypothesis and negative outside); 
+then, the interval is not truncated, also when all studies lie (well) inside one of the two.
+(With an equality restriction, the complement is the unconstrained hypothesis, which has a bound.)
 
 Heterogeneity measures (for the added and equal approach; based on the same random-effects model, and thus 
 on the studies not at the ceiling): \eqn{\tau}, the between-study standard deviation of the per-observation 

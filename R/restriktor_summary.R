@@ -96,8 +96,10 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
       colnames(cis) <- c("lower", "upper")
       for (i in seq_len(length(z$b.restr))) {
         if (!bty %in% c("norm", "perc")) { # basic and adjusted percentile
+          # (L: see con_boot_L(); NULL for an ordinary boot object)
           cis[i, ] <- boot.ci(z$bootout, conf = level,
-                              type = bty, index = i)[[bty]][4:5]
+                              type = bty, index = i,
+                              L = if (bty == "bca") con_boot_L(z$bootout, index = i))[[bty]][4:5]
         } else if (bty == "perc") { # percentile method 
           #bty name "perc" is different from name in list "percent"
           cis[i, ] <- boot.ci(z$bootout, conf = level,
@@ -124,7 +126,8 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
         for (i in seq_len(length(b.def))) {
           if (!bty %in% c("norm", "perc")) { 
             cis.def[i, ] <- boot.ci(z$bootout, conf = level, type = bty, 
-                                    t0 = b.def[i], t = bootout.def[i,])[[bty]][4:5]
+                                    t0 = b.def[i], t = bootout.def[i,],
+                                    L = if (bty == "bca") con_boot_L(z$bootout, t = bootout.def[i, ]))[[bty]][4:5]
           } else if (bty == "perc") { 
             cis.def[i, ] <- boot.ci(z$bootout, conf = level, type = bty, 
                                     t0 = b.def[i], t = bootout.def[i,])[["percent"]][4:5] 

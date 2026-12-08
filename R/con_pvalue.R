@@ -162,6 +162,10 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
   }
   
   model.org <- model$model.org
+
+  # refit-able on a parallel worker as well (see con_freeze_call())
+
+  model.org <- con_freeze_call(model.org)
   if (inherits(model.org, "mlm")) {
     stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
          "multivariate linear models (mlm).", call. = FALSE)
@@ -208,11 +212,8 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
    rng_kind <- RNGkind()
    fn <- function(b) {
     if (!is.null(seed)) {
-      # with the RNG kind of the calling session: on a parallel worker (future,
-      # future.seed = TRUE) the kind is L'Ecuyer-CMRG, which would give other
-      # draws than in a sequential run for the same seed
-      set.seed(seed + b, kind = rng_kind[1L], normal.kind = rng_kind[2L],
-               sample.kind = rng_kind[3L])
+      # (with the RNG kind of the calling session, see con_set_seed())
+      con_set_seed(seed + b, rng_kind)
     }  
     if (!exists(".Random.seed", envir = .GlobalEnv))
       runif(1)
@@ -320,6 +321,10 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   }
   
   model.org <- model$model.org
+
+  # refit-able on a parallel worker as well (see con_freeze_call())
+
+  model.org <- con_freeze_call(model.org)
   if (inherits(model.org, "mlm")) {
     stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
          "multivariate linear models (mlm).", call. = FALSE)
@@ -380,16 +385,10 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   Ts.boot <- vector("numeric", R)
   rng_kind <- RNGkind()
   fn <- function(b) {
-    if (!is.null(seed))
-      # with the RNG kind of the calling session: on a parallel worker (future,
-
-      # future.seed = TRUE) the kind is L'Ecuyer-CMRG, which would give other
-
-      # draws than in a sequential run for the same seed
-
-      set.seed(seed + b, kind = rng_kind[1L], normal.kind = rng_kind[2L],
-
-               sample.kind = rng_kind[3L])
+    if (!is.null(seed)) {
+      # (with the RNG kind of the calling session, see con_set_seed())
+      con_set_seed(seed + b, rng_kind)
+    }
     if (!exists(".Random.seed", envir = .GlobalEnv))
       runif(1) 
     RNGstate <- .Random.seed

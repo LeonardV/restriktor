@@ -163,6 +163,87 @@ test_that("con_boot_future() with fewer draws than chunks", {
   expect_equal(b$R, 5)
 })
 
+test_that("BCa intervals under a parallel plan use the right resampling indices", {
+  # the stored frequency array matches the draws: for the mean, t = f %*% x / n
+  x <- rnorm(30)
+  f <- function(d, i) mean(d[i])
+  set.seed(2)
+  b <- with_plan(future::multisession, 2, con_boot_future(x, f, R = 60))
+  expect_equal(dim(b$con_freq), c(60L, 30L))
+  expect_equal(as.vector(b$con_freq %*% x) / 30, b$t[, 1])
+  # con_boot_L() is boot::empinf(type = "reg") when the indices are known
+  set.seed(3)
+  bs <- boot::boot(x, f, R = 80)
+  expect_null(con_boot_L(bs))
+  bs$con_freq <- boot::boot.array(bs)
+  expect_equal(con_boot_L(bs), as.vector(boot::empinf(bs, index = 1)), tolerance = 1e-8)
+  # and boot.ci(type = "bca") with these L gives the same as without
+  expect_equal(suppressWarnings(boot::boot.ci(bs, type = "bca", L = con_boot_L(bs))$bca),
+               suppressWarnings(boot::boot.ci(bs, type = "bca")$bca))
+  # summary() with bty = "bca" for a fit with bootstrapped standard errors
+  set.seed(4)
+  r <- with_plan(future::multisession, 2,
+                 restriktor(fit_fu, constraints = con_fu, se = "boot.standard", B = 200))
+  s <- suppressWarnings(summary(r, bty = "bca"))
+  expect_false(anyNA(s$coefficients[, c("Lower", "Upper")]))
+})
+
+test_that("refitting on a multisession worker: rlm and a family in a variable (global environment)", {
+  set.seed(6)
+  d <- data.frame(x1 = rnorm(60), x2 = rnorm(60))
+  d$y <- 0.3 * d$x1 + rnorm(60)
+  ge <- globalenv()
+  assign(".con_test_d", d, envir = ge)
+  assign(".con_test_fam", gaussian(), envir = ge)
+  on.exit(rm(list = c(".con_test_d", ".con_test_fam"), envir = ge), add = TRUE)
+  # fitted in the global environment, as a user would (MASS not attached)
+  fit_rlm <- eval(quote(MASS::rlm(y ~ x1 + x2, data = .con_test_d,
+                                  psi = MASS::psi.bisquare)), ge)
+  fit_glm <- eval(quote(glm(y ~ x1 + x2, family = .con_test_fam,
+                            data = .con_test_d)), ge)
+  expect_identical(environment(formula(fit_rlm)), ge)
+  r_rlm <- restriktor(fit_rlm, constraints = "x1 > 0; x2 > 0")
+  r_glm <- restriktor(fit_glm, constraints = "x1 > 0; x2 > 0")
+  ts_boot <- function(x) attr(x$pvalue, "Ts.boot")
+  future::plan(future::sequential)
+  a1 <- suppressWarnings(conTestF(r_rlm, boot = "parametric", R = 15, seed = 1))
+  a2 <- conTestLRT(r_glm, boot = "parametric", R = 15, seed = 1)
+  b1 <- suppressWarnings(with_plan(future::multisession, 2,
+                                   conTestF(r_rlm, boot = "parametric", R = 15, seed = 1)))
+  b2 <- with_plan(future::multisession, 2, conTestLRT(r_glm, boot = "parametric", R = 15, seed = 1))
+  expect_identical(ts_boot(b1), ts_boot(a1))
+  expect_identical(ts_boot(b2), ts_boot(a2))
+  expect_false(any(ts_boot(b1) == 0 & ts_boot(a1) != 0))
+  # bootstrapped standard errors for the rlm fit
+  set.seed(1)
+  rb <- suppressWarnings(with_plan(future::multisession, 2,
+                  restriktor(fit_rlm, constraints = "x1 > 0", se = "boot.standard", B = 30)))
+  expect_equal(nrow(rb$bootout$t), 30L)
+  expect_false(anyNA(rb$bootout$t))
+})
+
+test_that("con_freeze_call() keeps the results and evaluates the arguments", {
+  fam <- gaussian()
+  d <- df_fu
+  fit <- glm(y ~ g, family = fam, data = d)
+  fz <- con_freeze_call(fit)
+  expect_true(inherits(fz$call$family, "family"))
+  expect_identical(fz$call[[1L]], quote(stats::glm))
+  expect_equal(coef(eval(fz$call)), coef(fit))
+})
+
+test_that("RNG kind 'Rounding': no warning per bootstrap draw", {
+  old_kind <- RNGkind()
+  on.exit(do.call(RNGkind, as.list(old_kind)), add = TRUE)
+  suppressWarnings(RNGkind(sample.kind = "Rounding"))
+  fit <- restriktor(fit_fu, constraints = con_fu)
+  n_warn <- 0L
+  withCallingHandlers(
+    conTestF(fit, boot = "model.based", R = 15, seed = 7),
+    warning = function(w) { n_warn <<- n_warn + 1L; invokeRestart("muffleWarning") })
+  expect_equal(n_warn, 0L)
+})
+
 # -----------------------------------------------------------------------------
 # bootstrapD / conTestD (lavaan)
 # -----------------------------------------------------------------------------
@@ -188,6 +269,13 @@ test_that("conTestD under a parallel plan: reproducible and independent of worke
   r_seq <- conTestD(model = model_d, data = df_d, constraints = "a > 0; b > 0",
                     type = "A", R = 30, double.bootstrap = "no", seed = 7)
   expect_true(is.numeric(r_seq$bootA))
+})
+
+test_that("bootstrapD: misspelled arguments give an error", {
+  fit_h1 <- lavaan::sem(model_d, data = df_d)
+  expect_error(bootstrapD(h0 = fit_h1, h1 = fit_h1, constraints = "a > 0", R = 3,
+                          double.boostrap = "standard"),
+               "unused argument.*double.boostrap")
 })
 
 test_that("conTestD with the double bootstrap under a parallel plan", {
@@ -222,6 +310,14 @@ test_that("the removed arguments give a warning and are ignored", {
   expect_equal(w, 1L)
   expect_warning(conTestF(r0, boot = "parametric", R = 10, parallel = "snow"), msg)
   expect_warning(iht(r0, test = "F", ncpus = 2), msg)
+  w <- 0L
+  withCallingHandlers(
+    conTest_summary(r0, test = "F", parallel = "no"),
+    warning = function(cnd) {
+      if (grepl("no longer exist", conditionMessage(cnd))) w <<- w + 1L
+      invokeRestart("muffleWarning")
+    })
+  expect_equal(w, 1L)
   expect_warning(goric(fit_fu, hypotheses = list(H1 = con_fu), ncpus = 2), msg)
   expect_warning(conTestD(model = model_d, data = df_d, constraints = "a > 0",
                           R = 5, double.bootstrap = "no", parallel = "multicore"),

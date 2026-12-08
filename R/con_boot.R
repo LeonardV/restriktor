@@ -37,6 +37,8 @@ con_boot_lm <- function(object, B = 999, fixed = FALSE, Amat,
                         bvec, meq, se = "none", mix_weights = "none") {
 
   DATA <- as.data.frame(object$model)
+  # refit-able on a parallel worker as well (see con_freeze_call())
+  object <- con_freeze_call(object)
   if (!fixed) { 
     # standard bootstrap
     # parallel according to the active future plan (see con_boot_future())

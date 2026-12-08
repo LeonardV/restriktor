@@ -54,7 +54,38 @@ con_boot_future <- function(data, statistic, R, ..., n_chunks = 20L) {
   out <- do.call(c, res)
   # c.boot() keeps the call of the first chunk; report the total R
   out$call$R <- R
+  # c.boot() also keeps only the random seed of the first chunk, so
+  # boot::boot.array() (which regenerates the resampling indices from that
+  # seed) does not give the indices of the combined object. The BCa
+  # intervals of boot.ci() need these (for the empirical influence values),
+  # so the frequency array of the combined draws is stored here, built from
+  # the chunks themselves (see con_boot_L()).
+  out$con_freq <- do.call(rbind, lapply(res, boot::boot.array))
   out
+}
+
+
+# Empirical influence values (regression method, as boot::empinf(type =
+# "reg")) for the bootstrap draws 't' of a boot object made by
+# con_boot_future(); to be passed as 'L' to boot.ci(type = "bca"). NULL for an
+# ordinary boot object (boot.ci() then computes them itself) or with strata.
+con_boot_L <- function(boot.out, t = NULL, index = 1L) {
+  f <- boot.out$con_freq
+  n <- NROW(boot.out$data)
+  if (is.null(f) || length(unique(boot.out$strata)) > 1L) {
+    return(NULL)
+  }
+  if (is.null(t)) {
+    t <- boot.out$t[, index]
+  }
+  fins <- is.finite(t)
+  X <- f[fins, , drop = FALSE] / n
+  # (as boot:::empinf.reg: the first observation is the reference)
+  X <- X[, -1L, drop = FALSE]
+  beta <- stats::coefficients(stats::glm(t[fins] ~ X))[-1L]
+  l <- c(0, beta)
+  l[is.na(l)] <- 0
+  unname(l - mean(l))
 }
 
 
@@ -88,4 +119,73 @@ con_strip_parallel_args <- function(mc) {
   con_removed_parallel_args(stats::setNames(vector("list", length(old)), old))
   mc[old] <- NULL
   mc
+}
+
+
+# Makes the call of a fitted model (lm, glm, rlm) independent of the
+# environment in which it was fitted, so that the bootstrap can refit the model
+# on a parallel worker (e.g., future::multisession), where that environment
+# (usually the user's global environment, with attached packages such as
+# MASS and the user's own variables) is not available. The function is
+# written as pkg::fun (e.g., MASS::rlm), and the arguments other than the
+# formula, data, subset, weights and offset (which the refit replaces) are
+# evaluated now, e.g., family = fam becomes the family object itself. The
+# values are the same, so sequential results are unchanged.
+con_freeze_call <- function(z) {
+  cl <- tryCatch(getCall(z), error = function(e) NULL)
+  if (is.null(cl) || !is.call(cl)) {
+    return(z)
+  }
+  env <- tryCatch(environment(formula(z)), error = function(e) NULL)
+  if (is.null(env)) {
+    env <- globalenv()
+  }
+  # the function, as pkg::fun
+  if (is.symbol(cl[[1L]])) {
+    fname <- as.character(cl[[1L]])
+    f <- tryCatch(get(fname, envir = env, mode = "function"),
+                  error = function(e) NULL)
+    fenv <- if (is.function(f)) environment(f)
+    if (!is.null(fenv) && isNamespace(fenv)) {
+      cl[[1L]] <- call("::", as.name(getNamespaceName(fenv)), as.name(fname))
+    } else if (is.null(f)) {
+      # not visible there, e.g., rlm() with MASS not attached (rlm.formula
+      # always stores the call as rlm(...)): the packages of the supported
+      # model classes
+      for (pkg in c("stats", "MASS")) {
+        if (fname %in% getNamespaceExports(pkg)) {
+          cl[[1L]] <- call("::", as.name(pkg), as.name(fname))
+          break
+        }
+      }
+    }
+  }
+  # the other arguments, evaluated (if possible)
+  skip <- c("", "formula", "data", "subset", "weights", "offset")
+  nms <- names(cl)
+  if (!is.null(nms)) {
+    for (k in seq_along(cl)[-1L]) {
+      if (nms[k] %in% skip) next
+      val <- tryCatch(list(eval(cl[[k]], env)), error = function(e) NULL)
+      if (!is.null(val) && !is.null(val[[1L]])) {
+        cl[[k]] <- val[[1L]]
+      }
+    }
+  }
+  z$call <- cl
+  z
+}
+
+# set.seed() with the RNG kind 'kind' (as returned by RNGkind()) of the
+# calling session: on a parallel worker (future.seed = TRUE) the kind is
+# L'Ecuyer-CMRG, which would give other draws than a sequential run with the
+# same seed. The kind is only passed when it differs (so no warnings, e.g.,
+# about sample.kind = "Rounding", for every draw).
+con_set_seed <- function(seed, kind) {
+  if (identical(RNGkind(), kind)) {
+    set.seed(seed)
+  } else {
+    suppressWarnings(set.seed(seed, kind = kind[1L], normal.kind = kind[2L],
+                              sample.kind = kind[3L]))
+  }
 }

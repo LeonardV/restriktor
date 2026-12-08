@@ -8,6 +8,13 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
   # call again without them (see con_parallel.R)
   .mc_par <- con_strip_parallel_args(match.call())
   if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
+  # '...' only exists for the removed arguments: anything else is an error
+  if (...length() > 0L) {
+    nms <- names(list(...))
+    stop("restriktor ERROR: unused argument(s): ",
+         paste(if (is.null(nms)) "(unnamed)" else sQuote(nms, FALSE), collapse = ", "),
+         call. = FALSE)
+  }
 
   
   bootstrap.type <- tolower(bootstrap.type)

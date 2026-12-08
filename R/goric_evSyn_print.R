@@ -24,8 +24,15 @@ print.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   
   # Display input type information
   if (inherits(x, "evSyn_gorica")) {
-    cat(paste("\nInput type 'gorica' detected: "))
-    cat("Parameter estimates and covariance matrix inherited from gorica object\n")
+    if (identical(x[["type"]], "goric") || identical(x[["type"]], "goricc")) {
+      # goric objects based on fitted models (GORIC or GORICC)
+      cat(paste0("\nInput type '", x[["type"]], "' detected: "))
+      cat(paste0("Log-likelihood and penalty values inherited from goric objects (type = '", 
+                 x[["type"]], "')\n"))
+    } else {
+      cat(paste("\nInput type 'gorica' detected: "))
+      cat("Parameter estimates and covariance matrix inherited from gorica object\n")
+    }
   } else if (inherits(x, "evSyn_escalc")) {
     cat(paste("\nInput type 'escalc' detected: "))
     cat("Parameter estimates and covariance matrix inherited from escalc object\n")
@@ -128,19 +135,6 @@ print.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     cat("\n")
     cat("---\n")
     #cat("\n")
-  } else if (!is.null(x[["Cumulative_LL_weights"]])) {
-    cat(paste0("\nFinal ", "log-likelihood  (LL)", " weights:\n"))
-    clw <- sapply(x[["Cumulative_LL_weights"]]["Final", , drop = FALSE], 
-                  FUN = function(x) format_numeric(x, digits = digits))
-    # names(clw) <- colnames(x[["Cumulative_LL_weights"]])
-    # print(clw, print.gap = 2, quote = FALSE, right = TRUE)
-    cw <- matrix(clw, ncol = 1)
-    cw <- as.data.frame(cw)
-    rownames(cw) <- colnames(x[["Cumulative_LL_weights"]])
-    colnames(cw) <- "LL weights" #NULL #paste0("Final ", "log-likelihood", " weights")
-    print(cw, print.gap = 2, quote = FALSE, right = TRUE, col.names = FALSE)
-    #cat("---\n")
-    cat("\n")
   } else if (!is.null(x[["Cumulative_GORICA_weights"]])) {
     cat(paste0("\nFinal ", type_label, " weights:\n"))
     cgw <- sapply(x[["Cumulative_GORICA_weights"]]["Final", , drop = FALSE], 
@@ -178,10 +172,19 @@ print.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     cat("\n")
   }
   
-  message(x[["messages"]]$mix_weights)
+  if (!is.null(x[["messages"]]$mix_weights)) message(x[["messages"]]$mix_weights)
   
-  if (!is.null(x[["penalty_factor"]]) && x[["penalty_factor"]] != 2) {
+  .evSyn_penalty_factor_note(x[["penalty_factor"]], type_label)
+  
+  invisible(x)
+}
+
+# Helper: note when a penalty factor other than the default (2) is used; shown 
+# by print.evSyn() and print.summary.evSyn().
+.evSyn_penalty_factor_note <- function(penalty_factor, type_label = "GORICA") {
+  if (!is.null(penalty_factor) && isTRUE(penalty_factor != 2)) {
     message(sprintf("\nrestriktor Message: Note that a penalty factor of %s (default is 2) is used in the calculation of the %s values, that is -2 x log-likelihood + penalty_factor x penalty",
-                    x[["penalty_factor"]], type_label))
+                    penalty_factor, type_label))
   }
+  invisible(NULL)
 }

@@ -48,6 +48,12 @@ reduced set.
 # I try to guess the input type.
 evSyn(object, input_type = NULL, \ldots)
 
+# The evSyn_xxx() functions below are internal functions: they are called by 
+# evSyn() (depending on the type of input) and are NOT exported, so they 
+# cannot be called directly. They are listed here to show which arguments 
+# can be specified in evSyn() for each type of input (via its dots argument), 
+# and their defaults.
+
 # input: Parameter estimates and covariance matrix
 evSyn_est(object, \ldots, VCOV = list(), hypotheses = list(),
           type_ev = c("added", "equal", "average"), 
@@ -144,10 +150,18 @@ xlab_unordered = NULL, angle_x = 30, \dots)
     In the case of the first or last option, \code{evSyn} will calculate the GORICA (incl. log-likelihood and penalty) for each study using \code{goric}.
   
   Missing values (\code{NA}) are not allowed, and every study should contain the same number 
-  of hypotheses. If the vectors with log-likelihood values, IC values, IC weights, or ratios of 
+  of hypotheses. Infinite values are only possible when the IC weights can still be determined: 
+  a log-likelihood value of \code{-Inf} or an IC value of \code{Inf} (the hypothesis then has an IC 
+  weight of 0 in that study, and thus in the aggregated results), but not for every hypothesis (in 
+  one study or another); a log-likelihood value of \code{Inf}, an IC value of \code{-Inf}, and 
+  negative or infinite ratios of IC weights give an error. Likewise, an error is given when each 
+  hypothesis has an IC weight (or a ratio of IC weights) of 0 in at least one study, since the 
+  aggregated IC weights cannot be determined then.
+  If the vectors with log-likelihood values, IC values, IC weights, or ratios of 
   IC weights are named in every study, the names determine which values belong together 
   (not the positions): the studies should then contain the same names, possibly in a 
-  different order. Likewise, sets of hypotheses (argument \code{hypotheses}) with the same 
+  different order (the order of the first study is used). For log-likelihood values with penalty 
+  values (\code{PT}), see \code{PT} for how these two are lined up. Likewise, sets of hypotheses (argument \code{hypotheses}) with the same 
   names in a different order are lined up by name. For a list of goric objects, the 
   objects should be based on the same \code{comparison}.
   With (standardized) parameter estimates as input, \code{Heq = TRUE} can be used when 
@@ -155,7 +169,9 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   }
   
   \item{input_type}{
-  \code{character} Specifies the type of input provided to the function. Valid options are:
+  \code{character} (a single character string) Specifies the type of input provided to the function. 
+  The \code{evSyn_xxx()} functions mentioned below are internal functions (called by \code{evSyn}; not exported). 
+  Valid options are:
   \describe{
     \item{\code{"est_vcov"}}{Indicates that the input consists of estimates and covariance matrices. Invokes the \code{evSyn_est()} function.}
     \item{\code{"ll_pt"}}{Indicates that the input consists of log-likelihoods and penalty values. Invokes the \code{evSyn_LL()} function.}
@@ -165,7 +181,9 @@ xlab_unordered = NULL, angle_x = 30, \dots)
     The reference hypothesis does not have to be part of the set of hypotheses, nor to be the same in every study: if not all studies 
     contain a ratio of 1 for one and the same hypothesis, the ratios are rescaled to a common reference hypothesis from the set (with a message). 
     This does not affect the (cumulative and final) IC weights and their ratios.}
-    \item{\code{"gorica"}}{Indicates that the input is of class goric from the \code{goric} function. Invokes the \code{evSyn_gorica()} function.}
+    \item{\code{"gorica"}}{Indicates that the input is a list of objects of class goric from the \code{goric} function 
+    (of type gorica, goricac, goric, or goricc; \code{"goric"}, \code{"goricc"}, and \code{"goricac"} are accepted as well). 
+    Invokes the \code{evSyn_gorica()} function.}
     \item{\code{"escalc"}}{Indicates that the input is of class escalc from the \pkg{metafor} package (or a regular data.frame using the same labelling). Invokes the \code{evSyn_escalc()} function.}
   }
   If \code{input_type} is \code{NULL}, the function attempts to infer the input type based on the structure of the \code{object} and other arguments. 
@@ -179,8 +197,16 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   \item{VCOV}{a list of covariance matrices of the (standardized) parameter estimates 
   of interest.} 
   
-  \item{PT}{a list of vectors with penalty values. If the vectors are named, they are 
-  lined up (by name) with the log-likelihood values in \code{object}.}
+  \item{PT}{a list of vectors with penalty values (one vector per study); required when 
+  \code{object} contains log-likelihood values. The log-likelihood and penalty values of a 
+  hypothesis in a study are kept together: 
+  if both the log-likelihood values (\code{object}) and the penalty values are named (in every 
+  study), they are lined up by name (the names should then be the same). 
+  If only one of the two is named, the values are lined up by the names of that one (using the 
+  order of the first study), and the values of the other one are taken to be in the same order per 
+  study, so they are re-ordered in the same way (with a message when the order of a study is 
+  changed). If the other one is named in some of the studies only, this cannot be done 
+  unambiguously and an error is given. To avoid any ambiguity, use the same names in both (or no names).}
   
   \item{x}{an object of class \code{evSyn}}
 
@@ -199,7 +225,9 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   %Then, either the unbiased covariance matrix of the estimates (based on 'N'; e.g., for an lm object) is used
   %or the biased one obtained via the vcov function (e.g., for a \code{lavaan} object). 
   %In the latter case, a corresponding message will be printed. 
-  If \code{"goricac"}, then the small-sample-size correction is applied.}
+  If \code{"goricac"}, then the small-sample-size correction is applied. 
+  It should be a single character string. For a list of goric objects as input, the type is that of 
+  the goric objects (the argument is then not needed; a type that differs from that of the objects gives an error).}
 
   \item{hypotheses}{When applying the same set of hypotheses to each study, 
   the syntax structure should be as follows: "hypotheses = list(H1, H2, \ldots)". 
@@ -261,7 +289,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   (or averages) of the IC values, to which the prior IC weights are added once. Hence, the final results 
   do not depend on this argument. The print output and the summary state which choice is used.}
   
-  \item{output_type}{a plot option. If "\code{gorica_weights}" (default), 
+  \item{output_type}{a plot option (a single character string). If "\code{gorica_weights}" (default), 
   a plot with the cumulative goric(a)
   weights and goric(a) weights per study is displayed. If "\code{ll_weights}",
   a plot with the cumulative log-likelihood weights and log-likelihood weights 
@@ -279,6 +307,8 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   a character vector specifying the names or labels of the individual (unordered) studies.
   When provided, these names will be used throughout the output, including in 
   tables, summaries, and plots (in place of numeric study indices).
+  The names must be unique (they identify the studies in the output and in the plots) and 
+  non-missing; duplicated names give an error.
   If \code{NULL} (default), studies are automatically numbered 
   (1, 2, ..., S) following the order determined by \code{order_studies}.}
 
@@ -293,16 +323,22 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   (input type \code{"gorica"}): if \code{TRUE}, confidence 
   intervals (CIs) of the aggregated evidence are computed, that is, for the final (aggregated) GORICA 
   values, GORICA weights, and ratios of GORICA weights, using \code{\link{evSyn_CI}} with the parametric 
-  bootstrap (\code{method = "boot"}). They are printed as extra columns (lower and upper bound) for the 
+  bootstrap (\code{method = "boot"}); for \code{type_ev = "average"} and for dependent studies 
+  (\code{cluster}), the studies/analyses cannot be bootstrapped independently, and \code{method = "mc"} 
+  of \code{\link{evSyn_CI}} is used instead (see there). They are printed as extra columns (lower and upper bound) for the 
   final weights in the print output, as extra rows in the final results of the summary, and, 
   for the ratios of weights, in the conclusion. Defaults to \code{FALSE}; the CIs can also be 
   computed afterwards with \code{evSyn_CI(object)}, see \code{\link{evSyn_CI}} for other options 
-  (as \code{\link{goric_CI}} for \code{\link{goric}}). They are not available for 
-  \code{type_ev = "average"} (since the analyses are then dependent) and not for the other input types 
-  (which contain no information about the sampling variability). 
+  (as \code{\link{goric_CI}} for \code{\link{goric}}). For \code{type_ev = "average"}, the CIs are 
+  available as well: the analyses (of the same data) are then treated as dependent (by default, 
+  fully dependent; see the argument \code{rho} of \code{\link{evSyn_CI}}, and its arguments 
+  \code{data} and \code{fit_fun} for a joint bootstrap). They are not available for the other input types 
+  (which contain no information about the sampling variability); then, a message is given (with 
+  \code{cluster} and \code{dependence = "rve"}, CIs are also available for log-likelihood and penalty values as input). 
   The state of the random number generator is the same afterwards as without the CIs. 
   See also \code{\link{evSyn_forest}} for a forest-type plot of the study-specific and final 
-  ratios of weights with their CIs.}
+  ratios of weights with their CIs (in that plot, no CI is shown for the final ratio when 
+  \code{type_ev = "average"}).}
 
   \item{CI_level}{the confidence level of the CIs (default 0.95).}
 
@@ -373,7 +409,11 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   Notably, when order_studies equals "input_order", the ordering 1:S is used.
   All study-specific and cumulative output is returned in this order; 
   the element \code{order_studies} of the output gives, for each row, the position of that study in the input 
-  (see Value). Other arguments per study (e.g., \code{study_weights}) remain in the input order.}
+  (see Value). Other arguments per study (e.g., \code{study_weights}) remain in the input order. 
+  With a two-level evidence synthesis (\code{cluster} with \code{dependence = "cluster"}), the units in 
+  the output are the clusters: \code{"ascending"} and \code{"descending"} then order the clusters, while a 
+  numeric vector (which regards the studies) is not used (the clusters are then shown in their input 
+  order, with a message).}
   
   \item{xlab}{a vector specifying custom labels for the x-axis (be aware that 
   study ordering may be changed based on \code{order_studies}). The length of 
@@ -387,7 +427,8 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   contains the cluster/study identifier. Observations within the same cluster/study should 
   share the same value in this column. 
   When not specified, the function looks for a column with one of the following names:
-  "trial", "study", "author", "authors", "Trial", "Study", "Author", or "Authors".
+  "trial", "study", "author", "authors", "Trial", "Study", "Author", or "Authors" 
+  (the first one found is used). This column should not contain missing values.
   }
   
   \item{outcome_col}{a column name in \code{data} containing the outcome 
@@ -405,13 +446,14 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   Notably, outcome_col is related to the labeling; 
   the column with estimates is referred to as 'yi_col' and is, 
   by default, set to "yi".
-  For more information, see Example 5 below.
+  Without an outcome column, there should be one row per study. 
+  For more information, see Examples 6a to 6d below.
   }
   
   \item{yi_col}{a character string specifying the column in \code{data} that 
   contains the outcome values / estimates for each observation. 
   The default is \code{"yi"}.
-  For more information, see Example 5 below.
+  For more information, see Examples 6a to 6d below.
   }
   
   \item{vi_cols}{a character vector specifying the columns in \code{data} that 
@@ -420,8 +462,16 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   in the case of multiple (namely, O) variables, \code{c("v1i", ..., "vOi")}.
   When specifying other column names for multiple outcomes, give one column per outcome 
   (otherwise, \code{"v1i"}, \ldots, \code{"vOi"} are used); 
-  for studies with one outcome, the first element of \code{vi_cols} is used.
-  For more information, see Example 5 below.
+  for studies with one outcome, the first element of \code{vi_cols} is used. 
+  Hence, with multiple outcomes and the columns \code{"v1i"}, \ldots, \code{"vOi"} in the data, 
+  \code{vi_cols} does not need to be specified. 
+  With multiple outcomes, the O rows of a study and these O columns together form the covariance 
+  matrix of its estimates: row j of a study contains the (co)variances of outcome j with the outcomes 
+  of column 1, \ldots, O (so, the variance of outcome j is in column j). The rows of a study should 
+  thus be in the same order as the (co)variance columns (as in escalc-type data, such as 
+  \code{dat.berkey1998} in the \pkg{metadat} package); if they do not form a symmetric matrix, an 
+  error is given.
+  For more information, see Examples 6a to 6d below.
   }
   
   \item{digits}{the number of significant digits to use when printing.}
@@ -431,7 +481,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   print and summary output (see Value); defaults to \code{FALSE}. In \code{summary}, this can be 
   overruled. These measures can also be obtained afterwards with \code{evSyn_variability(object)}.}
 
-  \item{probs}{numeric vector of probabilities (in [0, 1]) for the percentiles 
+  \item{probs}{numeric vector of (one or more) probabilities (in [0, 1]) for the percentiles 
   that are reported in the variability section of the summary (see Value); 
   by default, the minimum, first quartile, median, third quartile, and maximum. 
   For example, \code{probs = c(0, .025, .25, .50, .75, .975, 1)} adds a 95\% range; 
@@ -443,7 +493,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   \code{dependence} for dependent studies: \code{cluster} is a vector with, for each study (in the input 
   order), the cluster it belongs to (e.g., studies with overlapping samples, or from the same lab or 
   cohort); \code{dependence} is \code{"cluster"} (default; two-level evidence synthesis) or \code{"rve"} 
-  (robust variance estimation). See \emph{Dependent studies} in Details. Furthermore, \code{MI = TRUE} 
+  (robust variance estimation; this requires at least two clusters). See \emph{Dependent studies} in Details. Furthermore, \code{MI = TRUE} 
   (only with \code{type_ev = "average"}) indicates that the analyses are the analyses of \strong{multiple 
   imputed data sets}; the aggregated results are then those of the average approach, but the CIs 
   (\code{CI = TRUE} or \code{\link{evSyn_CI}}) are based on Rubin's rules. This is not meant for different 
@@ -452,6 +502,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   \code{\link{goric}}.
   Only for estimates and their covariance matrices as input (\code{evSyn_est} and \code{evSyn_escalc}),
   additional arguments are passed on to \code{\link{goric}} (e.g., \code{Heq} or \code{mix_weights}).
+  The \code{evSyn_xxx} functions are internal (not exported): specify their arguments in \code{evSyn}.
   For the other types of input, an argument that is not an argument of the \code{evSyn_xxx} function used
   (e.g., a misspelled argument name, or \code{penalty_factor} with IC values as input) gives an error,
   instead of being ignored.}
@@ -473,7 +524,8 @@ studies based on overlapping samples, or from the same lab or cohort), specify t
   \item \code{dependence = "rve"}: the aggregated evidence is that of the studies as such (as without 
     \code{cluster}), but its CIs are based on robust variance estimation (cluster-robust; Hedges, Tipton, 
     & Johnson, 2010). These CIs are robust to unknown dependence within the clusters (and also include 
-    the heterogeneity of the studies), but require a sufficient number of clusters (about 10 or more).
+    the heterogeneity of the studies), but require a sufficient number of clusters (about 10 or more; 
+    with fewer, a message is given, and with one cluster an error).
 }
 This is (for now) available for input consisting of estimates and their covariance matrices, of goric 
 objects, or of log-likelihood and penalty values, and not for \code{type_ev = "average"} (then, all 
@@ -571,8 +623,8 @@ are computed using the same \code{type_ev} (and the same priorICweights and stud
 as in the original \code{evSyn} call:
 \itemize{
   \item \code{"added"}: column sums of the IC matrix with study \emph{s} removed.
-  \item \code{"equal"}: the column means of the PT matrix minus column sums of the LL matrix with study \emph{s}
-    removed.
+  \item \code{"equal"}: -2 x the column sums of the LL matrix + penalty_factor x the column means of the 
+    PT matrix, both with study \emph{s} removed.
   \item \code{"average"}: column means of the IC matrix with study \emph{s} removed.
 }
 As in \code{evSyn}, the study weights (if specified) are used in calculating the 
@@ -602,7 +654,7 @@ studies and to assess the robustness of the overall conclusion.
 
 \value{An object of class evSyn for which a print, summary and plot function is available. 
 The output comprises, among other things, the cumulative and final evidence 
-for the theory-based hypotheses.
+for the theory-based hypotheses. The print functions return their argument invisibly.
 
 The output elements are in the same order for all types of input (elements that do not exist 
 for a given type of input or \code{type_ev} are skipped): the settings (e.g., \code{type}, 
@@ -686,17 +738,26 @@ that all studies point in the same direction.
   \item{\code{OverallGorica} (or \code{OverallGoric}, \code{OverallGoricc}, 
     \code{OverallGoricac})}{a numeric matrix of dimension S x H (studies by 
     hypotheses) containing the aggregated IC values when the corresponding study 
-    is left out. Row names are of the form \code{"Leave '<study name>' out:"}. 
+    is left out. Row names are of the form \code{"Leave Study <nr> out:"} (or 
+    \code{"Leave Analysis <nr> out:"} for \code{type_ev = "average"}) when no study names are 
+    specified, and \code{"Leave study nr. <nr> called '<study name>' out:"} otherwise; the rows are 
+    in the order of the studies in the \code{evSyn} object (see \code{order_studies}). 
     Not available when the input of \code{evSyn} consists of IC weights; 
     when it consists of ratios of IC weights, \code{OverallICdiff} is given instead, containing 
     the aggregated differences in IC values versus the reference hypothesis.}
   \item{\code{OverallGoricaWeights} (or \code{OverallGoricWeights}, \code{OverallGoriccWeights}, 
     \code{OverallGoricacWeights})}{a numeric matrix of dimension S x H (studies by 
     hypotheses) containing the aggregated IC weights when the corresponding study 
-    is left out. Row names are of the form \code{"Leave '<study name>' out:"}.}
+    is left out. The same row names as above.}
   \item{\code{OverallPrefHypo}}{a character matrix of dimension S x 1 giving the 
     name of the preferred hypothesis (i.e., the one with the highest aggregated IC 
     weight) for each leave-one-out set.}
+  \item{\code{N_tot}}{a numeric matrix of dimension S x 1 with the combined sample size of the 
+    remaining studies when the corresponding study is left out. Only available when the sample 
+    sizes of the studies are stored in the \code{evSyn} object (i.e., when \code{study_sample_nobs} 
+    is specified, or, for escalc-type data with \code{type = "goricac"}, taken from the data). 
+    The aggregated IC values depend on it (see Details); the IC weights can be compared across 
+    the rows.}
   \item{\code{type_ev}}{the evidence-synthesis approach used, inherited from the 
     input \code{evSyn} object.}
   \item{\code{type}}{the IC type used (\code{"goric"}, \code{"goricc"}, 
@@ -1146,17 +1207,42 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   # The hypothesis should thus now be based on the labeling based on the 'outcome' variable:
   H1 <- "abs(AL) > 0.5, abs(PD) > 0.5" 
   
+  # Study weights: one per study (trial), in the order in which the studies 
+  # appear in the data; here (as an illustration), the sample sizes of the trials.
+  study_weights <- data_c$ni[!duplicated(data_c$trial)]
+  
   # Evidence synthesis (equal-evidence)
-  evS_escalc_c <- evSyn(data_c, 
+  evS_escalc_d <- evSyn(data_c, 
                         hypotheses = list(H1 = H1), 
                         type_ev = "equal",
-                        comparison = "complement") # default (if one hypothesis)
+                        comparison = "complement", # default (if one hypothesis)
+                        study_weights = study_weights) 
   
   # Output
-  evS_escalc_c
-  if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_escalc_c)
+  evS_escalc_d
+  summary(evS_escalc_d) # shows the study weights (rescaled to sum to 1)
+  if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_escalc_d)
 }
   
+
+## Example 7: measures of variability and leave-one-study-out analysis
+est_7 <- list(c(b1 = 0.32, b2 = 0.12, b3 = 0.01),
+              c(b1 = 0.25, b2 = 0.18, b3 = 0.04),
+              c(b1 = 0.38, b2 = 0.05, b3 = -0.02),
+              c(b1 = 0.10, b2 = 0.18, b3 = 0.03))
+vcov_7 <- rep(list(diag(c(0.010, 0.012, 0.011))), 4)
+evS_7 <- evSyn(est_7, VCOV = vcov_7, 
+               hypotheses = list(H1 = "b1 > b2 > b3", H2 = "b1 > b2 = b3"),
+               study_names = c("A", "B", "C", "D"))
+
+# Measures of variability over the studies (and the conclusion based on these);
+# also shown by print() and summary() when using evSyn(..., variability = TRUE)
+evSyn_variability(evS_7)
+
+# Leave-one-study-out (sensitivity) analysis: the aggregated IC weights and the 
+# preferred hypothesis when each of the studies is left out
+leave1studyout(evS_7)
+
 
 }
 

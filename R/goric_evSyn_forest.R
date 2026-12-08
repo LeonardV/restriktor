@@ -30,6 +30,18 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
     ci_info$n_clusters < ci_info$n_studies
   method_study  <- match.arg(method_study)
   method_aggregated <- match.arg(method_aggregated)
+  if (!is.numeric(level) || length(level) != 1L || is.na(level) || level <= 0 || level >= 1) {
+    stop("\nrestriktor ERROR: The argument 'level' should be a single number in between 0 and 1.",
+         call. = FALSE)
+  }
+  .evSyn_check_count(B, "B", min = 2L, what = "the number of bootstrap draws")
+  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || is.na(seed))) {
+    stop("\nrestriktor ERROR: The argument 'seed' should be a single number (or NULL).", call. = FALSE)
+  }
+  # The state of the random number generator of the user is restored on exit 
+  # (also when 'seed' is used), see con_rng_state().
+  old_rng <- con_rng_state()
+  on.exit(con_rng_restore(old_rng), add = TRUE)
   if (!is.null(seed)) set.seed(seed)
 
   type_label <- toupper(object$type)
@@ -76,6 +88,20 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
   }
   if (is.null(sw)) sw <- rep(1 / S, S)
   sw <- sw / sum(sw)
+  # The labels of the rows must be unique (they are the levels of a factor), 
+  # and differ from the label of the aggregated result.
+  pooled_label <- "Aggregated (pooled)"
+  if (anyDuplicated(as.character(st_names)) > 0L) {
+    stop("\nrestriktor ERROR: The names of the ", units, " in the evSyn object must be unique for the ",
+         "forest plot; the following name(s) are used more than once: ",
+         paste(sQuote(unique(as.character(st_names)[duplicated(as.character(st_names))]), FALSE), collapse = ", "),
+         ". Specify unique names via the argument 'study_names' of evSyn().", call. = FALSE)
+  }
+  if (pooled_label %in% trimws(as.character(st_names))) {
+    stop("\nrestriktor ERROR: The name ", sQuote(pooled_label, FALSE), " is used for the aggregated ",
+         "result in the forest plot, so it cannot be used as the name of one of the ", units, 
+         ". Specify another name via the argument 'study_names' of evSyn().", call. = FALSE)
+  }
 
   # Study-specific CIs (goric_CI); as the study-specific weights in evSyn, the 
   # study-specific ratios do not include the prior IC weights (priorICweights);
@@ -145,10 +171,13 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
   pooled_note <- NULL
   ci_p <- NULL
   if (type_ev == "average") {
-    pooled_note <- paste0("No CI for the aggregated ratio, since the ", units,
-                          " (multiple analyses of the same data) are dependent.")
+    # Deliberately no CI in the plot: the analyses (of the same data) are 
+    # dependent, so the CI of the aggregated ratio rests on an assumption about 
+    # that dependence (see evSyn_CI(), which gives such a CI; argument 'rho').
+    pooled_note <- paste0("No CI is shown for the aggregated ratio, since the ", units,
+                          " (multiple analyses of the same data) are dependent (see evSyn_CI()).")
   } else if (!is.null(object$CI) && isTRUE(all.equal(object$CI$level, level)) &&
-             object$CI$method == method_aggregated) {
+             identical(object$CI$method, method_aggregated)) {
     ci_p <- object$CI
   } else {
     ci_p <- evSyn_CI(object, level = level, method = method_aggregated, B = B)
@@ -158,7 +187,7 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
     lo <- up <- NA_real_
     if (!is.null(ci_p)) {
       j <- which(ci_p$ratio_weights$model == best & ci_p$ratio_weights$vs == k)
-      lo <- ci_p$ratio_weights$lower[j]; up <- ci_p$ratio_weights$upper[j]
+      if (length(j) == 1L) { lo <- ci_p$ratio_weights$lower[j]; up <- ci_p$ratio_weights$upper[j] }
     }
     data.frame(comparison = paste0(best, " vs. ", k), label = "Aggregated (pooled)", kind = "pooled",
                ratio = unname(fin), lower = lo, upper = up, same_fit = FALSE, study_weight = NA_real_,

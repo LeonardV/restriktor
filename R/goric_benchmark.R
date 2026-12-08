@@ -596,8 +596,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
         #safeguard_desc <- "the unconstrained model"
         #fallback_reason <- "the best-supported (highest GORIC(A) weight) of the specified hypotheses"
         message(
-          "\nrestriktor Message: The preferred hypothesis is the unconstrained.",
-          "The 'No inequalities' population is based on the best hypothesis of the specified ones.",
+          "\nrestriktor Message: The preferred hypothesis is the unconstrained. ",
+          "The 'No inequalities' population is based on the best hypothesis of the specified ones. ",
           "Supply your own 'pop_est' argument if you want a different 'No inequalities' population estimate."
         )
       }
@@ -642,8 +642,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   }
   
   if (ncol(pop_est) != length(est_sample)) {
-    stop(paste("\nrestriktor ERROR:The number of columns in pop_est (", ncol(pop_est), 
-               ") does not match the length of est_sample (", length(est_sample), ").", sep = ""), .call = FALSE)
+    stop(paste("\nrestriktor ERROR: The number of columns in pop_est (", ncol(pop_est), 
+               ") does not match the length of est_sample (", length(est_sample), ").", sep = ""), call. = FALSE)
   }
   
   rnames <- row.names(pop_est)
@@ -668,7 +668,15 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   sample_size_note <- NULL
   N_model <- NULL
   if (!is.null(object$model.org)) {
-    N_model <- tryCatch(stats::nobs(object$model.org), error = function(e) NULL)
+    # With missing = "fiml" in goric(), the covariance matrix of the estimates
+    # is based on the FIML sample size (all cases), not on the number of
+    # complete cases of the fitted model.
+    fiml_N <- object$objectList[[1]]$fiml$N
+    N_model <- if (!is.null(fiml_N)) {
+      fiml_N
+    } else {
+      tryCatch(stats::nobs(object$model.org), error = function(e) NULL)
+    }
     if (!(is.numeric(N_model) && length(N_model) == 1L && is.finite(N_model) && N_model > 0)) {
       N_model <- NULL
     }

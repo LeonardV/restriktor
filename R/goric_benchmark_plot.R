@@ -131,7 +131,11 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
     quantile(x, probs = percentiles, names = TRUE, na.rm = TRUE)
   })
   
-  percentile_df <- data.frame(Group = percentile_df$Group, percentile_df$Value, check.names = FALSE)
+  # One column per percentile, also when there is only one percentile (then,
+  # aggregate() returns a vector instead of a matrix).
+  percentile_values <- matrix(percentile_df$Value, ncol = length(percentiles))
+  colnames(percentile_values) <- paste0(percentiles * 100, "%")
+  percentile_df <- data.frame(Group = percentile_df$Group, percentile_values, check.names = FALSE)
   
   n_plots <- ncol(DATA[[1]])
   first_group <- levels(factor(df_long$Group))[1:n_plots]
@@ -229,7 +233,7 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
   }))
   
   # 
-  percentile_values <- as.numeric(df_subset[, paste0(percentiles*100, "%")][1, ])
+  percentile_values <- as.numeric(df_subset[, paste0(percentiles*100, "%"), drop = FALSE][1, ])
   #percentile_labels <- paste0("[", percentiles * 100, "]th Percentile = ", sprintf("%.3f", percentile_values))
   percentile_labels <- paste0(percentiles * 100, "th Percentile = ", sprintf("%.3f", percentile_values))
   formatted_sample_value <- sprintf("Sample Value = %.3f", unique(df_subset$sample_value)[1])

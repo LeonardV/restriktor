@@ -112,8 +112,7 @@ analysis-specific log ratios and \eqn{B} their (between-analysis) variance. The 
 shared by all analyses and is not part of this interval.
 
 With few studies, the heterogeneity (\eqn{\tau}) is estimated imprecisely, and so is the prediction
-interval. In a simulation study (available in the folder \code{experiments/coverage_PI} of the source
-code; 5, 10, or 20 studies of varying size, without and with heterogeneity, and with and without studies at
+interval. In a simulation study (5, 10, or 20 studies of varying size, without and with heterogeneity, and with and without studies at
 the ceiling), the coverage of the 95\% prediction interval for the observed ratio in a new study ranged from
 .90 to 1.00 (somewhat conservative without heterogeneity). The probability that a new study favours the best
 hypothesis is an approximation: it deviated up to about .15 from the observed proportions (too low for a

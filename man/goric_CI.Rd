@@ -41,7 +41,7 @@ goric_CI(object, level = 0.95, method = c("invert", "boot", "delta", "mc"),
   \code{"estimates"} for the GORICA(C).}
   \item{nsim}{the number of Monte Carlo draws when \code{method = "mc"}.}
   \item{B}{the number of draws when \code{method = "boot"} or \code{"invert"} (default 1000; also used in \code{\link{goric}}).}
-  \item{seed}{an optional seed (for \code{method = "mc"} or \code{"boot"}).
+  \item{seed}{an optional seed (for \code{method = "mc"}, \code{"boot"}, or \code{"invert"}).
   Note that this sets the seed of the global random number generator.}
   \item{tol}{tolerance used to determine whether two hypotheses have the same
   maximum order-restricted log likelihood (i.e., loglik in \code{\link{goric}}) in the sample, that is,
@@ -220,8 +220,7 @@ goric_CI(object, level = 0.95, method = c("invert", "boot", "delta", "mc"),
   .95 for \code{"boot"}, and .96 to .98 for \code{"invert"}.
 
   A larger simulation study (three parameters; true values inside, on the boundary of, 
-  and outside the hypotheses; \eqn{n} = 25, 100, 400 per group; available in the folder 
-  \code{experiments/coverage_CI} of the source code) showed coverages of .94 to .97 for 
+  and outside the hypotheses; \eqn{n} = 25, 100, 400 per group) showed coverages of .94 to .97 for 
   the inversion CIs (where these apply) and .93 to .99 for the bootstrap CIs of a hypothesis 
   versus its complement or the unconstrained hypothesis. Notably, for two order-restricted 
   hypotheses that overlap at a boundary (e.g., \eqn{\mu_1 > \mu_2 > \mu_3} versus 
@@ -290,8 +289,11 @@ fit <- lm(y ~ -1 + g)
 
 out <- goric(fit, hypotheses = list(H1 = "ga < gb < gc", H2 = "ga < gb"))
 
+## Default (method = "invert"): inversion CIs where these apply, bootstrap CIs otherwise
+goric_CI(out, seed = 42)
+
 ## Analytic CIs (casewise approach, since type = "goric")
-goric_CI(out)
+goric_CI(out, method = "delta")
 
 ## Parametric-bootstrap CIs
 \donttest{

@@ -161,7 +161,10 @@ xlab_unordered = NULL, angle_x = 30, \dots)
     \item{\code{"ll_pt"}}{Indicates that the input consists of log-likelihoods and penalty values. Invokes the \code{evSyn_LL()} function.}
     \item{\code{"icvalues"}}{Indicates that the input consists of IC values. Invokes the \code{evSyn_ICvalues()} function.}
     \item{\code{"icweights"}}{Indicates that the input consists of information criterion (IC) weights. Invokes the \code{evSyn_ICweights()} function.}
-    \item{\code{"icratios"}}{Indicates that the input consists of IC weights ratios (versus a reference hypothesis / central theory). Invokes the \code{evSyn_ICratios()} function.}
+    \item{\code{"icratios"}}{Indicates that the input consists of IC weights ratios (versus a reference hypothesis / central theory). Invokes the \code{evSyn_ICratios()} function. 
+    The reference hypothesis does not have to be part of the set of hypotheses, nor to be the same in every study: if not all studies 
+    contain a ratio of 1 for one and the same hypothesis, the ratios are rescaled to a common reference hypothesis from the set (with a message). 
+    This does not affect the (cumulative and final) IC weights and their ratios.}
     \item{\code{"gorica"}}{Indicates that the input is of class goric from the \code{goric} function. Invokes the \code{evSyn_gorica()} function.}
     \item{\code{"escalc"}}{Indicates that the input is of class escalc from the \pkg{metafor} package (or a regular data.frame using the same labelling). Invokes the \code{evSyn_escalc()} function.}
   }
@@ -441,7 +444,12 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   (\code{CI = TRUE} or \code{\link{evSyn_CI}}) are based on Rubin's rules. This is not meant for different 
   analyses of the same data (e.g., a multiverse analysis). Alternatively, the MI estimates (i.e., the estimates pooled over the imputed data sets) and their 
   covariance matrix (the total covariance matrix from Rubin's rules) can be used as input to 
-  \code{\link{goric}}.}
+  \code{\link{goric}}.
+  Only for estimates and their covariance matrices as input (\code{evSyn_est} and \code{evSyn_escalc}),
+  additional arguments are passed on to \code{\link{goric}} (e.g., \code{Heq} or \code{mix_weights}).
+  For the other types of input, an argument that is not an argument of the \code{evSyn_xxx} function used
+  (e.g., a misspelled argument name, or \code{penalty_factor} with IC values as input) gives an error,
+  instead of being ignored.}
 }
 
 \details{

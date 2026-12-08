@@ -100,14 +100,15 @@ agreement with that hypothesis; reported as \code{n_same_loglik}, the number of 
 in which this holds): the differences in GORICA values are then not normally
 distributed and the normal-based CIs are too narrow. Notably, when a hypothesis is
 contained in the other one (e.g., in the unconstrained hypothesis), the ratio of
-weights has a maximum (determined by the difference in penalties), which then also
-bounds the CI.
+weights has a maximum (determined by the difference in penalties). The percentile
+bootstrap CIs (\code{boot_type = "percentile"}) respect this bound; the centered
+bootstrap CIs (the default from 5 studies onwards) and the normal-based CIs do not,
+so their limits can lie beyond it.
 
 The bootstrap distribution of a difference in GORICA values is shifted relative to its sampling 
 distribution (by roughly the number of active constraints per study). In one study, this shift is 
 small relative to the spread, but in the aggregated results the shifts add up over the studies, whereas 
-the spread grows only with the square root of the number of studies. In a simulation study (available 
-in the folder \code{experiments/coverage_CI} of the source code), the percentile CIs had a coverage of 
+the spread grows only with the square root of the number of studies. In a simulation study, the percentile CIs had a coverage of 
 about .95 or higher with 3 studies, but undercovered with 10 studies (down to about .75, mainly for 
 the best hypothesis versus the failsafe hypothesis), which the centered CIs largely corrected (coverage 
 .96 to 1.00 with 10 studies). With few studies, the centered CIs can be somewhat too narrow in some 
@@ -172,10 +173,6 @@ inaccurate when hypotheses have the same maximum order-restricted log likelihood
 data sets. Alternatively, the MI estimates (i.e., the estimates pooled over the imputed data sets with 
 Rubin's rules) and their covariance matrix (the total covariance matrix from Rubin's rules) can be used as 
 input to \code{\link{goric}} (via \code{VCOV}); this evaluates the hypotheses once, on the pooled estimates.
-
-A more exact alternative, which would not need \code{rho}, is a joint case bootstrap (re-running all 
-analyses on the same bootstrap samples of the cases), which requires the data (e.g., fitted models on the 
-same data frame); this is not (yet) available.
 }
 
 \subsection{Dependent studies (\code{cluster} in \code{evSyn})}{

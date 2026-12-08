@@ -41,8 +41,7 @@
 #   to its sampling distribution (by roughly the number of active constraints 
 #   per study). In one study, this shift is small relative to the spread, but 
 #   in aggregated results the shifts add up over the studies (growing with S), 
-#   whereas the spread grows with sqrt(S). In a simulation study (see 
-#   experiments/coverage_CI), the percentile CIs had a coverage of about .95 
+#   whereas the spread grows with sqrt(S). In a simulation study, the percentile CIs had a coverage of about .95 
 #   (or higher) with S = 3 studies, but undercovered with S = 10 studies 
 #   (down to about .75), which the centered CIs (largely) corrected. Hence, by 
 #   default (boot_type = "auto"), the centered CIs are used from S = 5 studies 

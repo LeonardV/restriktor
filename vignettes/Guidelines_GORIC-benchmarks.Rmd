@@ -342,7 +342,7 @@ times more supported than its complement. The probability that $H_1$ is not the 
 `r round(100*benchmarks_1c$error_prob_pref_hypo, 2)`% (namely, the goric.weight for the complement of $H_1$, which is also given in the benchmark output by `$error_prob_pref_hypo`, that is, the `Error probability Preferred Hypothesis vs. complement`). This already gives insight into the (un)certainty and, therefore, helps in qualifying the results. Additionally, the benchmarks can help:
 
 Based on the benchmarks, you can check how plausible your finding is (given the assumed population parameters and given the sample size).
-If you want to compare your results with the situation in which one or more equalities hold true, use a null population (here, the 'No inequalities' population, in which the three means are equal). Then, you obtain insight into how (un)likely / how extreme your finding (based on inequalities) is.^[Note that the benchmarks are based on the GORICA, not GORIC. Therefore, in case you used the GORIC, the reported sample value in the benchmark output may differ somewhat from your finding (in the goric output). For those interested: This has to do with using a different scaling of the covariance matrix; namely, dividing by N vs N-1.]
+If you want to compare your results with the situation in which one or more equalities hold true, use a null population (here, the 'No inequalities' population, in which the three means are equal). Then, you obtain insight into how (un)likely / how extreme your finding (based on inequalities) is.^[Note that the benchmarks are based on the GORICA, not GORIC. Therefore, in case you used the GORIC, the reported sample value in the benchmark output may differ somewhat from your finding (in the goric output). For those interested: The GORIC uses the log-likelihood of the model, in which the residual variance is re-estimated under each hypothesis; while the GORICA uses a normal approximation of it, based on the estimates and their (fixed) covariance matrix.]
 
 When assuming that there is no effect in the population (i.e., under the null), that is, all three group means are equal, the ratio of GORIC(A) weights of $H_1$ versus its complement (i.e., `r round(benchmarks_1c$benchmarks$ratio_goric_weights[[1]][1, "Sample"], 2)`) is larger than the 95th percentile (i.e., `r round(benchmarks_1c$benchmarks$ratio_goric_weights[[1]][1, "95%"], 2)`); it is even at the `r benchmarks_1c$pctl_Sample$ratio_goric_weights[[1]][1, 1]`th percentile of that distribution.
 Hence, our finding is very extreme if the null would be true. Using the table with cut-off values above, this indicates that there is very large (tremendous) support, when assuming no population effect size (given a group size of 40 for each of the 3 groups).
@@ -600,7 +600,7 @@ est <- coef(fit_border)
 pop_est <- matrix(c(
                   mean(est[1:3]), mean(est[1:3]), mean(est[1:3]),
                   mean(est[1:2]), mean(est[1:2]), est[3],
-                  mean(est[1:2]), est[2], mean(est[1:2]),
+                  mean(est[c(1,3)]), est[2], mean(est[c(1,3)]),
                   est[1], mean(est[2:3]), mean(est[2:3]),
                   
                   est[1], est[2], est[3]
@@ -627,7 +627,7 @@ print(benchmarks_1c_border_allpos, output_type = "rlw", color = FALSE) # Rmd fil
 plot(benchmarks_1c_border_allpos, output_type = "rlw", log_scale = TRUE)
 ```
 
-In this example -- as can be seen from both the tables and the plots -- the difference in log-likelihood values and the ratio of log-likelihood weights lies between the 5th and the 95th percentile of the corresponding benchmarks (for all null populations).
+In this example -- as can be seen from both the tables and the plots -- the difference in log-likelihood values and the ratio of log-likelihood weights lies between the 5th and the 95th percentile of the corresponding benchmarks (for all null populations, except 'PE_13eq'; in that population, the means of groups 1 and 3 are equal, which is not a boundary of $H_1$).
 Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are close (i.e., their loglik weights ratio is close to 1 and their difference is close to 0). Possibly, one can also conclude that there is a bit more support for a boundary hypothesis in which either the first two or the last two means are the same (because the sample value is less extreme for those orderings, that is, the sample value is the closest to the 50th percentile of those null distributions).
 
 Hence, we found that there is support for a boundary hypothesis (or even two). This means that we should not label the height of the support for $H_1$ versus its complement, because this is now bounded. Notably, one can still say that $H_1$ is the preferred hypothesis out of the set of $H_1$ and its complement. Additionally, one could evaluate one or more boundary hypotheses, to have extra information for future research.
@@ -711,7 +711,7 @@ est <- coef(fit_border_200)
 pop_est <- matrix(c(
                   mean(est[1:3]), mean(est[1:3]), mean(est[1:3]),
                   mean(est[1:2]), mean(est[1:2]), est[3],
-                  mean(est[1:2]), est[2], mean(est[1:2]),
+                  mean(est[c(1,3)]), est[2], mean(est[c(1,3)]),
                   est[1], mean(est[2:3]), mean(est[2:3]),
                   
                   est[1], est[2], est[3]
@@ -736,7 +736,7 @@ print(benchmarks_1c_border_allpos_200, output_type = "rlw", color = FALSE) # Rmd
 plot(benchmarks_1c_border_allpos_200, output_type = "rlw", log_scale = T)
 ```
 
-Also in this example, with a much higher sample size, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights lies between the 5th and the 95th percentiles of the corresponding benchmarks (for all null populations). Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are close (i.e., their loglik weights ratio is close to 1 and their loglik difference is close to 0).   Additionally, the sample value is closest to the 50th percentile of the null distributions in which group means 1 and 2 ('PE_12eq') or group means 2 and 3 ('PE_23eq') are the same. Here, these two cannot really be distinguished based on the benchmarks; the sample means (`r paste(sprintf('%.3f', coef(fit_border_200)), collapse = ', ')`) suggest that it is more likely that group means 1 and 2 are the same.
+Also in this example, with a much higher sample size, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights lies between the 5th and the 95th percentiles of the corresponding benchmarks (for all null populations, except 'PE_13eq'). Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are close (i.e., their loglik weights ratio is close to 1 and their loglik difference is close to 0).   Additionally, the sample value is closest to the 50th percentile of the null distributions in which group means 1 and 2 ('PE_12eq') or group means 2 and 3 ('PE_23eq') are the same. Here, these two cannot really be distinguished based on the benchmarks; the sample means (`r paste(sprintf('%.3f', coef(fit_border_200)), collapse = ', ')`) suggest that it is more likely that group means 1 and 2 are the same.
 
 
 
@@ -754,7 +754,7 @@ est <- coef(fit)
 pop_est <- matrix(c(
                   mean(est[1:3]), mean(est[1:3]), mean(est[1:3]),
                   mean(est[1:2]), mean(est[1:2]), est[3],
-                  mean(est[1:2]), est[2], mean(est[1:2]),
+                  mean(est[c(1,3)]), est[2], mean(est[c(1,3)]),
                   est[1], mean(est[2:3]), mean(est[2:3]),
 
                   est[1], est[2], est[3]
@@ -858,7 +858,7 @@ est <- coef(fit_200)
 pop_est <- matrix(c(
                   mean(est[1:3]), mean(est[1:3]), mean(est[1:3]),
                   mean(est[1:2]), mean(est[1:2]), est[3],
-                  mean(est[1:2]), est[2], mean(est[1:2]),
+                  mean(est[c(1,3)]), est[2], mean(est[c(1,3)]),
                   est[1], mean(est[2:3]), mean(est[2:3]),
                   
                   est[1], est[2], est[3]

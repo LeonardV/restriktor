@@ -37,6 +37,10 @@ options(width = 200)
 # The package is loaded here already, since its data sets are used before
 # the (visible) code in which the package is loaded.
 library(restriktor)
+# metafor and metadat (data of Example 2) are suggested packages:
+# the code that needs them is only run when they are installed
+has_metafor <- requireNamespace("metafor", quietly = TRUE) &&
+  requireNamespace("metadat", quietly = TRUE)
 ```
 
 
@@ -258,6 +262,17 @@ In this example, the conclusion will not change when one of the studies is left 
 
 ## Example 2: Comparing surgical and non-surgical treatments for periodontal disease
 
+`r if (!has_metafor) "*Note: the R packages metafor and metadat are not installed. Therefore, the code from here on is shown but not run, and its results are not available.*"`
+
+```{r, include=FALSE}
+# From here on, all code uses the data of Example 2: without metafor and metadat,
+# the chunks are not run and the results in the text are replaced by a remark
+knitr::opts_chunk$set(eval = has_metafor)
+if (!has_metafor) {
+  knitr::knit_hooks$set(evaluate.inline = function(code, envir) "(not available)")
+}
+```
+
 
 &nbsp;
 
@@ -469,7 +484,7 @@ As an example, one could change the x-axis colors based on the value(s) of anoth
 # Next, we set the colors based on two subgroups of studies,
 # those published before 1983 (dark-gray) and those published that year or later (black):
 evSynplot <- plot(results_Set1)
-cols_subgroup <- ifelse(dat$year < 1983, "darkgray", "black")
+cols_subgroup <- ifelse(dat[dat$outcome=="AL",]$year < 1983, "darkgray", "black") # one year per study
 library(ggplot2)
 evSynplot_subgroup <- evSynplot + theme(axis.text.x = element_text(colour = cols_subgroup))
 evSynplot_subgroup
@@ -657,7 +672,10 @@ leave1out_Set2$OverallGoricaWeights
 ```
 
 In this example, the results are not sensitive to the choice of set of studies:
-For all configurations, H1 (i.e., $H_{minAbsES}$) is the best hypothesis (or better: central theory), and it receives full support.
+For all configurations, H1 (i.e., $H_{minAbsES}$) is the best hypothesis (or better: central theory), and its overall GORICA weight varies between 
+`r round(min(leave1out_Set2$OverallGoricaWeights[,1]), digits = 3)`
+and 
+`r round(max(leave1out_Set2$OverallGoricaWeights[,1]), digits = 3)`.
 
 
 &nbsp;
@@ -909,8 +927,9 @@ Hypo_studies <- list(Hpos = H1, Hneg = H2)
 # If you have study-specific sets for your 3 studies,
 # then you should specify 3 lists in one list.
 #
-# Note that the order of hypotheses in the set matters,
-# as well as the labeling of the central theories.
+# Note that the labeling of the central theories matters:
+# hypotheses with the same name are combined, whatever their order in the set.
+# Only when the hypotheses have no names, they are combined by their order in the set.
 # The labeling of the hypotheses sets does not matter.
 #
 # You can use one of the following:
@@ -947,7 +966,8 @@ Hypo_studies <- list(list(Hpos = H1_St1, Hneg = H2_St1),
 Hypo_studies <- list(list(Hpos = H1_St1, Hneg = H2_St1), 
                      list(Hpos = H1_St2, Hneg = H2_St2),
                      list(Hneg = H1_St3, Hpos = H2_St3))
-# Note: The order of hypotheses in the sets should be the same.
+# Note: The hypotheses are combined by name (without a warning);
+# so, here, H1_St3 is combined with H2_St1 and H2_St2.
 ```
 
 ```{verbatim}

@@ -18,6 +18,16 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
          "'escalc') or on goric objects (input type 'gorica'); for the other input types, there is no information about the sampling variability.",
          call. = FALSE)
   }
+  # Two-level evidence synthesis (evSyn(..., cluster = , dependence = "cluster")):
+  # the order, names, and weights in the object are those of the clusters, 
+  # while goric_studies contains the studies; not supported here.
+  if (!is.null(object$cluster_info) && identical(object$cluster_info$dependence, "cluster") &&
+      object$cluster_info$n_clusters < object$cluster_info$n_studies) {
+    stop("\nrestriktor ERROR: The forest plot is not available for a two-level evidence synthesis ",
+         "(evSyn(..., cluster = , dependence = 'cluster')), since the study-specific results in the ",
+         "evSyn object are then those of the clusters. Use dependence = 'rve' or evSyn() without 'cluster'.", 
+         call. = FALSE)
+  }
   method_study  <- match.arg(method_study)
   method_aggregated <- match.arg(method_aggregated)
   if (!is.null(seed)) set.seed(seed)

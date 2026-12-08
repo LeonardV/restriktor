@@ -48,7 +48,11 @@ goric_arima <- function(object, ...) {
     stop("\nrestriktor ERROR: the object must be of class 'Arima' (from stats::arima()).",
          call. = FALSE)
   }
-  goric.Arima(object, ...)
+  # evaluated in the frame of the caller, such that the data are looked up
+  # there (as with goric(object, ...))
+  cl <- sys.call()
+  cl[[1L]] <- goric.Arima
+  eval(cl, parent.frame())
 }
 
 
@@ -281,7 +285,13 @@ arima_interface <- function(object, y = NULL, xreg = NULL, envir = parent.frame(
     refit <- function(ynew) {
       f <- stats::arima(ynew, order = c(p, 0, q), include.mean = include_mean,
                         xreg = if (m) X else NULL, method = method)
-      if (f$code != 0) NULL else f
+      if (f$code != 0) return(NULL)
+      # store the data (and method) in the call, such that they can be retrieved
+      # from the refitted object (e.g., for the GORIC in benchmark_tsme())
+      f$call$x <- ynew
+      if (m) f$call$xreg <- X
+      f$call$method <- method
+      f
     }
   }
 

@@ -87,8 +87,11 @@ penalty_goric <- function(Amat, meq, LP, correction = FALSE,
   }
   
   if (all(Amat == 0)) { 
-    lPT_values <- ifelse(correction, num_cols, 0:num_cols)
-    return(compute_PT(lPT_values))
+    # no restrictions: all num_cols parameters are free (with probability 1)
+    if (correction) {
+      return(small_sample_PT(num_cols, sample.nobs, n_nuis, n_resp))
+    }
+    return(n_nuis + num_cols)
   }
   
   switch(method,

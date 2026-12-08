@@ -511,6 +511,31 @@
   args
 }
 
+# Helper: the evSyn_xxx() functions that do not pass '...' on to goric() 
+# (evSyn_LL(), evSyn_ICvalues(), evSyn_ICweights(), evSyn_ICratios(); and 
+# evSyn_gorica() via evSyn_LL()) should not ignore arguments in '...' silently: 
+# e.g., a misspelled argument name (study_weigths) would otherwise lead to 
+# another analysis than intended, without any notice. (For estimates as input, 
+# goric() gives an error for unknown arguments.)
+# 'allowed': arguments that evSyn() passes on and handles itself (CI = TRUE 
+# gives a message in evSyn() for these types of input).
+.evSyn_check_dots <- function(dots, allowed = c("CI", "CI_level", "CI_B")) {
+  if (length(dots) == 0L) return(invisible(TRUE))
+  nms <- names(dots)
+  if (is.null(nms)) nms <- rep("", length(dots))
+  if (any(!nzchar(nms))) {
+    stop("\nrestriktor ERROR: ", sum(!nzchar(nms)), " unnamed argument(s) cannot be matched; ",
+         "please specify the arguments (other than 'object') by name.", call. = FALSE)
+  }
+  unknown <- setdiff(nms, allowed)
+  if (length(unknown) > 0L) {
+    stop("\nrestriktor ERROR: Unknown argument(s) for this type of input: ", 
+         paste(unknown, collapse = ", "), ". Please check the spelling; note that not all ",
+         "arguments are available for each type of input (see ?evSyn).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 # Helper: check and match the argument 'order_studies': "input_order",
 # "ascending", "descending", or a numeric vector (a permutation of 1:S; see
 # .validate_order_studies()).
@@ -750,6 +775,13 @@ evSyn <- function(object, input_type = NULL, ...) {
   priorICweights_study
 }
 
+# Helper: is an element of 'hypotheses' a set of hypotheses (for one study)?
+# A hypothesis in matrix form, list(constraints = , rhs = , neq = ), is a list 
+# as well, but it is one hypothesis (as in goric()), not a set of hypotheses.
+.evSyn_is_hypo_set <- function(h) {
+  is.list(h) && !any(tolower(names(h)) %in% c("constraints", "rhs", "neq"))
+}
+
 evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
                       type_ev = c("added", "equal", "average"), 
                       comparison = c("unconstrained", "complement", "none"),
@@ -767,7 +799,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   comparison_missing <- missing(comparison)
   .check_penalty_factor(penalty_factor)
   if (comparison_missing) {
-    if (length(hypotheses) == 1) {
+    if (length(hypotheses) == 1 && !.evSyn_is_hypo_set(hypotheses[[1]])) {
       comparison <- "complement"
     } else {
       comparison <- "unconstrained"
@@ -865,7 +897,8 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   study_weights_S <- S * study_weights / sum(study_weights)
   
   # Ensure hypotheses are nested
-  if (!all(vapply(hypotheses, is.list, logical(1)))) {
+  # (a hypothesis in matrix form is a list as well, but not a set of hypotheses)
+  if (!all(vapply(hypotheses, .evSyn_is_hypo_set, logical(1)))) {
     hypotheses <- rep(list(hypotheses), S)
   }
   
@@ -980,7 +1013,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     if (!is.null(element_hypo_names) && !all(unlist(check_name_in_list))) {
       l_hnames <- vapply(list_hypo_names, function(x) paste0("(", x, ")", collapse = ', '), character(1))
       warning(sprintf(
-        "\nrestriktor WARNING: The hypothesis names (%s) within each hypothesis set must be identical and appear in the same order. ",
+        "\nrestriktor WARNING: The hypothesis names (%s) must be the same in each hypothesis set (the order may differ). ",
         paste(l_hnames, collapse = " and ")
       ),
       "Renaming hypotheses to 'H1', 'H2', ... instead.",
@@ -1330,8 +1363,9 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
       ratio.weight_mu[] <- sweep(ratio.weight_mu, 2, 
                                  priorICweights / priorICweights[NrHypos_incl], "*")
     } else if (comparison == "complement") {
-      # ratio of IC weights of the hypothesis versus its complement
-      ratio.weight_mu[] <- ratio.weight_mu * priorICweights[1] / priorICweights[2]
+      # ratio of IC weights of the hypothesis (the one before the complement;
+      # not Heq, which comes first when Heq = TRUE) versus its complement
+      ratio.weight_mu[] <- ratio.weight_mu * priorICweights[NrHypos_incl - 1L] / priorICweights[NrHypos_incl]
     }
   }
   
@@ -1397,6 +1431,9 @@ evSyn_LL <- function(object, ..., PT = list(),
                      study_names = c(),
                      study_weights = NULL,
                      penalty_factor = 2) {
+  
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
   
   .check_penalty_factor(penalty_factor)
   
@@ -1716,6 +1753,9 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
                            study_names = c(),
                            study_weights = NULL) {
   
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
+  
   if (missing(type_ev)) 
     type_ev <- "added"
   type_ev <- .evSyn_type_ev_IC(type_ev, "IC values")
@@ -1955,6 +1995,9 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
                             study_names = c(),
                             study_weights = NULL) {
   
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
+  
   if (missing(type_ev)) 
     type_ev <- "added"
   type_ev <- .evSyn_type_ev_IC(type_ev, "IC weights")
@@ -2136,7 +2179,7 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
     # s = 1 (study 1)
     CumulativeWeights[1, ] <- priorICweights * Weights[1,] / sum(priorICweights * Weights[1,])
     for (s in seq_len(S)[-1]) { # (no iterations when S = 1)
-      stW <- (study_weights[1:s] / sum(study_weights[1:s]))
+      stW <- (study_weights_S[1:s] / sum(study_weights_S[1:s])) # study_weights_S follows the (re-)ordered studies
       # The product of the weights (to the power of the study weights) is 
       # computed on the log scale (as a sum of logs): a product of very small 
       # weights would otherwise underflow to 0 (and give NaN).
@@ -2206,6 +2249,9 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
                            study_names = c(),
                            study_weights = NULL) {
   
+  # arguments in '...' are not used: do not ignore them silently
+  .evSyn_check_dots(list(...))
+  
   if (missing(type_ev)) 
     type_ev <- "added"
   type_ev <- .evSyn_type_ev_IC(type_ev, "ratios of IC weights")
@@ -2244,11 +2290,21 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   # Which hypothesis is the best, for each study
   #
   # Note that because of a previous step, each study will have at least one 1
+  # (when the type of input is determined by evSyn(); not necessarily when 
+  # input_type = "icratios" is specified, see below).
   # So, for each study, determine for which hypothesis/-es there is a one:
   refHypo_s <- lapply(object, function(x){unname(which(x == 1))})
   # Candidates for Href: the hypotheses with a ratio of 1 in the first study.
   # Href is the first candidate that has a ratio of 1 in all studies.
   candidates <- refHypo_s[[1]]
+  # No ratio of exactly 1 in the first study (e.g., ratios versus a hypothesis 
+  # that is not in the set, or rounded ratios): use the first hypothesis with 
+  # positive, finite ratios in all studies (if any; otherwise, the first one) 
+  # as Href. Only the mutual ratios matter for the evidence synthesis.
+  if (length(candidates) == 0L) {
+    usable <- which(colSums(!(is.finite(Weights) & Weights > 0)) == 0)
+    candidates <- if (length(usable) > 0L) unname(usable[1]) else 1L
+  }
   common <- candidates[vapply(candidates, function(h) {
     all(vapply(refHypo_s, function(x) h %in% x, logical(1)))
   }, logical(1))]
@@ -2264,7 +2320,12 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
     # must be rescaled as well; otherwise the study-specific ratios (GwRatio_m)
     # and IC differences (ICdiff_m, Cumulative_ICdiff) are not versus Href.
     Weights <- Weights / Weights[, Href]
-    message("\nrestriktor Message: Not all studies used the same reference hypothesis. \n",
+    message("\nrestriktor Message: ", 
+            if (any(lengths(refHypo_s) == 0L)) {
+              "Not all studies contain a ratio of exactly 1 (i.e., the reference hypothesis is not part of the set of hypotheses, or the ratios are rounded). \n"
+            } else {
+              "Not all studies used the same reference hypothesis. \n"
+            },
             "Now, evidence synthesis is done using Href = ", hypo_names[Href],
             " as the reference hypothesis (i.e., all ratios are now versus ", hypo_names[Href], "). \n",
             "Note that the choice for Href does not affect the ratio of final IC weights.")
@@ -2693,9 +2754,17 @@ evSyn_escalc <- function(data, yi_col = "yi", vi_cols = "vi",
                          outcome_col = NULL, ...) {
   
   if (is.null(outcome_col)) {
-    message("\nrestriktor Message: By default (i.e., if 'outcome_col' is null), ", 
-            "the function assumes that the parameter label used in the hypothesis ",
-            "is 'theta' (one outcome variable).")
+    if ("outcome" %in% names(data)) {
+      # extract_est_vcov_outcomes() then uses the column 'outcome' (see below)
+      message("\nrestriktor Message: Since 'outcome_col' is null and the data contains a column ", 
+              "called 'outcome', that column is used as the outcome identifier: the parameter ",
+              "labels used in the hypothesis should be its values (", 
+              paste(sQuote(unique(data[["outcome"]]), FALSE), collapse = ", "), ").")
+    } else {
+      message("\nrestriktor Message: By default (i.e., if 'outcome_col' is null), ", 
+              "the function assumes that the parameter label used in the hypothesis ",
+              "is 'theta' (one outcome variable).")
+    }
   }
   
   results <- extract_est_vcov_outcomes(

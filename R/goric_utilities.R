@@ -111,6 +111,12 @@ VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
     N_min_k <- model.org$df.residual
     N <- N_min_k + model.org$rank
     VCOV <- as.matrix(vcov(model.org)) * N_min_k / N
+    # A glm with a fixed dispersion parameter (binomial, poisson): vcov() is
+    # the inverse information, which is not based on N - k; no rescaling.
+    if (inherits(model.org, "glm") &&
+        model.org$family$family %in% c("binomial", "poisson")) {
+      VCOV <- as.matrix(vcov(model.org))
+    }
   } else if (!is.null(model.org$x) && !is.null(model.org$rank)) { 
     # Note: In rlm object model.org$df.residual is NA
     # Use cov.mx based on N not N-k, such that output goric and gorica are the same
@@ -138,7 +144,8 @@ VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
     message(paste0(
     "\nrestriktor Message: The (specified) 'sample_nobs' (or its sum = ", sample_nobs, 
     ") differs from the sample size determined from the fitted model (", N, "). ",
-    "The unbiased covariance matrix is computed using the model-based value."
+    "The model-based value is used, for the unbiased covariance matrix and ",
+    "(for type = 'goricc' or 'goricac') the penalties."
     ))
   }
   

@@ -144,9 +144,13 @@ in the set and are comparable to the Akaike weights.
   (a.k.a. level probabilities) are computed based on the multivariate normal
   distribution function with additional Monte Carlo steps; if \code{"boot"},
   they are computed using parametric bootstrapping (see \code{\link{restriktor}}).
-  The accompanying arguments \code{seed}, \code{B} (the number of bootstrap draws
-  for \code{mix_weights = "boot"}), and \code{parallel}, \code{ncpus} and \code{cl}
-  are passed on as well; see \code{\link{restriktor}}.
+  The accompanying argument \code{seed} is passed on as well. The (maximum)
+  number of bootstrap draws for \code{mix_weights = "boot"} is set via
+  \code{control = list(mix_weights_bootstrap_limit = ...)}, see below (not via
+  \code{B}). For a fitted \code{lm}-type object, \code{B}, \code{parallel},
+  \code{ncpus} and \code{cl} are passed on to \code{\link{restriktor}}, but they
+  have no effect on the results of \code{goric}; with estimates as input, they
+  are not supported.
 
   Parameters passed to the truncated multivariate normal distribution. By default,
   restriktor (i.e. \code{con_weights_boot} function) uses no truncation points
@@ -228,6 +232,8 @@ in the set and are comparable to the Akaike weights.
   Then, either the unbiased covariance matrix of the estimates (based on 'N'; e.g., for an lm object) is used
   or the biased one obtained via the vcov function (e.g., for a \code{lavaan} object).
   In the latter case, a corresponding message will be printed.
+  For a binomial or poisson \code{glm}, the covariance matrix obtained via the vcov function is used as is:
+  it does not contain an estimated dispersion parameter, so there is no adjustment from 'N - k' to 'N'.
   If \code{"goricc"} or \code{"goricac"},
   then the small-sample-size correction is applied.
   
@@ -255,6 +261,8 @@ in the set and are comparable to the Akaike weights.
   This renders the (biased) restricted sample covariance matrix and not the unbiased sample covariance matrix (based on 'N').
   To obtain the unbiased one, one should make an adjustment based on samples size and the rank of the model (i.e., number of predictors including intercept);
   as shown in an example below.
+  If the estimates are named and the row and column names of \code{VCOV} are these names in another order, 
+  \code{VCOV} is put in the order of the estimates; otherwise, it is used by position.
   }
 
   \item{sample_nobs}{the number of observations, only needed if \code{type = "goricac"}. Note that,
@@ -595,8 +603,9 @@ h2 <- list(constraints = rbind(c(0, 1, 0), c(0, 0, 1)),  # x2 > 0.5 and x3 > 1
            rhs = c(0.5, 1), neq = 0)
 hypotheses <- list(H1 = h1, H2 = h2)
 
-## (c) both forms can be combined in one set
-hypotheses <- list(Ha = h1, Hb = 'x1 = x2 > x3')
+## (c) the two forms cannot be combined in one set: use either text-based
+## hypotheses or constraint matrices for all hypotheses, e.g.,
+hypotheses <- list(Ha = 'x2 > 0', Hb = 'x1 = x2 > x3')
 
 ## (d) absolute values can be used as well
 hypotheses <- list(h1 = 'abs(x1) > abs(x2) > abs(x3)')

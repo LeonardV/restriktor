@@ -3,17 +3,6 @@ capitalize_first_letter <- function(input_string) {
   paste0(toupper(substring(input_string, 1, 1)), substring(input_string, 2))
 }
 
-# used in get_results_benchmark_means()
-remove_single_value_rows <- function(data, value) {
-  rows_to_keep <- apply(data, 1, function(row) !all(row == value))
-  data[rows_to_keep, , drop = FALSE]
-}  
-
-remove_single_value_col <- function(data, value) {
-  cols_to_keep <- apply(data, 2, function(col) !all(col == value))
-  data[, cols_to_keep, drop = FALSE]
-}  
-
 # Function to filter columns based on exact matching of hypothesis_comparison
 filter_columns <- function(data, hypothesis_comparison) {
   colnames_to_keep <- sapply(hypothesis_comparison, function(hypo) {
@@ -199,9 +188,8 @@ compute_overlap_vs_observed <- function(draws_combined) {
 # vector of 1s, one per column) of named numeric vectors (named by
 # hypothesis column). Returns NULL under the same conditions as
 # compute_overlap_vs_observed() (no populations at all), or when there are
-# no columns to compare -- e.g. after remove_single_value_col() has dropped
-# every column because there is only one alternative hypothesis and it is
-# constant across draws).
+# no columns to compare -- e.g. when the preferred hypothesis is the only
+# one, so that no column is left once its self-comparison is dropped).
 compute_overlap_vs_observed_matrix <- function(draws_combined) {
   reference_name <- determine_overlap_reference(names(draws_combined))
   if (is.null(reference_name)) {
@@ -1134,41 +1122,41 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
   }
   
   
+  # Drop the preferred hypothesis' comparison with itself (row 'pref_hypo';
+  # always 1, or 0 on the log/difference scale). By position, not by value: a
+  # genuine comparison can consist of only ones (or zeros) as well, namely
+  # when (nearly) all draws are in agreement with the preferred hypothesis.
   CI_benchmarks_rgw_all_cleaned <- lapply(CI_benchmarks_rgw_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 1)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
   
   CI_benchmarks_rlw_all_cleaned <- lapply(CI_benchmarks_rlw_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 1)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
   
   CI_benchmarks_rlw_ge1_all_cleaned <- lapply(CI_benchmarks_rlw_ge1_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 1)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
-  # rgw_log/rlw_log's self-comparison row is log(1) = 0, not 1 -- clean
-  # against the 0 baseline (like ld/ld_ge0) rather than the 1 baseline used
-  # for rgw/rlw/rlw_ge1 above.
   CI_benchmarks_rgw_log_all_cleaned <- lapply(CI_benchmarks_rgw_log_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
   CI_benchmarks_rlw_log_all_cleaned <- lapply(CI_benchmarks_rlw_log_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
   CI_benchmarks_ld_all_cleaned <- lapply(CI_benchmarks_ld_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
   
   CI_benchmarks_ld_ge0_all_cleaned <- lapply(CI_benchmarks_ld_ge0_all, function(pop_es_list) {
-    remove_single_value_rows(pop_es_list, 0)
+    pop_es_list[-pref_hypo, , drop = FALSE]
   })
 
-  # remove_single_value_rows() drops the preferred hypothesis' self-comparison
-  # row from the benchmarks_* matrices above (ratio/difference vs. itself is
-  # always 1 or 0). The percentile_*_all matrices were never subject to that
-  # filter (a percentile is essentially never exactly 1 or 0), so without this
+  # The preferred hypothesis' self-comparison row is dropped from the
+  # benchmarks_* matrices above (ratio/difference vs. itself is always 1 or
+  # 0). The percentile_*_all matrices still contain that row, so without this
   # they'd have one row more than their benchmarks_* counterpart, and cbind()-ing
   # them together (e.g. in print/summary) would silently misalign rows instead
   # of erroring. Subset by rowname to keep both sets of matrices in lockstep.
@@ -1200,26 +1188,26 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
   rgw_log_combined <- lapply(rgw_combined, function(m) log(m))
   rlw_log_combined <- lapply(rlw_combined, function(m) log(m))
 
+  # Drop the preferred hypothesis' self-comparison column (by position, like
+  # the rows above).
   rgw_combined <- lapply(rgw_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 1)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   rlw_combined <- lapply(rlw_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 1)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
-  # rgw_log/rlw_log's self-column is log(1) = 0 -- trim against the 0
-  # baseline (like ld) rather than the 1 baseline used for rgw/rlw above.
   rgw_log_combined <- lapply(rgw_log_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 0)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   rlw_log_combined <- lapply(rlw_log_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 0)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   ld_combined <- lapply(ld_combined, function(pop_es_list) {
-    remove_single_value_col(pop_es_list, 0)
+    pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
   # Rate at which each alternative hypothesis's ratio-GORIC(A)-weight
@@ -1391,11 +1379,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
     # from the estimates and their covariance matrix (also when goric() was 
     # run with type = "goric(c)"), so the error probability is based on the
     # GORICA(C), like the benchmarks themselves.
-    if (object$type == 'goric') {
-      error_prob <- 1 - object$result$goric.weights[pref_hypo]
-    } else {
-      error_prob <- 1 - object$result$gorica.weights[pref_hypo]
-    }
+    error_prob <- 1 - object$result[pref_hypo, 7]
   } else {
     if (pref_hypo == nr_hypos && object$comparison == "unconstrained") {
       error_prob <- "The unconstrained (i.e., the failsafe) containing all possible orderings is preferred."
@@ -1409,33 +1393,34 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
         " (the add_Hc safeguard) is preferred."
       )
     } else {
-      H_pref <- hypos[[pref_hypo]]
-      if (is.null(object$model.org)) {
-        results_goric_pref <- goric(est, VCOV = VCOV,
-                                    hypotheses = list(H_pref = H_pref),
-                                    CI = FALSE, posthoc = FALSE,
-                                    comparison = "complement",
-                                    type = "gorica", 
-                                    # the same penalty factor as in the goric object
-                                    penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
-                                    control = control, 
-                                    ...)
+      # Row of the result of the hypothesis versus its complement (below) that
+      # contains the error probability: that of the complement.
+      row_err <- 2L
+      if (pref_hypo == nr_hypos && object$comparison == "complement") {
+        # The complement itself is the preferred one (possible here when
+        # Heq = TRUE: three rows). Then, the hypothesis itself (not Heq) is
+        # evaluated against its complement, and the error probability is the
+        # weight of the hypothesis.
+        H_pref <- hypos[[setdiff(names(hypos), "Heq")[1]]]
+        row_err <- 1L
       } else {
-        fit_data <- object$model.org
-        results_goric_pref <- goric(fit_data,
-                                    hypotheses = list(H_pref = H_pref),
-                                    CI = FALSE, posthoc = FALSE,
-                                    comparison = "complement",
-                                    type = object$type,
-                                    penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
-                                    control = control, 
-                                    ...)
+        H_pref <- hypos[[pref_hypo]]
       }
-      if (object$type == 'goric') {
-        error_prob <- results_goric_pref$result$goric.weights[2]
-      } else {
-        error_prob <- results_goric_pref$result$gorica.weights[2]
-      }
+      # 'object' is the re-computed GORICA(C) object (see the note above), so
+      # the same type (with its sample size and number of nuisance
+      # parameters) is used here.
+      results_goric_pref <- goric(est, VCOV = VCOV,
+                                  hypotheses = list(H_pref = H_pref),
+                                  CI = FALSE, posthoc = FALSE,
+                                  comparison = "complement",
+                                  type = object$type,
+                                  sample_nobs = object$sample_nobs,
+                                  nr_nuis_param = nr_nuis_param_object(object),
+                                  # the same penalty factor as in the goric object
+                                  penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
+                                  control = control,
+                                  ...)
+      error_prob <- results_goric_pref$result[row_err, 7]
     }
   }
   return(error_prob)
@@ -2166,9 +2151,11 @@ recompute_percentile_table <- function(existing_mat, combined_data, percentiles)
     new_mat <- matrix(c(sample_col, q), nrow = nrow(existing_mat))
   } else {
     # rgw/rlw/rgw_log/rlw_log/ld case: one column of draws per row (hypothesis).
-    q <- t(vapply(seq_len(nrow(existing_mat)), function(j) {
+    # (one row per hypothesis and one column per percentile, also when there
+    # is only one percentile)
+    q <- matrix(as.numeric(unlist(lapply(seq_len(nrow(existing_mat)), function(j) {
       quantile(combined_data[, j], probs = percentiles, na.rm = TRUE)
-    }, numeric(length(percentiles))))
+    }))), nrow = nrow(existing_mat), ncol = length(percentiles), byrow = TRUE)
     new_mat <- cbind(sample_col, q)
   }
   colnames(new_mat) <- c("Sample", pct_names)

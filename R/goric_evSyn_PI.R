@@ -116,7 +116,9 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
       tq <- stats::qt(probs, df = S - 1)
       lim <- mean(y) + tq * sd_pred
       bound <- .evSyn_PI_bound(same, d, tol)
-      if (!is.na(bound$side)) {
+      # truncate only if at least one analysis is at the ceiling (otherwise
+      # there is no value to truncate at)
+      if (!is.na(bound$side) && any(same)) {
         cap <- stats::median(p[same])
         lim <- if (bound$side == "upper") pmin(lim, cap) else pmax(lim, cap)
       }

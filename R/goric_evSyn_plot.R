@@ -138,57 +138,59 @@ plot.evSyn <- function(x, output_type = "gorica_weights",
   # Combine the data frames
   plot_data <- rbind(per_study_df, cumulative_df)
   plot_data$variable <- rep(rep(namesH, each = S), times = times)
-    
+
+  check_suggested("ggplot2", "plot() for evSyn objects")
+
   # Plot
-  evSynPlot <- ggplot(plot_data, aes(x = .data[['study']],
+  evSynPlot <- ggplot2::ggplot(plot_data, ggplot2::aes(x = .data[['study']],
                         y = .data[['weight']])) +
-    geom_point(size = 3, aes(color = factor(.data[['variable']], levels = namesH), shape = .data[['weight_type']])) + 
-    theme(legend.position = "bottom", 
+    ggplot2::geom_point(size = 3, ggplot2::aes(color = factor(.data[['variable']], levels = namesH), shape = .data[['weight_type']])) + 
+    ggplot2::theme(legend.position = "bottom", 
           legend.box = "vertical",
-          legend.margin=margin(unit(0, "cm"))) +
-    geom_line(data = plot_data[plot_data[['weight_type']] == "cumulative", ],
-              aes(group = .data[['variable']], color = .data[['variable']]), linewidth = 1) +
-    theme(
-      plot.margin = unit(c(1,1,1,1), "cm"),
-      legend.text = element_text(size = 12),
-      axis.text.x  = element_text(size = 12, 
+          legend.margin=ggplot2::margin(ggplot2::unit(0, "cm"))) +
+    ggplot2::geom_line(data = plot_data[plot_data[['weight_type']] == "cumulative", ],
+              ggplot2::aes(group = .data[['variable']], color = .data[['variable']]), linewidth = 1) +
+    ggplot2::theme(
+      plot.margin = ggplot2::unit(c(1,1,1,1), "cm"),
+      legend.text = ggplot2::element_text(size = 12),
+      axis.text.x  = ggplot2::element_text(size = 12, 
                                   angle = angle_x, vjust = vjust_x, hjust = hjust_x), 
-      axis.text.y = element_text(size = 12),
-      axis.title.x = element_text(size = 14, vjust = -3), 
-      axis.title.y = element_text(size = 14, vjust = 5),
-      panel.background = element_blank(),
-      axis.line = element_line(colour = "black"),
-      plot.title = element_text(hjust = 0.5, size = 14),
-      plot.subtitle = element_text(hjust = 0.5, size = 12)
+      axis.text.y = ggplot2::element_text(size = 12),
+      axis.title.x = ggplot2::element_text(size = 14, vjust = -3), 
+      axis.title.y = ggplot2::element_text(size = 14, vjust = 5),
+      panel.background = ggplot2::element_blank(),
+      axis.line = ggplot2::element_line(colour = "black"),
+      plot.title = ggplot2::element_text(hjust = 0.5, size = 14),
+      plot.subtitle = ggplot2::element_text(hjust = 0.5, size = 12)
     ) +
-    scale_y_continuous(limits = c(0, 1), n.breaks = 10) +
-    scale_x_discrete(expand = c(0, 0.05)) +
-    labs(x = paste0(units_cap, "\n"), y = y_label,
+    ggplot2::scale_y_continuous(limits = c(0, 1), n.breaks = 10) +
+    ggplot2::scale_x_discrete(expand = c(0, 0.05)) +
+    ggplot2::labs(x = paste0(units_cap, "\n"), y = y_label,
          title = paste("Cumulative", y_label, "and", y_label, "per", unit_low),
          subtitle = paste(x$type_ev, "Evidence Synthesis results"),
          shape = "", color = "") + 
-    guides(color = guide_legend(order = 2),
-           shape = guide_legend(order = 1)) 
+    ggplot2::guides(color = ggplot2::guide_legend(order = 2),
+           shape = ggplot2::guide_legend(order = 1)) 
   
   evSynPlot_col <- evSynPlot +
     # Set colors:
     # ColorBrewer's most colorblind-friendly qualitative palette is "Set2". 
     #"Dark2" is also good for print.
     # Reverse colors such that unc or compl always has the same color
-    scale_color_brewer(type = 'qual', direction = -1, palette = 'Dark2') 
+    ggplot2::scale_color_brewer(type = 'qual', direction = -1, palette = 'Dark2') 
     
 
   if (NrHypos_incl == 2) {
     # Add line at 0.5, which denotes Equal support
     #
     # Extract colors used
-    cols <- unique(ggplot_build(evSynPlot_col)$data[[1]]$colour)
+    cols <- unique(ggplot2::ggplot_build(evSynPlot_col)$data[[1]]$colour)
     #
     # Add 0.5 line in gray to plot and add also (in gray) to legend
     evSynPlot_col <- evSynPlot +
-      geom_hline(aes(yintercept = .5, color = "Both 0.5 denotes equal support"),
+      ggplot2::geom_hline(ggplot2::aes(yintercept = .5, color = "Both 0.5 denotes equal support"),
                                linetype = "dashed", linewidth = 0.5) + 
-                    scale_colour_manual(values = c(cols, "gray"))
+                    ggplot2::scale_colour_manual(values = c(cols, "gray"))
   } 
   
   evSynPlot_col

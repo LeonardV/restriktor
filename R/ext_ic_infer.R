@@ -150,15 +150,20 @@ ic_weights <- function(corr, tolerance, ridge_constant, ...) {
     # forked workers (multicore) have little overhead and pay off from g = 10;
     # multisession/cluster workers pay serialization per chunk and only win
     # for larger problems
-    active_plan <- future::plan()
-    min_g <- if (inherits(active_plan, "multicore")) 10L else 12L
-    use_future <- !inherits(active_plan, "sequential") && g >= min_g
+    # (only when the suggested packages 'future' and 'future.apply' are
+    # installed; a non-sequential plan can only have been set up with them)
+    use_future <- g >= 10L && has_suggested("future.apply")
+    if (use_future) {
+      active_plan <- future::plan()
+      min_g <- if (inherits(active_plan, "multicore")) 10L else 12L
+      use_future <- !inherits(active_plan, "sequential") && g >= min_g
+    }
     res <- if (use_future) {
       # future.seed: pmvnorm (GenzBretz) draws random numbers.
       # future.scheduling > 1: tasks differ in cost (the symmetric-k tasks
       # skip half the work), finer chunks avoid load imbalance.
-      future_lapply(seq_along(task_k), combination_weights,
-                    future.seed = TRUE, future.scheduling = 4)
+      future.apply::future_lapply(seq_along(task_k), combination_weights,
+                                  future.seed = TRUE, future.scheduling = 4)
     } else {
       lapply(seq_along(task_k), combination_weights)
     }

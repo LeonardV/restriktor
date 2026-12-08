@@ -218,7 +218,9 @@ test_that("priorICweights_study: study-specific weights include the prior; final
   expect_equal(a$Cumulative_GORICA_weights["Final", ], b$Cumulative_GORICA_weights["Final", ])
   # print states the choice; plot and helpers work
   expect_true(any(grepl("priorICweights_study = TRUE", capture.output(print(r1)))))
-  expect_s3_class(plot(r1), "ggplot")
+  if (requireNamespace("ggplot2", quietly = TRUE)) {
+    expect_s3_class(plot(r1), "ggplot")
+  }
   expect_s3_class(leave1studyout(r1), "leave1studyout.evSyn")
   # cluster: the choice is kept
   rc <- suppressMessages(evSyn(est, VCOV = vc, hypotheses = H, priorICweights = pr,

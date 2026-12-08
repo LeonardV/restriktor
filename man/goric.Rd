@@ -157,7 +157,8 @@ in the set and are comparable to the Akaike weights.
   for calculating the chi-bar-square weights, which renders to the multivariate
   normal distribution. See the manual page of the \code{rtmvnorm} function from
   the \pkg{tmvtnorm} package to see how to specify a truncated mvnorm distribution
-  and the possible arguments.}
+  and the possible arguments. Truncated sampling requires the suggested package
+  \pkg{tmvtnorm}, which is not installed together with \pkg{restriktor}.}
 
   \item{hypotheses}{a named list; Please note that the hypotheses argument in the given
   context serves the same purpose as the constraints argument utilized in the
@@ -463,7 +464,8 @@ in the set and are comparable to the Akaike weights.
 
   For \code{mix_weights = "pmvnorm"} with about ten or more (in)equality
   constraints, the computation can be sped up by enabling a parallel
-  \code{future} plan, e.g., \code{future::plan(multisession, workers = 4)}
+  \code{future} plan (this requires the suggested packages \pkg{future} and
+  \pkg{future.apply}), e.g., \code{future::plan(multisession, workers = 4)}
   (on Linux/macOS \code{future::plan(multicore, workers = 4)} is more
   efficient). With the default sequential plan the results are unchanged;
   under a parallel plan the results are reproducible for a given seed and

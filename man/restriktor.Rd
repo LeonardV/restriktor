@@ -188,7 +188,8 @@ restriktor(object, constraints = NULL, \dots)
       truncation points for calculating the chi-bar-square weights, which renders 
       to the multivariate normal distribution. See the manual page of the
       \code{rtmvnorm} function from the \pkg{tmvtnorm} package to see how to
-      specify a truncated mvnorm distribution and the possible arguments.}
+      specify a truncated mvnorm distribution and the possible arguments. Truncated sampling requires the suggested package
+      \pkg{tmvtnorm}, which is not installed together with \pkg{restriktor}.}
 }
 
 \details{

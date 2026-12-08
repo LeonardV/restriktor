@@ -284,6 +284,14 @@
   function, e.g., \code{future::plan(future::multisession, workers = 4)}; such a 
   plan is then used as is (and \code{ncpus} is ignored).
 
+  The packages \pkg{future} and \pkg{future.apply} (for parallel processing),
+  \pkg{progressr} (for the progress bar) and \pkg{ggplot2} (for \code{plot()})
+  are suggested packages, not installed together with \pkg{restriktor}.
+  Without \pkg{future} and \pkg{future.apply} the benchmarks are computed
+  sequentially (with a warning if \code{ncpus > 1}); without \pkg{progressr}
+  there is no progress bar. Install them with, e.g.,
+  \code{install.packages(c("future.apply", "progressr", "ggplot2"))}.
+
   The number of draws (iterations) per population is set by \code{iter}. By default
   (\code{iter = NULL}), it is determined automatically: starting with \code{iter_min}
   (500) draws, \code{iter_step} (100) draws are added at a time (keeping the earlier
@@ -453,7 +461,11 @@ print(benchmark_results_mean)
 # by default the ratio of GORIC weights for the preferred hypothesis (here h1) is
 # plotted against its competitors (i.e., h2 and the unconstrained). The
 # readability of the plot can be improved by setting the x_lim option.
-\donttest{plot(benchmark_results_mean, output_type = "rgw")}
+\donttest{
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  plot(benchmark_results_mean, output_type = "rgw")
+}
+}
 
 # specify custom effect-sizes
 \donttest{
@@ -482,6 +494,8 @@ benchmark_results_asymp <- benchmark(fit_gorica, sample_size = 30,
                                      iter = 5, pop_est = my_pop_est,
                                      model_type = "asymp")
 print(benchmark_results_asymp)
-plot(benchmark_results_asymp, x_lim = c(0, 75))
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  plot(benchmark_results_asymp, x_lim = c(0, 75))
+}
 }
 }

@@ -18,6 +18,7 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
          "'escalc') or on goric objects (input type 'gorica'); for the other input types, there is no information about the sampling variability.",
          call. = FALSE)
   }
+  check_suggested("ggplot2", "evSyn_forest()")
   # Two-level evidence synthesis (evSyn(..., cluster = , dependence = "cluster")):
   # the order, names, and weights in the object are those of the clusters, 
   # while goric_studies contains the studies; not supported here.
@@ -149,52 +150,52 @@ evSyn_forest <- function(object, vs = NULL, best = NULL, level = 0.95,
   names(shape_vals) <- c(unit_cap, paste0(unit_cap, ": same LL (ratio at a bound if nested)"), "Aggregated (pooled)")
   shape_vals <- shape_vals[names(shape_vals) %in% unique(df$point_type)]
 
-  p <- ggplot(df, aes(y = .data[["label"]], x = .data[["ratio"]])) +
-    geom_vline(xintercept = 1, linetype = "dashed", colour = "gray50") +
-    geom_linerange(aes(xmin = .data[["lower"]], xmax = .data[["upper"]],
+  p <- ggplot2::ggplot(df, ggplot2::aes(y = .data[["label"]], x = .data[["ratio"]])) +
+    ggplot2::geom_vline(xintercept = 1, linetype = "dashed", colour = "gray50") +
+    ggplot2::geom_linerange(ggplot2::aes(xmin = .data[["lower"]], xmax = .data[["upper"]],
                        colour = .data[["kind"]]), linewidth = 0.8, na.rm = TRUE) +
     {
       if (weighted) {
-        geom_point(aes(shape = .data[["point_type"]], colour = .data[["kind"]],
+        ggplot2::geom_point(ggplot2::aes(shape = .data[["point_type"]], colour = .data[["kind"]],
                        size = ifelse(.data[["kind"]] == "pooled", NA, .data[["study_weight"]])),
                    na.rm = TRUE)
       } else {
-        geom_point(aes(shape = .data[["point_type"]], colour = .data[["kind"]]), size = 3)
+        ggplot2::geom_point(ggplot2::aes(shape = .data[["point_type"]], colour = .data[["kind"]]), size = 3)
       }
     } +
     {
-      if (weighted) geom_point(data = df[df$kind == "pooled", , drop = FALSE],
-                               aes(shape = .data[["point_type"]], colour = .data[["kind"]]), size = 5)
+      if (weighted) ggplot2::geom_point(data = df[df$kind == "pooled", , drop = FALSE],
+                               ggplot2::aes(shape = .data[["point_type"]], colour = .data[["kind"]]), size = 5)
     } +
-    scale_x_log10(labels = function(b) vapply(b, function(v) {
+    ggplot2::scale_x_log10(labels = function(b) vapply(b, function(v) {
       if (is.na(v)) return(NA_character_)
       format(v, scientific = abs(log10(v)) > 5, drop0trailing = TRUE, trim = TRUE)
     }, character(1))) +
-    scale_shape_manual(values = shape_vals, breaks = names(shape_vals)) +
+    ggplot2::scale_shape_manual(values = shape_vals, breaks = names(shape_vals)) +
     # legend symbols in the same colours as in the plot (aggregated result in orange)
-    guides(shape = guide_legend(override.aes = list(
+    ggplot2::guides(shape = ggplot2::guide_legend(override.aes = list(
       colour = ifelse(names(shape_vals) == "Aggregated (pooled)", "#D95F02", "black"),
       size = ifelse(names(shape_vals) == "Aggregated (pooled)", 4, 3)))) +
-    scale_colour_manual(values = c(study = "black", pooled = "#D95F02"), guide = "none") +
-    { if (weighted) scale_size_continuous(range = c(1.5, 5), guide = "none") } +
-    facet_wrap(~ comparison, scales = "free_x") +
-    labs(x = paste0("Ratio of ", type_label, " weights (log scale)"), y = NULL, shape = NULL,
+    ggplot2::scale_colour_manual(values = c(study = "black", pooled = "#D95F02"), guide = "none") +
+    { if (weighted) ggplot2::scale_size_continuous(range = c(1.5, 5), guide = "none") } +
+    ggplot2::facet_wrap(~ comparison, scales = "free_x") +
+    ggplot2::labs(x = paste0("Ratio of ", type_label, " weights (log scale)"), y = NULL, shape = NULL,
          title = paste0("Ratio of ", type_label, " weights per ",
                         .evSyn_unit_label(type_ev, capital = FALSE), " and aggregated (pooled) ratio"),
          subtitle = paste(type_ev, "Evidence Synthesis results"),
          caption = cap) +
-    theme(
+    ggplot2::theme(
       legend.position = "bottom",
-      plot.margin = unit(c(1, 1, 1, 1), "cm"),
-      legend.text = element_text(size = 11),
-      axis.text = element_text(size = 11),
-      axis.title.x = element_text(size = 13),
-      panel.background = element_blank(),
-      axis.line.x = element_line(colour = "black"),
-      strip.text = element_text(size = 12),
-      plot.title = element_text(hjust = 0.5, size = 14),
-      plot.subtitle = element_text(hjust = 0.5, size = 12),
-      plot.caption = element_text(hjust = 0, size = 9)
+      plot.margin = ggplot2::unit(c(1, 1, 1, 1), "cm"),
+      legend.text = ggplot2::element_text(size = 11),
+      axis.text = ggplot2::element_text(size = 11),
+      axis.title.x = ggplot2::element_text(size = 13),
+      panel.background = ggplot2::element_blank(),
+      axis.line.x = ggplot2::element_line(colour = "black"),
+      strip.text = ggplot2::element_text(size = 12),
+      plot.title = ggplot2::element_text(hjust = 0.5, size = 14),
+      plot.subtitle = ggplot2::element_text(hjust = 0.5, size = 12),
+      plot.caption = ggplot2::element_text(hjust = 0, size = 9)
     )
 
   attr(p, "forest_data") <- df

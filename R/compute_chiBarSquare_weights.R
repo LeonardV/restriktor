@@ -368,6 +368,12 @@ con_weights_boot_quadprog <- function(VCOV, Amat, meq, R = 1e5L,
                                       chunk_size = 5000L, convergence_crit = 5e-03,
                                       seed = NULL, verbose = FALSE, ...) {
 
+  # truncated sampling via the (suggested) 'tmvtnorm' package; this engine is
+  # only used when truncation arguments (lower, upper, ...) are given
+  check_suggested("tmvtnorm", paste0("Truncated sampling (arguments such as ",
+                                     "'lower' and 'upper') for the ",
+                                     "chi-bar-square weights"))
+
   if (!is.null(seed)) set.seed(seed)
   if (!exists(".Random.seed", envir = .GlobalEnv)) runif(1)
 

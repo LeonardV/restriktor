@@ -98,15 +98,10 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   # being silently ignored and everything running sequentially regardless.
   # A plan the user already set up themselves (sequential or not) is left
   # untouched.
-  if (ncpus > 1 && inherits(future::plan(), "sequential")) {
-    current_plan <- future::plan()
-    on.exit(future::plan(current_plan), add = TRUE)
-    if (.Platform$OS.type == "windows") {
-      future::plan(future::multisession, workers = ncpus)
-    } else {
-      future::plan(future::multicore, workers = ncpus)
-    }
-  }
+  # Without the (suggested) packages 'future' and 'future.apply', everything
+  # runs sequentially (with a warning if ncpus > 1); see bm_setup_plan().
+  restore_plan <- bm_setup_plan(ncpus)
+  if (!is.null(restore_plan)) on.exit(restore_plan(), add = TRUE)
 
   # Hypotheses
   # the hypotheses as text or, if specified as such, as constraint matrices
@@ -526,15 +521,10 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   # being silently ignored and everything running sequentially regardless.
   # A plan the user already set up themselves (sequential or not) is left
   # untouched.
-  if (ncpus > 1 && inherits(future::plan(), "sequential")) {
-    current_plan <- future::plan()
-    on.exit(future::plan(current_plan), add = TRUE)
-    if (.Platform$OS.type == "windows") {
-      future::plan(future::multisession, workers = ncpus)
-    } else {
-      future::plan(future::multicore, workers = ncpus)
-    }
-  }
+  # Without the (suggested) packages 'future' and 'future.apply', everything
+  # runs sequentially (with a warning if ncpus > 1); see bm_setup_plan().
+  restore_plan <- bm_setup_plan(ncpus)
+  if (!is.null(restore_plan)) on.exit(restore_plan(), add = TRUE)
 
   VCOV <- object$VCOV
   # Note that -- assuming an lm object was used -- VCOV is the unbiased cov.mx estimate.
@@ -934,4 +924,34 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
 
   class(OUT) <- c("benchmark_asymp", "benchmark", "list")
   return(OUT)
+}
+
+
+# Sets up a parallel future plan for benchmark() when ncpus > 1 and no
+# parallel plan is active yet. Returns a function that restores the previous
+# plan (to be called on exit), or NULL when nothing was changed. Without the
+# suggested packages 'future' and 'future.apply' the benchmarks are computed
+# sequentially; with ncpus > 1 the user gets a warning about that.
+bm_setup_plan <- function(ncpus) {
+  if (is.null(ncpus) || ncpus <= 1) {
+    return(NULL)
+  }
+  if (!has_suggested("future.apply")) {
+    warning("restriktor WARNING: ncpus = ", ncpus, " requires the packages ",
+            "'future' and 'future.apply', which are not installed. The ",
+            "benchmarks are computed sequentially. To compute them in ",
+            "parallel, install them with install.packages(\"future.apply\").",
+            call. = FALSE)
+    return(NULL)
+  }
+  if (!inherits(future::plan(), "sequential")) {
+    return(NULL)
+  }
+  current_plan <- future::plan()
+  if (.Platform$OS.type == "windows") {
+    future::plan(future::multisession, workers = ncpus)
+  } else {
+    future::plan(future::multicore, workers = ncpus)
+  }
+  function() future::plan(current_plan)
 }

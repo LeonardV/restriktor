@@ -7,6 +7,7 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
   if (!inherits(x, "benchmark")) {
     stop("\nrestriktor ERROR: Invalid object. The object should be of class 'benchmark'.", call. = FALSE)
   }
+  check_suggested("ggplot2", "plot() for benchmark objects")
 
   # 'alpha' was the original name of this argument; renamed to 'opacity' since
   # 'alpha' is also (and more commonly) used for a statistical significance
@@ -144,8 +145,10 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
   percentile_first_group <- percentile_df[percentile_df$Group %in% first_group, ]
   rownames(percentile_first_group) <- NULL
   
-  group_color <- scales::brewer_pal(palette = "Set3")(length(unique(df_long$Group)))
-  first_group_color <- group_color[1]
+  # only the first colour of the ColorBrewer "Set3" palette is used (this was
+  # scales::brewer_pal(palette = "Set3")(n)[1]; hard-coded to avoid a
+  # dependency on 'scales' for a single colour)
+  first_group_color <- "#8DD3C7"
 
   if (!output_type == "gw") {
     # sub plots per hypo, dus h1 vs h2, maar wel alle ES in dezelfde plot
@@ -278,12 +281,12 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
   #sample_value_df <- percentile_df[percentile_df$percentile_label == "sample_value", ]
   
   # Plot maken
-  p <- ggplot(density_data, aes(x = Value, fill = Group_pop_values)) +
-      stat_density(
-        aes(ymin = 0, ymax = after_stat(density)),
+  p <- ggplot2::ggplot(density_data, ggplot2::aes(x = Value, fill = Group_pop_values)) +
+      ggplot2::stat_density(
+        ggplot2::aes(ymin = 0, ymax = ggplot2::after_stat(density)),
         geom = "ribbon",
         position = "identity",
-        alpha = opacity, # ggplot2's own stat_density() parameter is named 'alpha' (its transparency aesthetic); fed from our 'opacity' argument
+        alpha = opacity, # ggplot2's own ggplot2::stat_density() parameter is named 'alpha' (its transparency aesthetic); fed from our 'opacity' argument
         adjust = 0.5,        # Pas aan als je de gladheid wilt veranderen
         trim = TRUE,
         bw = "nrd0",         # Bandwidth selector
@@ -291,37 +294,37 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
         na.rm = TRUE
       ) +
     #geom_ribbon(aes(ymin = 0, ymax = y), alpha = opacity) +
-    geom_segment(data = percentile_df[nrow(percentile_df):1, ], aes(x = percentile_value, xend = percentile_value,
+    ggplot2::geom_segment(data = percentile_df[nrow(percentile_df):1, ], ggplot2::aes(x = percentile_value, xend = percentile_value,
                                            y = 0, yend = Inf, linetype = percentile_label, 
                                            color = percentile_label),
                                             linewidth = 1) +
-    ggtitle(title) +
-    xlab(xlabel) + 
-    ylab("Density") + 
-    theme(axis.text = element_text(size = 11),
-          axis.title.x = element_text(size = 12, margin = margin(t = 10)),
-          axis.title.y = element_text(size = 12, margin = margin(r = 10)),
-          plot.title = element_text(size = 12)) +
-    scale_fill_brewer(palette = "Set2", name = "Distribution under:") +
-    scale_linetype_manual(values = setNames(c("dotted", rep(c("dotted", "dotdash", 
+    ggplot2::ggtitle(title) +
+    ggplot2::xlab(xlabel) + 
+    ggplot2::ylab("Density") + 
+    ggplot2::theme(axis.text = ggplot2::element_text(size = 11),
+          axis.title.x = ggplot2::element_text(size = 12, margin = ggplot2::margin(t = 10)),
+          axis.title.y = ggplot2::element_text(size = 12, margin = ggplot2::margin(r = 10)),
+          plot.title = ggplot2::element_text(size = 12)) +
+    ggplot2::scale_fill_brewer(palette = "Set2", name = "Distribution under:") +
+    ggplot2::scale_linetype_manual(values = setNames(c("dotted", rep(c("dotted", "dotdash", 
                                                               "dashed", "twodash", "longdash"), 
                                                             length.out = length(percentiles)),
                                               "solid"), 
                                             percentile_df$percentile_label), 
                           name = "") +
-    scale_color_manual(values = setNames(percentile_df$color, percentile_df$percentile_label),
+    ggplot2::scale_color_manual(values = setNames(percentile_df$color, percentile_df$percentile_label),
                        name = "") +
-    theme(legend.key = element_rect(fill = "white")) +
-    labs(fill = "Distribution under:", linetype = "Legend", color = "Legend") +
-    guides(fill = guide_legend(order = 1),
-           linetype = guide_legend(order = 2),
-           color = guide_legend(order = 2),
+    ggplot2::theme(legend.key = ggplot2::element_rect(fill = "white")) +
+    ggplot2::labs(fill = "Distribution under:", linetype = "Legend", color = "Legend") +
+    ggplot2::guides(fill = ggplot2::guide_legend(order = 1),
+           linetype = ggplot2::guide_legend(order = 2),
+           color = ggplot2::guide_legend(order = 2),
            size = "none") +
-    theme(
-      panel.background = element_rect(fill = "gray97", color = NA), 
-      plot.background = element_rect(fill = "white", color = NA),   
-      panel.grid.major = element_line(color = "gray90"),            
-      panel.grid.minor = element_line(color = "gray90")             
+    ggplot2::theme(
+      panel.background = ggplot2::element_rect(fill = "gray97", color = NA), 
+      plot.background = ggplot2::element_rect(fill = "white", color = NA),   
+      panel.grid.major = ggplot2::element_line(color = "gray90"),            
+      panel.grid.minor = ggplot2::element_line(color = "gray90")             
     ) 
   # + geom_segment(data = sample_value_df,
   #                    aes(x = percentile_value, xend = percentile_value,
@@ -330,13 +333,13 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
   #                    size = 1)
   
   if (log_scale) {
-    p <- p + scale_x_log10() + 
-      labs(caption = "Note: The x-axis is on a log10 scale. The data values themselves are not transformed.")
+    p <- p + ggplot2::scale_x_log10() + 
+      ggplot2::labs(caption = "Note: The x-axis is on a log10 scale. The data values themselves are not transformed.")
 
   }
   
   if (distr_grid) {
-    p <- p + facet_grid(. ~ Group_pop_values, scales = "free_x")
+    p <- p + ggplot2::facet_grid(. ~ Group_pop_values, scales = "free_x")
   }
   
   if (!is.null(x_lim) && length(x_lim) == 2) {
@@ -346,7 +349,7 @@ create_density_plot <- function(plot_df, group_comparison, title, xlabel,
               "The lower bound of x_lim is adjusted to 0.001.", 
               "You can manually specify a value greater than 0 if needed."))
     }
-    p <- p + coord_cartesian(xlim = x_lim)
+    p <- p + ggplot2::coord_cartesian(xlim = x_lim)
    } 
   #  else {
   #   if (log_scale) {
@@ -389,10 +392,40 @@ print.benchmark_plot <- function(x, ...) {
   ncol <- x$ncol
   nrow <- x$nrow
   
-  # Arrange the plots and draw them
+  check_suggested("ggplot2", "drawing benchmark plots")
+
+  # Arrange the plots in a nrow x ncol grid and draw them (this replaces
+  # gridExtra::grid.arrange(), which did the same: each plot in its own cell).
+  # As in grid.arrange(), a missing nrow and/or ncol is derived from the
+  # number of plots.
+  n <- length(plot_list)
+  if (n == 0L) {
+    return(invisible(x))
+  }
+  if (is.null(nrow) && is.null(ncol)) {
+    nm <- grDevices::n2mfrow(n)
+    nrow <- nm[1]
+    ncol <- nm[2]
+  } else if (is.null(nrow)) {
+    nrow <- ceiling(n / ncol)
+  } else if (is.null(ncol)) {
+    ncol <- ceiling(n / nrow)
+  }
+  if (nrow * ncol < n) {
+    stop("restriktor ERROR: nrow_grid * ncol_grid (", nrow * ncol, ") is smaller ",
+         "than the number of plots (", n, ").", call. = FALSE)
+  }
+
   grid::grid.newpage()
-  do.call(gridExtra::grid.arrange, c(plot_list, ncol = ncol, nrow = nrow))
-  #grid::grid.draw(x)
+  grid::pushViewport(grid::viewport(layout = grid::grid.layout(nrow, ncol)))
+  for (i in seq_len(n)) {
+    print(plot_list[[i]],
+          vp = grid::viewport(layout.pos.row = (i - 1L) %/% ncol + 1L,
+                              layout.pos.col = (i - 1L) %% ncol + 1L))
+  }
+  grid::popViewport()
+
+  invisible(x)
 }
 
 

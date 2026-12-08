@@ -74,5 +74,7 @@ est <- list(c(b1 = 0.32, b2 = 0.12, b3 = 0.01),
 vcov <- rep(list(diag(c(0.010, 0.012, 0.011))), 3)
 H <- list(H1 = "b1 > b2 > b3", H2 = "b1 > b2 = b3")
 res <- evSyn(est, VCOV = vcov, hypotheses = H)
-evSyn_forest(res, B = 200, seed = 1)
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  evSyn_forest(res, B = 200, seed = 1)
+}
 }

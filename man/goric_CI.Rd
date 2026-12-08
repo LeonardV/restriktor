@@ -20,7 +20,7 @@ goric_CI(object, level = 0.95, method = c("invert", "boot", "delta", "mc"),
 \arguments{
   \item{object}{an object of class \code{con_goric} (i.e., output from the
   \code{\link{goric}} function).}
-  \item{level}{the confidence level (default 0.95).}
+  \item{level}{the confidence level (default 0.95): a single number in between 0 and 1.}
   \item{method}{the type of CIs: \code{"delta"} gives analytic
   (normal-based) CIs, where the CIs for the weights are obtained via the delta
   method on the logit scale; \code{"mc"} gives the same analytic CIs, but the
@@ -39,10 +39,12 @@ goric_CI(object, level = 0.95, method = c("invert", "boot", "delta", "mc"),
   estimates and their covariance matrix (as in the GORICA). By default
   (\code{"auto"}), \code{"casewise"} is used for the GORIC(C) and
   \code{"estimates"} for the GORICA(C).}
-  \item{nsim}{the number of Monte Carlo draws when \code{method = "mc"}.}
-  \item{B}{the number of draws when \code{method = "boot"} or \code{"invert"} (default 1000; also used in \code{\link{goric}}).}
-  \item{seed}{an optional seed (for \code{method = "mc"}, \code{"boot"}, or \code{"invert"}).
-  Note that this sets the seed of the global random number generator.}
+  \item{nsim}{the number of Monte Carlo draws when \code{method = "mc"} (a whole number of at least 2).}
+  \item{B}{the number of draws when \code{method = "boot"} or \code{"invert"} (default 1000; a whole number of at least 2; also used in \code{\link{goric}}).}
+  \item{seed}{an optional seed (for \code{method = "mc"}, \code{"boot"}, or \code{"invert"}), 
+  such that the results are reproducible. With a seed, the state of the random number 
+  generator of the user is not changed: it is restored afterwards. Without a seed 
+  (\code{NULL}, default), the random numbers are drawn from the current stream.}
   \item{tol}{tolerance used to determine whether two hypotheses have the same
   maximum order-restricted log likelihood (i.e., loglik in \code{\link{goric}}) in the sample, that is,
   whether the standard error of the difference in their

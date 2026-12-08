@@ -14,20 +14,16 @@ and is called by the \code{conTest} function if all restrictions are equalities.
 \usage{
 
 \method{conTest_ceq}{conLM}(object, test = "F", boot = "no", 
-            R = 9999, p.distr = rnorm, parallel = "no", 
-            ncpus = 1L, cl = NULL, seed = 1234, verbose = FALSE, \dots)
+            R = 9999, p.distr = rnorm, seed = 1234, verbose = FALSE, \dots)
 
 \method{conTest_ceq}{conRLM}(object, test = "F", boot = "no", 
-            R = 9999, p.distr = rnorm, parallel = "no", 
-            ncpus = 1L, cl = NULL, seed = 1234, verbose = FALSE, \dots)
+            R = 9999, p.distr = rnorm, seed = 1234, verbose = FALSE, \dots)
             
 \method{conTest_ceq}{conGLM}(object, test = "F", boot = "no", 
-            R = 9999, p.distr = rnorm, parallel = "no", 
-            ncpus = 1L, cl = NULL, seed = 1234, verbose = FALSE, \dots)            
+            R = 9999, p.distr = rnorm, seed = 1234, verbose = FALSE, \dots)            
 
 \method{conTest_ceq}{conMLM}(object, test = "LRT", boot = "no", 
-            R = 9999, p.distr = rnorm, parallel = "no", 
-            ncpus = 1L, cl = NULL, seed = 1234, verbose = FALSE, \dots)
+            R = 9999, p.distr = rnorm, seed = 1234, verbose = FALSE, \dots)
 }
 
 \arguments{
@@ -70,16 +66,6 @@ and is called by the \code{conTest} function if all restrictions are equalities.
   a t-distribution. If \code{rchisq}, samples are drawn from a chi-square 
   distribution. The distributional parameters will be passed in via \ldots.}
   
-  \item{parallel}{the type of parallel operation to be used 
-  (if any). If missing, the default is set "no".}
-  
-  \item{ncpus}{integer: number of processes to be used in parallel 
-  operation: typically one would chose this to the number of 
-  available CPUs.}
-  
-  \item{cl}{an optional parallel or snow cluster for use if 
-  parallel = "snow". If not supplied, a cluster on the local 
-  machine is created for the duration of the conTest call.}
   
   \item{seed}{seed value. The default value is set to 1234.}
   
@@ -89,6 +75,15 @@ and is called by the \code{conTest} function if all restrictions are equalities.
   \item{\dots}{additional arguments to be passed to the p.distr function.}
 }
 
+
+\section{Parallel computing}{
+  The bootstrap can run in parallel via the \pkg{future} framework, e.g.,
+  \code{future::plan(future::multisession, workers = 4)} before the call (this
+  requires the suggested packages \pkg{future} and \pkg{future.apply}). The
+  former arguments \code{parallel}, \code{ncpus} and \code{cl} have been
+  removed; when given, they are ignored with a warning. See the section
+  'Parallel computing' in \code{\link{restriktor}}.
+}
 
 \value{
   An object of class conTest, for which a print is available. 

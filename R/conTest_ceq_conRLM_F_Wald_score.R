@@ -1,7 +1,10 @@
 conTest_ceq.conRLM <- function(object, test = "F", boot = "no", 
                                R = 9999, p.distr = rnorm,  
-                               parallel = "no", ncpus = 1L, cl = NULL, 
                                seed = 1234, verbose = FALSE, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   if (!inherits(object, "conRLM")) {
     stop("object must be of class conRLM.")
@@ -121,9 +124,6 @@ conTest_ceq.conRLM <- function(object, test = "F", boot = "no",
                                              test     = test, 
                                              R        = R, 
                                              p.distr  = p.distr,
-                                             parallel = parallel,
-                                             ncpus    = ncpus, 
-                                             cl       = cl,
                                              seed     = seed, 
                                              verbose  = verbose)
   } else if (boot == "model.based") {
@@ -132,9 +132,6 @@ conTest_ceq.conRLM <- function(object, test = "F", boot = "no",
                                               type     = "A", 
                                               test     = test, 
                                               R        = R, 
-                                              parallel = parallel, 
-                                              ncpus    = ncpus, 
-                                              cl       = cl, 
                                               seed     = seed, 
                                               verbose  = verbose)
   } 

@@ -1,4 +1,9 @@
 conTest_summary.restriktor <- function(object, test = "F", ...) {
+
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   if (!(inherits(object, "restriktor"))) {
     stop("restriktor ERROR: object must be of class restriktor")

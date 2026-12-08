@@ -10,6 +10,10 @@ conTestC        <- function(object, ...) UseMethod("conTestC")
 
 conTest <- function(object, constraints = NULL, type = "summary", test = "F", 
                     rhs = NULL, neq = 0L, ...) {
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
+  # call again without them (see con_parallel.R)
+  .mc_par <- con_strip_parallel_args(match.call())
+  if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
   
   test.missing <- missing(test)
   
@@ -123,7 +127,7 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     }
     
     m.restr <- match(names(ldots), c("se", "B", "mix_weights", 
-                                     "parallel", "ncpus", "cl", "seed", "control", 
+                                     "seed", "control", 
                                      "verbose", "debug"), 0L)
     
     CALL.restr <- c(list(object = object, constraints = constraints, rhs = rhs, 
@@ -131,7 +135,7 @@ conTest <- function(object, constraints = NULL, type = "summary", test = "F",
     fit.restr <- do.call("restriktor", CALL.restr) 
     
     m.test <- match(names(ldots), c("neq.alt", "boot", "R", "p.distr", "df", 
-                                    "parallel", "ncpus", "cl", "seed", "control", 
+                                    "seed", "control", 
                                     "verbose"), 0L)
     # also forward the distributional parameters for p.distr (parametric bootstrap)
     p.distr <- ldots$p.distr

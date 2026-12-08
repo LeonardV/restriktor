@@ -336,6 +336,8 @@ goric.default <- function(object, ..., hypotheses = NULL,
   }
 
   ldots <- list(...)
+  # the arguments 'parallel', 'ncpus' and 'cl' have been removed (warning)
+  ldots <- con_removed_parallel_args(ldots)
   
   if (is.null(names(ldots)) && length(ldots)) {
     stop("restriktor ERROR: All arguments in ... must be named.", call. = FALSE)
@@ -351,7 +353,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
 
   # which arguments are allowed
   allowed <- c(
-    "B","mix_weights","parallel","ncpus","cl","seed","control","verbose","debug",
+    "B","mix_weights","seed","control","verbose","debug",
     "comparison","type","hypotheses","auxiliary","VCOV","sample_nobs","object",
     "missing","lower","upper","algorithm","burn.in.samples","start.values","thinning",
     #

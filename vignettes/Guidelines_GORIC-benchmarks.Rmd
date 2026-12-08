@@ -157,7 +157,7 @@ ncpus <- max(1, parallel::detectCores() - 2) # the max(1, ...) ensures at least 
 ncpus
 benchmarks <- benchmark(goric_object, ncpus = ncpus)
 ```
-If `ncpus > 1` and you did not set up a parallelization plan yourself, `benchmark()` sets one up for that call (`multisession` on Windows; `multicore` on Unix-like systems such as Linux and macOS). You can also set the plan yourself beforehand, using `future::plan()` (see the R code below).  
+If `ncpus > 1` and you did not set up a parallelization plan yourself, `benchmark()` sets one up for that call (`multisession` on Windows; `multicore` on Unix-like systems such as Linux and macOS). You can also set the plan yourself beforehand, using `future::plan()` (see the R code below). Parallel computing requires the packages `future` and `future.apply`, and the progress bar requires `progressr`; these are not installed together with `restriktor` (install them with `install.packages(c("future.apply", "progressr"))`). Without them, the benchmarks are computed sequentially (with a warning if `ncpus > 1`).  
 
 In this tutorial, the default number of iterations is used in Example 1. In the other examples, we use a smaller, fixed number of iterations (`iter = 200`) to limit the computing time; in practice, use the default (or a larger number).
 

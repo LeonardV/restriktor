@@ -14,17 +14,17 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
 
 \method{conTestLRT}{conLM}(object, type = "A", neq.alt = 0, 
            boot = "no", R = 9999, p.distr = rnorm,  
-           parallel = "no", ncpus = 1L, cl = NULL, seed = 1234, 
+           seed = 1234, 
            verbose = FALSE, control = NULL, \dots)
            
 \method{conTestLRT}{conGLM}(object, type = "A", neq.alt = 0, 
             boot = "no", R = 9999, p.distr = rnorm,  
-            parallel = "no", ncpus = 1L, cl = NULL, seed = 1234, 
+            seed = 1234, 
             verbose = FALSE, control = NULL, \dots)           
 
 \method{conTestLRT}{conMLM}(object, type = "A", neq.alt = 0, 
             boot = "no", R = 9999, p.distr = rnorm,  
-            parallel = "no", ncpus = 1L, cl = NULL, seed = 1234, 
+            seed = 1234, 
             verbose = FALSE, control = NULL, \dots)                     
 }
 
@@ -70,16 +70,6 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
   be passed in via \ldots.}
   
   
-  \item{parallel}{the type of parallel operation to be used 
-  (if any). If missing, the default is set "no".}
-  
-  \item{ncpus}{integer: number of processes to be used in parallel 
-  operation: typically one would chose this to the number of 
-  available CPUs.}
-  
-  \item{cl}{an optional parallel or snow cluster for use if 
-  parallel = "snow". If not supplied, a cluster on the local 
-  machine is created for the duration of the conTest call.}
   
   \item{seed}{seed value for the bootstrap (draw \code{b} uses \code{seed + b}). 
     The default value is set to 1234. The random number state of the user is 
@@ -156,6 +146,15 @@ Therefore, all p-values for hypothesis test Type \code{"A"},
 \code{"B"} and \code{"global"} are computed based on mixtures of 
 F-distributions. 
 
+}
+
+\section{Parallel computing}{
+  The bootstrap can run in parallel via the \pkg{future} framework, e.g.,
+  \code{future::plan(future::multisession, workers = 4)} before the call (this
+  requires the suggested packages \pkg{future} and \pkg{future.apply}). The
+  former arguments \code{parallel}, \code{ncpus} and \code{cl} have been
+  removed; when given, they are ignored with a warning. See the section
+  'Parallel computing' in \code{\link{restriktor}}.
 }
 
 \value{

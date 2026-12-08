@@ -10,8 +10,7 @@
              return.D = FALSE, double.bootstrap = "no", 
              double.bootstrap.R = 500L, double.bootstrap.alpha = 0.05, 
              verbose = FALSE, warn = -1L, 
-             parallel = c("no", "multicore", "snow"), ncpus = 1L, cl = NULL, 
-             seed = NULL)
+             seed = NULL, \dots)
              
   \method{print}{conTestLavaan}(x, digits = max(3, getOption("digits") - 2), \dots)
 
@@ -53,15 +52,11 @@
     The default value is set to 0.05.}
   \item{verbose}{If \code{TRUE}, show information for each bootstrap draw.}
   \item{warn}{Sets the handling of warning messages. See \code{\link{options}}.}
-  \item{parallel}{The type of parallel operation to be used (if any).  If
-    missing, the default is \code{"no"}.  }
-  \item{ncpus}{Integer: number of processes to be used in parallel operation:
-      typically one would chose this to the number of available CPUs.  }
-  \item{cl}{An optional \pkg{parallel} or \pkg{snow} cluster for use if
-    \code{parallel = "snow"}.  If not supplied, a cluster on the local machine is
-    created for the duration of the \code{bootstrapLavaan} or \code{bootstrapLRT}
-    call.}
-  \item{digits}{the number of significant digits to use when printing.}  
+  \item{digits}{the number of significant digits to use when printing.}
+  \item{\dots}{for \code{bootstrapD}: only for backward compatibility; the
+    removed arguments \code{parallel}, \code{ncpus} and \code{cl} are ignored
+    with a warning (see the section 'Parallel computing'). For the print
+    method: not used.}  
   \item{main, xlab, ylab}{plot title and axis labels. The defaults 
     \code{"main"} and \code{"xlabel"} give informative titles and labels.}
   \item{freq, breaks, col, border}{passed to the histogram, see 
@@ -73,7 +68,6 @@
     and width.}
   \item{legend, bty, loc.legend}{if \code{legend = TRUE}, a legend is added 
     at \code{loc.legend} with box type \code{bty}.}
-  \item{\ldots}{no additional arguments for now.}
   \item{seed}{An integer to set the seed. Or NULL if no reproducible seeds are
     needed.}
 }
@@ -91,6 +85,15 @@
   Yuan, K.-H., Hayashi, K., and Yanagihara, H. (2007). A class of population
   covariance matrices in the bootstrap approach to covariance structure analysis.
   Multivariate Behavioral Research, 42, 261--281.
+}
+
+\section{Parallel computing}{
+  The bootstrap can run in parallel via the \pkg{future} framework, e.g.,
+  \code{future::plan(future::multisession, workers = 4)} before the call (this
+  requires the suggested packages \pkg{future} and \pkg{future.apply}). The
+  former arguments \code{parallel}, \code{ncpus} and \code{cl} have been
+  removed; when given, they are ignored with a warning. See the section
+  'Parallel computing' in \code{\link{restriktor}}.
 }
 
 \value{

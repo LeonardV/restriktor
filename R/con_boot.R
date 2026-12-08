@@ -34,25 +34,25 @@ con_boot_refit <- function(z, DATA) {
 
 
 con_boot_lm <- function(object, B = 999, fixed = FALSE, Amat,
-                        bvec, meq, se = "none", mix_weights = "none",
-                        parallel = "no", ncpus = 1L, cl = NULL) {
+                        bvec, meq, se = "none", mix_weights = "none") {
 
   DATA <- as.data.frame(object$model)
+  # refit-able on a parallel worker as well (see con_freeze_call())
+  object <- con_freeze_call(object)
   if (!fixed) { 
     # standard bootstrap
-    bootout <- boot(DATA, con_boot_data, R = B, object = object, 
+    # parallel according to the active future plan (see con_boot_future())
+    bootout <- con_boot_future(DATA, con_boot_data, R = B, object = object, 
                     constraints = Amat, rhs = bvec, neq = meq, 
-                    se = "none", mix_weights = "none", 
-                    parallel = parallel, ncpus = ncpus, cl = cl)
+                    se = "none", mix_weights = "none")
   } else { 
     # model based bootstrap
     res <- object$residuals
     fit <- object$fitted.values
-    bootout <- boot(data.frame(DATA, fit = fit, res = res, check.names = FALSE), 
+    bootout <- con_boot_future(data.frame(DATA, fit = fit, res = res, check.names = FALSE), 
                     con_boot_fixed, R = B, object = object, 
                     constraints = Amat, rhs = bvec, neq = meq, 
-                    se = "none", mix_weights = "none", 
-                    parallel = parallel, ncpus = ncpus, cl = cl)
+                    se = "none", mix_weights = "none")
   }
   
   bootout

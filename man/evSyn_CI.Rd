@@ -108,8 +108,7 @@ so their limits can lie beyond it.
 The bootstrap distribution of a difference in GORICA values is shifted relative to its sampling 
 distribution (by roughly the number of active constraints per study). In one study, this shift is 
 small relative to the spread, but in the aggregated results the shifts add up over the studies, whereas 
-the spread grows only with the square root of the number of studies. In a simulation study (available 
-in the folder \code{experiments/coverage_CI} of the source code), the percentile CIs had a coverage of 
+the spread grows only with the square root of the number of studies. In a simulation study, the percentile CIs had a coverage of 
 about .95 or higher with 3 studies, but undercovered with 10 studies (down to about .75, mainly for 
 the best hypothesis versus the failsafe hypothesis), which the centered CIs largely corrected (coverage 
 .96 to 1.00 with 10 studies). With few studies, the centered CIs can be somewhat too narrow in some 

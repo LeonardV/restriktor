@@ -220,8 +220,7 @@ goric_CI(object, level = 0.95, method = c("invert", "boot", "delta", "mc"),
   .95 for \code{"boot"}, and .96 to .98 for \code{"invert"}.
 
   A larger simulation study (three parameters; true values inside, on the boundary of, 
-  and outside the hypotheses; \eqn{n} = 25, 100, 400 per group; available in the folder 
-  \code{experiments/coverage_CI} of the source code) showed coverages of .94 to .97 for 
+  and outside the hypotheses; \eqn{n} = 25, 100, 400 per group) showed coverages of .94 to .97 for 
   the inversion CIs (where these apply) and .93 to .99 for the bootstrap CIs of a hypothesis 
   versus its complement or the unconstrained hypothesis. Notably, for two order-restricted 
   hypotheses that overlap at a boundary (e.g., \eqn{\mu_1 > \mu_2 > \mu_3} versus 

@@ -422,12 +422,13 @@ test_that("check_N_with_sample_nobs: gelijke waarden geven N terug", {
   expect_equal(result, 100)
 })
 
-test_that("check_N_with_sample_nobs: ongelijke waarden geven N terug met message", {
+# (audit B-5: a specified sample_nobs takes precedence over the model-based N)
+test_that("check_N_with_sample_nobs: ongelijke waarden geven de opgegeven sample_nobs terug met message", {
   expect_message(
     result <- restriktor:::check_N_with_sample_nobs(100, 50),
     "differs"
   )
-  expect_equal(result, 100)
+  expect_equal(result, 50)
 })
 
 test_that("check_N_with_sample_nobs: NULL sample_nobs geeft N terug", {

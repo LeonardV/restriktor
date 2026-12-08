@@ -939,3 +939,14 @@ print.goric_ratio <- function(x, ...) {
   print(unclass(x), ...)
   invisible(x)
 }
+
+# The IC weights (column '<type>.weights', e.g., 'goricac.weights') of the
+# result table of a goric object: by name, not by position.
+result_ic_weights <- function(result) {
+  col <- grep("^(goric|gorica|goricc|goricac)\\.weights$", names(result), value = TRUE)
+  if (length(col) != 1L) {
+    stop("\nrestriktor ERROR: the column with the IC weights (e.g., 'goric.weights') ",
+         "could not be found in the result table.", call. = FALSE)
+  }
+  result[[col]]
+}

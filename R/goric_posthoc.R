@@ -51,7 +51,7 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
   Heq        <- isTRUE(object$Heq)
 
   # best hypothesis, based on the IC weights (as in the print output)
-  best_idx  <- which.max(result[, 7])
+  best_idx  <- which.max(result_ic_weights(result))
   best_name <- as.character(result$model[best_idx])
 
   # names of the user-specified hypotheses (Heq excluded)
@@ -140,7 +140,7 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
   out$comparison     <- res$comparison # "complement" (or "unconstrained" if equality-restricted only)
   out$result         <- res$result
   out$ratio.gw       <- unname(res$ratio.gw[1, 2])
-  out$error_prob     <- unname(res$result[2, 7])
+  out$error_prob     <- unname(result_ic_weights(res$result)[2])
   out$priorICweights <- priorICweights
   out$priorICweights_set_unequal <- priorICweights_set_unequal
   out$goric          <- res

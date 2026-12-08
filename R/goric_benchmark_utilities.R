@@ -741,7 +741,7 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
   names(ld) <- ld_names
   
   out <- list(
-    gw  = results_goric$result[pref_hypo, 7], # goric(a) weight
+    gw  = result_ic_weights(results_goric$result)[pref_hypo], # goric(a) weight
     lw  = results_goric$result$loglik.weights[pref_hypo], # (unpenalized) log-likelihood weight
     rgw = results_goric$ratio.gw[pref_hypo, ], # ratio goric(a) weights
     rlw = results_goric$ratio.lw[pref_hypo, ], # ratio log-likelihood weights
@@ -791,7 +791,7 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
 
   # Calculate CI_benchmarks_gw for each pop_es category
   CI_benchmarks_gw <- lapply(gw_combined, function(gw_values) {
-    CI_benchmarks_gw <- matrix(c(object$result[pref_hypo, 7], quantile(gw_values, 
+    CI_benchmarks_gw <- matrix(c(result_ic_weights(object$result)[pref_hypo], quantile(gw_values, 
                                                                        quant, na.rm = TRUE)), 
                                nrow = 1)
     colnames(CI_benchmarks_gw) <- names_quant
@@ -832,7 +832,7 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
   # matching the others). Column/print header is "Pctl. Sample".
   pctl_Sample_gw <- lapply(gw_combined, function(gw_values) {
     Fn <- ecdf(gw_values)
-    pctl_Sample_gw <- matrix(Fn(object$result[pref_hypo, 7]) * 100, nrow = 1)
+    pctl_Sample_gw <- matrix(Fn(result_ic_weights(object$result)[pref_hypo]) * 100, nrow = 1)
     colnames(pctl_Sample_gw) <- "Pctl. Sample"
     rownames(pctl_Sample_gw) <- pref_hypo_name
     pctl_Sample_gw
@@ -1379,7 +1379,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
     # from the estimates and their covariance matrix (also when goric() was 
     # run with type = "goric(c)"), so the error probability is based on the
     # GORICA(C), like the benchmarks themselves.
-    error_prob <- 1 - object$result[pref_hypo, 7]
+    error_prob <- 1 - result_ic_weights(object$result)[pref_hypo]
   } else {
     if (pref_hypo == nr_hypos && object$comparison == "unconstrained") {
       error_prob <- "The unconstrained (i.e., the failsafe) containing all possible orderings is preferred."
@@ -1420,7 +1420,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
                                   penalty_factor = if (is.null(object$penalty_factor)) 2 else object$penalty_factor,
                                   control = control,
                                   ...)
-      error_prob <- results_goric_pref$result[row_err, 7]
+      error_prob <- result_ic_weights(results_goric_pref$result)[row_err]
     }
   }
   return(error_prob)
@@ -1781,7 +1781,7 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
   }
 
   auto_iter <- is.null(iter)
-  sample_gw <- object$result[pref_hypo, 7]
+  sample_gw <- result_ic_weights(object$result)[pref_hypo]
   sample_lw <- object$result$loglik.weights[pref_hypo]
   obs_pos   <- which(rnames == "Observed")
 

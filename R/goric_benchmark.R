@@ -245,7 +245,7 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   # preferred (best-supported) hypothesis overall -- always computed, since
   # it is shown alongside 'Href' in the output whenever the two differ (see
   # print.benchmark()), regardless of whether 'Href' was supplied.
-  best_hypo <- which.max(object$result[, 7])
+  best_hypo <- which.max(result_ic_weights(object$result))
   best_hypo_name <- object$result$model[best_hypo]
   # The hypothesis benchmark() output is actually computed relative to:
   # 'Href' if the user supplied one, the preferred/best-supported one
@@ -559,7 +559,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     } else if (!is.null(Href)) {
       resolve_ref_hypo(object, Href, "Href")
     } else {
-      which.max(object$result[, 7])
+      which.max(result_ic_weights(object$result))
     }
 
     # object$constraints/$rhs only have one entry per *specified* hypothesis
@@ -581,7 +581,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
         #safeguard_desc <- "the complement (of that one hypothesis)"
         #fallback_reason <- "the only specified hypothesis"
       } else {
-        best_among_specified <- which.max(object$result[seq_along(object$constraints), 7])
+        best_among_specified <- which.max(result_ic_weights(object$result)[seq_along(object$constraints)])
         fallback_name <- object$objectNames[best_among_specified]
         #safeguard_desc <- "the unconstrained model"
         #fallback_reason <- "the best-supported (highest GORIC(A) weight) of the specified hypotheses"
@@ -777,7 +777,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   # while its hypotheses/comparison are unchanged (so a name still resolves
   # to the same hypothesis), re-resolving here rather than carrying over a
   # raw row index is the more robust choice.
-  best_hypo <- which.max(object$result[, 7])
+  best_hypo <- which.max(result_ic_weights(object$result))
   best_hypo_name <- object$result$model[best_hypo]
   # The hypothesis benchmark() output is actually computed relative to:
   # 'Href' if the user supplied one, the preferred/best-supported one

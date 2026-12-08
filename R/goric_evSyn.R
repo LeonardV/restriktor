@@ -1152,8 +1152,17 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     if (comparison == "unconstrained") {
       ratio.weight_mu[s, ] <- res_goric$ratio.gw[, NrHypos_incl]
     } else if (comparison == "complement") {
-      # the hypothesis (the row before the complement) versus its complement
-      ratio.weight_mu[s, ] <- res_goric$ratio.gw[NrHypos_incl - 1L, NrHypos_incl]
+      # the hypothesis versus its complement, found by name (the set can also
+      # contain Heq)
+      mods <- as.character(res_goric$result$model)
+      i_c <- match("complement", mods)
+      i_h <- setdiff(which(!mods %in% c("Heq", "complement")), i_c)
+      if (is.na(i_c) || length(i_h) != 1L) {
+        stop("\nrestriktor ERROR: In study ", s, ", the hypothesis and its complement could ",
+             "not be identified in the goric() result (", paste(mods, collapse = ", "), ").",
+             call. = FALSE)
+      }
+      ratio.weight_mu[s, ] <- res_goric$ratio.gw[i_h, i_c]
     } 
     
     LL_m[s, ] <- res_goric$result$loglik
@@ -1363,16 +1372,19 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
       ratio.weight_mu[] <- sweep(ratio.weight_mu, 2, 
                                  priorICweights / priorICweights[NrHypos_incl], "*")
     } else if (comparison == "complement") {
-      # ratio of IC weights of the hypothesis (the one before the complement;
-      # not Heq, which comes first when Heq = TRUE) versus its complement
-      ratio.weight_mu[] <- ratio.weight_mu * priorICweights[NrHypos_incl - 1L] / priorICweights[NrHypos_incl]
+      # ratio of IC weights of the hypothesis versus its complement (by name;
+      # the set can also contain Heq): the complement is the last one in hnames
+      h_c <- hnames[NrHypos_incl]
+      h_h <- setdiff(hnames, c("Heq", h_c))
+      ratio.weight_mu[] <- ratio.weight_mu * priorICweights[match(h_h, hnames)] /
+        priorICweights[match(h_c, hnames)]
     }
   }
   
   # Output
   if (NrHypos == 1 && comparison == "complement") {
     # the hypothesis (not Heq, which comes first when Heq = TRUE) versus its complement
-    colnames(ratio.weight_mu) <- c(paste0(hnames[length(hnames) - 1L], " vs. ", "Complement"))
+    colnames(ratio.weight_mu) <- c(paste0(setdiff(hnames, c("Heq", hnames[length(hnames)])), " vs. ", "Complement"))
     colnames(Final.ratio.LL.weights) <- colnames(Final.ratio.GORICA.weights) <- c(paste0("vs. ", colnames(CumulativeGorica)))
   } else if (comparison == "none") {
     #colnames(ratio.weight_mu) <- c(paste0(hnames[1], " vs. ", "Complement"))

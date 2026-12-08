@@ -988,7 +988,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
   ans$ratio.pw <- model_comparison_metrics$penalty_rw
   ans$ratio.lw <- model_comparison_metrics$loglik_rw
   #
-  best_hypo <- which.max(df[, 7])
+  best_hypo <- which.max(result_ic_weights(df))
   ans$best_hypo <- best_hypo
   # The row of the best hypothesis is labelled with " (best)"; the rows can be
   # selected by the plain hypothesis name as well (see mark_best_ratio()).
@@ -1203,7 +1203,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
   # the reason is stored (and printed). All goric() calls made internally
   # (e.g., by benchmark(), evSyn(), and add_Hc) use posthoc = FALSE.
   if (isTRUE(posthoc)) {
-    best_name_ph <- as.character(ans$result$model[which.max(ans$result[, 7])])
+    best_name_ph <- as.character(ans$result$model[which.max(result_ic_weights(ans$result))])
     run_ph <- posthoc_specified ||
       (num_hypotheses > 1L && best_name_ph %in% setdiff(ans$objectNames, "Heq"))
     if (run_ph) {

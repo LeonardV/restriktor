@@ -479,3 +479,28 @@ test_that("evSyn_PI(): heterogeneity based on the signed distance uses all studi
   expect_true(is.logical(inside))
   expect_output(suppressMessages(print(pi)), "signed distance")
 })
+
+test_that("evSyn: study-specific ratio versus the complement (by name), Heq and prior weights", {
+  set.seed(4)
+  S <- 3
+  est <- lapply(1:S, function(i) c(a = rnorm(1, .3, .1), b = rnorm(1, .6, .1)))
+  V <- lapply(1:S, function(i) diag(.01, 2))
+  r <- evSyn(est, VCOV = V, hypotheses = list(H1 = "a < b"), Heq = TRUE,
+             priorICweights = c(.2, .5, .3), priorICweights_study = TRUE)
+  w <- r$GORICA_weight_m
+  expect_equal(unname(r$ratio_GORICA_weight_mu[, 1]),
+               unname(w[, "H1"] / w[, ncol(w)]))
+})
+
+test_that("evSyn summary: unequal study weights are shown in the order of the output", {
+  set.seed(4)
+  S <- 3
+  est <- lapply(1:S, function(i) c(a = rnorm(1, .3, .1), b = rnorm(1, .6, .1)))
+  V <- lapply(1:S, function(i) diag(.01, 2))
+  r <- suppressMessages(evSyn(est, VCOV = V, hypotheses = list(H1 = "a < b"),
+                              study_weights = c(1, 2, 1), order_studies = c(3, 1, 2)))
+  out <- capture.output(summary(r))
+  expect_true(any(grepl("study weight", out)))
+  # the second study (weight 2, i.e., 0.5) is in the third row
+  expect_true(any(grepl("^\\s+2\\s+3\\s+0.500", out)))
+})

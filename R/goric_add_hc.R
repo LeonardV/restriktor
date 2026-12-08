@@ -257,7 +257,7 @@ goric_add_complement <- function(ans, add_Hc, hypotheses, objectnames,
   ans$ratio.pw <- model_comparison_metrics$penalty_rw
   ans$ratio.lw <- model_comparison_metrics$loglik_rw
 
-  best_hypo <- which.max(df[, 7])
+  best_hypo <- which.max(result_ic_weights(df))
   ans$best_hypo <- best_hypo
   # The row of the best hypothesis is labelled with " (best)"; the rows can be
   # selected by the plain hypothesis name as well (see mark_best_ratio()).

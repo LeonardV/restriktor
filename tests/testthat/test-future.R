@@ -13,7 +13,10 @@ with_plan <- function(strategy, workers, expr) {
   force(expr)
 }
 has_multicore <- function() {
-  .Platform$OS.type != "windows" && parallelly::supportsMulticore()
+  # (supportsMulticore() via future, which re-exports it from parallelly, so
+  # that the tests do not depend on parallelly directly)
+  .Platform$OS.type != "windows" &&
+    isTRUE(tryCatch(future::supportsMulticore(), error = function(e) FALSE))
 }
 
 set.seed(10)

@@ -30,7 +30,7 @@ evSyn_CI(object, level = 0.95, method = c("boot", "delta", "mc"),
   \item{object}{an object of class \code{evSyn} from \code{\link{evSyn}}, with
   (standardized) estimates and their covariance matrices or goric objects as input (for 
   \code{dependence = "rve"} in \code{\link{evSyn}}, also log-likelihood and penalty values).}
-  \item{level}{the confidence level; by default, 0.95.}
+  \item{level}{the confidence level (a single number in between 0 and 1); by default, 0.95.}
   \item{method}{\code{"boot"} (default): parametric-bootstrap CIs (see \code{boot_type}),
   based on \code{B} draws from N(estimates, VCOV) per study, independently over the
   studies; \code{"delta"}: normal-based CIs (delta method) based on the estimates and
@@ -44,9 +44,12 @@ evSyn_CI(object, level = 0.95, method = c("boot", "delta", "mc"),
   CI is used (on the scale of the GORICA values and their differences, of the log of the ratios of 
   weights, and of the logit of the weights); \code{"auto"} (default): \code{"centered"} from 5 studies 
   onwards and \code{"percentile"} otherwise. See Details.}
-  \item{nsim}{the number of Monte Carlo draws for \code{method = "mc"}.}
-  \item{B}{the number of bootstrap draws (per study) for \code{method = "boot"}.}
-  \item{seed}{optional seed for the random number generator.}
+  \item{nsim}{the number of Monte Carlo draws for \code{method = "mc"} (a whole number of at least 2).}
+  \item{B}{the number of bootstrap draws (per study) for \code{method = "boot"} (a whole number of at least 2).}
+  \item{seed}{optional seed for the random number generator. The state of the random number generator 
+  of the user is restored afterwards (with and without \code{seed}), so calling this function does not 
+  change the random numbers drawn after it; without \code{seed}, the draws depend on the current state 
+  (so, repeating the call from the same state gives the same result).}
   \item{tol}{tolerance used to determine whether the standard error of a difference is zero.}
   \item{rho}{for \code{type_ev = "average"} and for clusters of dependent studies 
   (\code{cluster} in \code{\link{evSyn}}, with \code{dependence = "cluster"}): the assumed correlation 

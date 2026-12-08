@@ -473,14 +473,8 @@ results_med
 </div>
 
 
-<!-- Conclusion: -->
-<!-- - The order-restricted hypothesis ‘H_full’ is the best in the set, as it has the highest GORIC(A) weight. -->
-<!-- - Since ‘H_full’ has a higher GORIC(A) weight than the unconstrained hypothesis, it is not considered weak. -->
-<!-- We can now inspect the relative support for ‘H_full’ against the other order-restricted hypotheses: -->
-<!--   * ‘H_full’ has ($>  1$ times) more support than ‘H_part’.   -->
-<!-- Thus, we found support for full mediation. -->
-
-
-
-[//]: #The following line is needed to prevent R Markdown from including a lot of white space below the last content.
-<div class="tocify-extend-page" data-unique="tocify-extend-page" style="height: 0;"></div>
+Conclusion:
+The order-restricted hypothesis ‘H_full’ is the best in the set (it has the highest GORICA weight) and it is not weak (since its GORICA weight is higher than that of the unconstrained). It has 
+`r round(results_med$result$gorica.weights[results_med$result$model == "H_full"] / results_med$result$gorica.weights[results_med$result$model == "H_part"], 2)` 
+($>  1$) times more support than ‘H_part’.
+Thus, we found (some) support for full mediation.

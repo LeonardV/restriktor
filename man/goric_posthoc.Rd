@@ -26,7 +26,7 @@ goric_posthoc(object, priorICweights = NULL, ...)
   the original set were unequal (then, the print output says so); to use
   other prior weights, specify them here.}
   \item{x}{an object of class \code{goric_posthoc}.}
-  \item{digits}{the number of significant digits to use when printing.}
+  \item{digits}{the number of decimals to use when printing.}
   \item{...}{currently not used.}
 }
 \details{
@@ -58,8 +58,9 @@ goric_posthoc(object, priorICweights = NULL, ...)
   \item{reason}{if not applicable, the reason why.}
   \item{best}{the name of the best hypothesis in the original set.}
   \item{hypothesis}{the best hypothesis (as specified), if available.}
-  \item{comparison}{\code{"complement"} (or \code{"unconstrained"} for a
-  hypothesis with only equality restrictions).}
+  \item{comparison}{\code{"complement"}, or \code{"unconstrained"} when the best
+  hypothesis contains at least one equality restriction (its complement is then the 
+  unconstrained hypothesis).}
   \item{result}{the result table of the best hypothesis versus its complement.}
   \item{ratio.gw}{the ratio of GORIC(A) weights of the best hypothesis
   versus its complement.}

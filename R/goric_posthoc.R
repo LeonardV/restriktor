@@ -194,7 +194,7 @@ print.goric_posthoc <- function(x, digits = max(3, getOption("digits") - 4), ...
 
   # Conclusion
   compl_lab <- if (identical(x$comparison, "unconstrained")) {
-    "the unconstrained hypothesis (which is the complement of a hypothesis with only equality restrictions)"
+    "the unconstrained hypothesis (which is the complement of a hypothesis with at least one equality restriction)"
   } else {
     "its complement"
   }

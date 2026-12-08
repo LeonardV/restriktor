@@ -105,7 +105,8 @@ in the set and are comparable to the Akaike weights.
     using the labels of the parameters (e.g., \code{a} in \code{y ~ a*x1}), the names of 
     defined parameters (\code{:=}), or, for parameters without a label, lavaan's own names 
     (e.g., \code{y~x1}, \code{f1=~x2}, \code{x1~~x2}, \code{y~1}, with \code{.g2} etc. 
-    added for the second and further groups, as in \code{coef()}), or the corresponding 
+    added for the second and further groups and \code{.l2} for the second level of a 
+    multilevel model, as in \code{coef()}), or the corresponding 
     names in restriktor (\code{y.on.x1}, \code{f1.by.x2}, \code{x1.with.x2}, \code{y.int}). 
     lavaan's own names can be used exactly as lavaan writes them, with or without spaces 
     around the operator (e.g., \code{y~x1} or \code{y ~ x1}, and \code{y~x1:x2} for an 
@@ -130,6 +131,9 @@ in the set and are comparable to the Akaike weights.
   or \code{mlm} object, only the \code{"gorica"} and \code{"goricac"} are available
   (the log-likelihood is then approximated using the estimates and their covariance
   matrix); \code{type = "goric"} or \code{"goricc"} is converted, with a message.
+  The estimates should be finite numbers (no \code{NA} or \code{Inf}). The results do 
+  not depend on the scale of the parameters (e.g., on the unit of measurement of a 
+  predictor).
   }
 
   \item{x}{an object of class \code{con_goric}.}
@@ -137,6 +141,11 @@ in the set and are comparable to the Akaike weights.
   \item{\ldots}{this depends on the class of the object. If object is of class
   \code{lavaan}, the standardized or unstandardized vcov can be used, using
   setting \code{standardized = TRUE}. See details for more information.
+  All arguments in \ldots must be named; an unknown argument gives an error.
+  For a fitted model, the arguments of \code{goric.default} can be used as well 
+  (e.g., \code{penalty_factor}, \code{Heq}, \code{add_Hc}, \code{priorICweights}, 
+  \code{posthoc}, \code{CI}, and \code{control}; and \code{sample_nobs} for the methods
+  that do not have this argument themselves, e.g., for a \code{lavaan} object). 
 
   \emph{Options for calculating the chi-bar-square weights:}
 
@@ -144,6 +153,9 @@ in the set and are comparable to the Akaike weights.
   (a.k.a. level probabilities) are computed based on the multivariate normal
   distribution function with additional Monte Carlo steps; if \code{"boot"},
   they are computed using parametric bootstrapping (see \code{\link{restriktor}}).
+  The option \code{mix_weights = "none"} of \code{\link{restriktor}} cannot be used 
+  in \code{goric} (it gives an error), since the penalty term values are based on the 
+  chi-bar-square weights.
   The accompanying argument \code{seed} is passed on as well. The (maximum)
   number of bootstrap draws for \code{mix_weights = "boot"} is set via
   \code{control = list(mix_weights_bootstrap_limit = ...)}, see below (not via
@@ -233,7 +245,9 @@ in the set and are comparable to the Akaike weights.
   the user; note that then there is no safeguard, so the best hypothesis in the set
   can still be a weakly supported one.}
 
-  \item{type}{if \code{"goric"}, the generalized order-restricted
+  \item{type}{one of \code{"goric"}, \code{"goricc"}, \code{"gorica"}, or 
+  \code{"goricac"} (not case sensitive); any other value gives an error. 
+  If \code{"goric"}, the generalized order-restricted
   information criterion value is computed.
   If \code{"gorica"}, a proxy for the log-likelihood is calculated by assuming that
   the parameter estimates (of interest) are multivariate normally distributed.
@@ -244,6 +258,10 @@ in the set and are comparable to the Akaike weights.
   it does not contain an estimated dispersion parameter, so there is no adjustment from 'N - k' to 'N'.
   If \code{"goricc"} or \code{"goricac"},
   then the small-sample-size correction is applied.
+  The \code{"goric"} and \code{"goricc"} need the log-likelihood of the model, which is 
+  not available for a \code{glm} with a quasi family (\code{quasi}, \code{quasibinomial}, 
+  \code{quasipoisson}); then, an error is given and \code{"gorica"} or \code{"goricac"} 
+  can be used.
   
   The penalties are (with \eqn{N} the sample size, \eqn{l} the number of
   free parameters in the estimate vector, averaged over with the level
@@ -263,8 +281,17 @@ in the set and are comparable to the Akaike weights.
   covariance matrix) and \eqn{N - K_l - 1} is replaced by
   \eqn{N - l/q - q - 1} (Bedrick and Tsai, 1994, Biometrics, 50, 226-231).}
 
-  \item{VCOV}{variance-covariance matrix. Only needed if object is of class 'numeric' (and, therefore,
-  \code{type = "gorica"} or \code{type = "goricac"}).
+  \item{VCOV}{variance-covariance matrix. Only needed (and only used) if object is of class 'numeric' (and, therefore,
+  \code{type = "gorica"} or \code{type = "goricac"}). For a fitted model (e.g., an 
+  \code{lm}, \code{lavaan}, \code{lmerMod}, or \code{rma} object), the covariance matrix 
+  of the estimates is derived from the fitted model, and a specified \code{VCOV} is ignored, 
+  with a warning (the methods for \code{rma} and \pkg{lme4} objects have this argument only for 
+  backward compatibility). To use another covariance matrix for a fitted model (e.g., a 
+  robust one, such as \code{sandwich::vcovHC(model)}), specify the estimates and that 
+  covariance matrix as input: \code{goric(coef(model), VCOV = ..., hypotheses = ...)}.
+  It should be a square, positive definite matrix with one row and column per estimate 
+  (a (near-)singular matrix gives an error; this is checked on the correlation scale, so 
+  it does not depend on the scale of the parameters).
   For many fit objects, one can use the function vcov() to obtain the VCOV.
   This renders the (biased) restricted sample covariance matrix and not the unbiased sample covariance matrix (based on 'N').
   To obtain the unbiased one, one should make an adjustment based on samples size and the rank of the model (i.e., number of predictors including intercept);
@@ -279,7 +306,9 @@ in the set and are comparable to the Akaike weights.
   \item{sample_nobs}{the number of observations, only needed if \code{type = "goricac"}. Note that,
   for many fit objects and/or if \code{type = "goricc"},
   the number of observations are inherited from the fitted object.
-  If \code{sample_nobs} is specified for a fitted object (e.g., an lm object), the specified
+  If \code{sample_nobs} is specified for a fitted object (an lm-type object, but also, 
+  e.g., a \code{lavaan}, \pkg{lme4}, \code{rma}, \code{CTmeta}, or \code{effectlite} object), 
+  the specified
   value is used for all penalties (of the hypotheses, the complement, and the unconstrained
   hypothesis), also when it differs from the number of observations in the fitted object
   (then, a message gives both values); the covariance matrix of the estimates is based on the
@@ -316,8 +345,11 @@ in the set and are comparable to the Akaike weights.
   If the hypothesis contains a range restriction (e.g., \code{"x1 > 0; x1 < 2"}), 
   there is no equality version and an error is given.}
 
-  \item{add_Hc}{\code{NULL} (default), or a number or name denoting one of the specified 
-  (order-restricted) hypotheses, the reference hypothesis. If specified, the hypotheses are 
+  \item{add_Hc}{\code{NULL} (default), or one number or name denoting one of the specified 
+  (order-restricted) hypotheses, the reference hypothesis: a whole number in between 1 and 
+  the number of specified hypotheses, or the name of one of them (any other value gives an 
+  error). If the reference hypothesis contains an equality restriction, its complement is 
+  the unconstrained hypothesis (it is still called \code{Complement of <name>} in the output). If specified, the hypotheses are 
   evaluated against each other (i.e., as with \code{comparison = "none"}) and, in addition, 
   the complement of the reference hypothesis is added to the set, in place of the usual 
   unconstrained (failsafe) hypothesis. The output then contains one extra row, the complement 
@@ -375,7 +407,8 @@ in the set and are comparable to the Akaike weights.
   computed (\code{CI = TRUE}), the CIs of the IC weights and their ratios include the prior IC weights, 
   those of the IC values do not; hence, conclusions based on these CIs may differ.}
 
-  \item{missing}{the default setting for objects of class "lm" is \code{"none"}
+  \item{missing}{a single character string: \code{"none"} (or \code{"listwise"}) or 
+  \code{"fiml"}. The default setting for objects of class "lm" is \code{"none"}
   (listwise deletion): all cases with missing values are removed from the data
   before the analysis. This is only valid if the data are missing completely at
   random (MCAR). The alternative is \code{missing = "fiml"}: the model
@@ -408,7 +441,7 @@ in the set and are comparable to the Akaike weights.
     \code{fixed.x = TRUE} in lavaan); then, they cannot be evaluated jointly, 
     unless the lavaan model is fitted with \code{fixed.x = FALSE}.}
 
-  \item{digits}{the number of significant digits to use when printing.}
+  \item{digits}{the number of decimals to use when printing.}
 
   \item{CI}{if \code{TRUE}, confidence intervals (CIs) are computed for
   the GORIC(A) values, the GORIC(A) weights, and the ratios of GORIC(A) weights,
@@ -420,16 +453,19 @@ in the set and are comparable to the Akaike weights.
   other options. The state of the random number generator is the same afterwards as
   without the CIs.}
 
-  \item{CI_level}{the confidence level of the CIs (default 0.95).}
+  \item{CI_level}{the confidence level of the CIs (default 0.95): a single number in 
+  between 0 and 1.}
 
-  \item{CI_B}{the number of draws used for the CIs (default 1000); a larger
+  \item{CI_B}{the number of draws used for the CIs (default 1000; a whole number of at 
+  least 2); a larger
   value reduces the Monte Carlo variability of the bounds, especially of the
-  upper bounds of large ratios of weights.}
+  upper bounds of large ratios of weights. \code{CI_level} and \code{CI_B} are checked 
+  before the analysis is run (if \code{CI = TRUE}).}
 
   \item{debug}{if TRUE, debugging information is printed out.}
 
-  Control options for calculating the chi-bar-square weights:
-  \item{control}{
+  \item{control}{a named list with control options, mainly for calculating the 
+  chi-bar-square weights:
     \itemize{
       \item \code{chunk_size} integer; the chi-bar-square weights are computed for samples
       of size \code{chunk_size = 5000L}. This process is repeated iteratively until the
@@ -442,6 +478,18 @@ in the set and are comparable to the Akaike weights.
       \item \code{convergence_crit} the target Monte Carlo precision of the
       chi-bar-square weights: sampling stops once the 95\% confidence
       half-width of every weight is below this value. Default is 5e-03.
+
+      \item \code{tolerance} and \code{ridge_constant} (for \code{mix_weights = "pmvnorm"}): 
+      eigenvalues of the correlation matrix of the restrictions that are smaller than 
+      \code{tolerance} (default 1e-15) are set to zero, and if that matrix cannot be 
+      inverted, \code{ridge_constant} (default 1e-05) is added to its diagonal.
+
+      \item \code{tol} estimates (and restricted estimates) that are smaller than 
+      \code{tol} in absolute value are set to zero. By default (\code{tol} not specified), 
+      this is done relative to the standard error of the estimate: only estimates smaller 
+      than \code{sqrt(.Machine$double.eps)} times their standard error (or, for standard 
+      errors larger than 1, smaller than \code{sqrt(.Machine$double.eps)}) are set to 
+      zero, such that the results do not depend on the scale of the parameters.
     }
   }
   \item{brief}{if TRUE, a short overview is printed.}
@@ -544,6 +592,22 @@ values, the GORIC(A) weights, and the ratios of GORIC(A) weights), and
 the differences in GORIC(A) values and the method used per CI).
 If a post-hoc analysis is performed (see \code{posthoc}), it also contains \code{$posthoc}, an object of class
 \code{goric_posthoc} (see \code{\link{goric_posthoc}}).
+Other elements are: \code{$objectList} (the fitted object per hypothesis: of class 
+\code{restriktor} for a fitted lm-type model, and otherwise a list with, among others, the 
+unrestricted and restricted estimates and the chi-bar-square weights) and \code{$objectNames}; 
+\code{$model.org} (the fitted model, for an lm-type object); \code{$b.unrestr} (the 
+unrestricted estimates), \code{$ormle$b.restr} (the order-restricted estimates per hypothesis; 
+also returned by \code{coef()}), and \code{$VCOV} (the covariance matrix of the estimates used); 
+\code{$constraints}, \code{$rhs}, and \code{$neq} (the restriction matrix, right-hand side, 
+and number of equalities per hypothesis) and \code{$hypotheses_usr} (the hypotheses as 
+specified, for text-based hypotheses); \code{$sample_nobs}, \code{$nr_nuis_param}, 
+\code{$comparison}, \code{$type}, \code{$penalty_factor}, \code{$Heq}, 
+\code{$priorICweights} (as used; if applicable also \code{$add_Hc}), \code{$best_hypo}; 
+and \code{$rerun_args} (the input needed to re-run the analysis for a subset of the 
+hypotheses, as done by \code{\link{goric_posthoc}}). Note that the object thus contains 
+copies of the fitted model (and, via the model, of the data).
+\code{summary()} prints the summary and returns the goric object itself (invisibly), such 
+that its result can be stored.
 The output of \code{print()} consists of the results (values and weights), the 
 conclusion, and, after a line with three dashes, the section 'Additional 
 information' with notes and tips (e.g., on the interpretation and on the 

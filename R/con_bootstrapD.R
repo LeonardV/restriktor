@@ -2,8 +2,7 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
                        bootstrap.type = "bollen.stine", R = 1000L,  
                        return.D = FALSE, double.bootstrap = "no", 
                        double.bootstrap.R = 500L, double.bootstrap.alpha = 0.05, 
-                       verbose = FALSE, warn = -1L, 
-                       seed = NULL, ...) {
+                       verbose = FALSE, warn = -1L, seed = NULL, ...) {
   # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
   # call again without them (see con_parallel.R)
   .mc_par <- con_strip_parallel_args(match.call())

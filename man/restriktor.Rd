@@ -19,24 +19,23 @@ restriktor(object, constraints = NULL, \dots)
 
 \method{conLM}{lm}(object, constraints = NULL, se = "standard",
       B = 999L, rhs = NULL, neq = 0L, mix_weights = "pmvnorm",
-      missing = "none", auxiliary = c(),
-      seed = NULL,
+      missing = "none", auxiliary = c(), seed = NULL,
       control = list(), verbose = FALSE, debug = FALSE, \dots)
       
 \method{conRLM}{rlm}(object, constraints = NULL, se = "standard", 
-       B = 999, rhs = NULL, neq = 0L, mix_weights = "pmvnorm", 
-       seed = NULL, 
-       control = list(), verbose = FALSE, debug = FALSE, \dots)
+       B = 999, rhs = NULL, neq = 0L,
+       mix_weights = "pmvnorm", seed = NULL, control = list(),
+       verbose = FALSE, debug = FALSE, \dots)
        
 \method{conGLM}{glm}(object, constraints = NULL, se = "standard", 
-       B = 999L, rhs = NULL, neq = 0L, mix_weights = "pmvnorm", 
-       seed = NULL, 
-       control = list(), verbose = FALSE, debug = FALSE, \dots)
+       B = 999L, rhs = NULL, neq = 0L,
+       mix_weights = "pmvnorm", seed = NULL, control = list(),
+       verbose = FALSE, debug = FALSE, \dots)
 
 \method{conMLM}{mlm}(object, constraints = NULL, se = "none", 
-       B = 999, rhs = NULL, neq = 0L, mix_weights = "pmvnorm", 
-       seed = NULL, 
-       control = list(), verbose = FALSE, debug = FALSE, \dots)
+       B = 999, rhs = NULL, neq = 0L,
+       mix_weights = "pmvnorm", seed = NULL, control = list(),
+       verbose = FALSE, debug = FALSE, \dots)
 }
 
 \arguments{

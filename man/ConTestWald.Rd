@@ -12,8 +12,7 @@ if \code{test = "Wald"}.
 \usage{
 
 \method{conTestWald}{conRLM}(object, type = "A", neq.alt = 0, 
-           boot = "no", R = 9999, p.distr = rnorm,  
-           seed = 1234, 
+           boot = "no", R = 9999, p.distr = rnorm, seed = 1234,
            verbose = FALSE, control = NULL, \dots)
 }
 

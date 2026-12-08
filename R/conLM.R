@@ -1,7 +1,6 @@
 conLM.lm <- function(object, constraints = NULL, se = "standard",
                      B = 999L, rhs = NULL, neq = 0L, mix_weights = "pmvnorm",
-                     missing = "none", auxiliary = c(),
-                     seed = NULL,
+                     missing = "none", auxiliary = c(), seed = NULL,
                      control = list(), verbose = FALSE, debug = FALSE, ...) {
   # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
   # call again without them (see con_parallel.R)

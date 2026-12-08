@@ -2,8 +2,7 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
                      type = c("A","B"), R = 1000L, bootstrap.type = "bollen.stine", 
                      return.test = TRUE, neq.alt = 0, 
                      double.bootstrap = "standard", double.bootstrap.R = 249, 
-                     double.bootstrap.alpha = 0.05, 
-                     verbose = FALSE, seed = NULL, ...) {
+                     double.bootstrap.alpha = 0.05, verbose = FALSE, seed = NULL, ...) {
   # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
   # call again without them (see con_parallel.R)
   .mc_par <- con_strip_parallel_args(match.call())

@@ -113,14 +113,17 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     # with first meq rows are the equality contraints
     Amat <- con_constraints_con_amat(model, constraints = constraints)
     
-    # check for not supported constraint syntax or an empty matrix
-    nsc_lhs.idx <- sum(grepl("<|>|=", parTable$lhs))
-    nsc_rhs.idx <- sum(grepl("<|>|=", parTable$rhs))
+    # check for not supported constraint syntax or an empty matrix. Only the
+    # rows of the constraints are checked (LIST), not the rows of the model
+    # parameters: the names of the coefficients or of the response may 
+    # contain these characters (e.g., 'I(x2 > 0)TRUE' or a factor level '<30').
+    nsc_lhs.idx <- sum(grepl("<|>|=", LIST$lhs))
+    nsc_rhs.idx <- sum(grepl("<|>|=", LIST$rhs))
     
     if (all(Amat == 0) || nsc_lhs.idx > 0 || nsc_rhs.idx > 0) {
       stop(paste("restriktor ERROR: I have no idea how to deal with this constraint syntax.",
            "See ?restriktor for details on how to specify the constraint syntax, or the website", 
-            "https://restriktor.org/tutorial/syntax.html (syntax tutorial)."), sep = "", call. = FALSE
+            "https://restriktor.org/tutorial/syntax.html (syntax tutorial)."), call. = FALSE
       )
     }
     
@@ -152,8 +155,24 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     }
     CON <- NULL
     Amat <- constraints
+    # check the constraint matrix, the rhs and the number of equalities
+    if (!is.numeric(Amat) || anyNA(Amat)) {
+      stop("\nrestriktor ERROR: the constraint matrix must be numeric and may not ",
+           "contain missing values.", call. = FALSE)
+    }
     bvec <- if (is.null(bvec)) { rep(0L, nrow(Amat)) } else { bvec }
+    if (!is.numeric(bvec) || anyNA(bvec) || length(bvec) != nrow(Amat)) {
+      stop("\nrestriktor ERROR: 'rhs' must be a numeric vector without missing values, ",
+           "with one element for each row of the constraint matrix (nrow = ", 
+           nrow(Amat), ").", call. = FALSE)
+    }
     meq  <- if (is.null(meq)) { 0L } else { meq }
+    if (!is.numeric(meq) || length(meq) != 1L || is.na(meq) || meq < 0 || 
+        meq != round(meq)) {
+      stop("\nrestriktor ERROR: 'neq' must be a single non-negative integer (the ",
+           "number of equality restrictions; these are the first rows of the ",
+           "constraint matrix).", call. = FALSE)
+    }
   } else { 
     stop("restriktor ERROR: No restrictions were specified.", call. = FALSE) 
   }

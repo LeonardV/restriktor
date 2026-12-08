@@ -19,7 +19,9 @@
   
 
 \value{
-No return value, just the result of the print function
+The object \code{x}, invisibly. The function is called for its side effect: 
+it prints the results of the hypothesis test(s). If the p-values are 
+bootstrapped, the number of successful bootstrap draws is shown.
 }
   
 \examples{

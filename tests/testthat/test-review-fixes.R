@@ -423,6 +423,7 @@ test_that("A15: the error probability uses the penalty factor of the goric objec
 })
 
 test_that("A16: benchmark() leaves the global progressr handlers alone", {
+  skip_if_not_installed("progressr")
   before <- progressr::handlers()
   on.exit(progressr::handlers(before))
   b <- quiet_bm(goric(fit_bm_rf, hypotheses = list(H1 = h_bm_rf)), iter = 5, seed = 1)
@@ -442,6 +443,7 @@ test_that("B9, B10: infinite ratios of weights do not crash benchmark() and plot
   e2 <- c(a = 0, b = 60); V2 <- diag(1e-4, 2); dimnames(V2) <- list(names(e2), names(e2))
   g <- goric(e2, VCOV = V2, hypotheses = list(H1 = "a < b"), comparison = "complement")
   b2 <- quiet_bm(g, iter = 10, seed = 1, pop_est = rbind(Big = e2, Null = c(30, 30)))
+  skip_if_not_installed("ggplot2")
   grDevices::pdf(NULL); on.exit(grDevices::dev.off())
   expect_error(suppressWarnings(suppressMessages(plot(b2, output_type = "rgw"))), NA)
 })

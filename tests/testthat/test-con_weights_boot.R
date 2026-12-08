@@ -233,6 +233,7 @@ test_that("con_weights_boot werkt met meer constraints dan parameters (g > p)", 
 })
 
 test_that("rtmvnorm-argumenten via ... activeren de quadprog-engine", {
+  skip_if_not_installed("tmvtnorm")
   pr <- make_boot_problem(g = 3, p = 5)
   w <- con_weights_boot(pr$VCOV, pr$Amat, meq = 0, R = 5000L, seed = 1,
                         convergence_crit = 0, chunk_size = 5000L,

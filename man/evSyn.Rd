@@ -793,7 +793,7 @@ evS4_added
 # Study-specific, cumulative, and final results:
 summary(evS4_added)
 # evSyn plot:
-plot(evS4_added) # Note that this renders a ggplot which you can change accordingly, as done below.
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS4_added) # Note that this renders a ggplot which you can change accordingly, as done below.
 
 
 # GORICA evidence synthesis (equal-approach)
@@ -808,7 +808,7 @@ evS4_equal
 # Study-specific, cumulative, and final results:
 summary(evS4_equal)
 # evSyn plot:
-plot(evS4_equal)
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS4_equal)
 
 
 
@@ -851,7 +851,7 @@ evS2_added
 # Study-specific, cumulative, and final results:
 summary(evS2_added)
 # evSyn plot:
-plot(evS2_added)
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS2_added)
 
 
 
@@ -933,7 +933,7 @@ evS3
 # Study-specific, cumulative, and final results:
 summary(evS3)
 # evSyn plot:
-plot(evS3)
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS3)
 
 
 
@@ -951,14 +951,14 @@ evS_LL_added <- evSyn(object = LL, PT = penalty.values,
                       hypo_names = colnames(myLLs),
                       type_ev = "added") # default
 evS_LL_added
-plot(evS_LL_added)
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_LL_added)
 
 # Equal-evidence
 evS_LL_equal <- evSyn(object = LL, PT = penalty.values, 
                       hypo_names = colnames(myLLs),
                       type_ev = "equal")
 evS_LL_equal
-plot(evS_LL_equal)
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_LL_equal)
 
 
 
@@ -971,7 +971,7 @@ goric.values <- as.list(data.frame(t(myGORICs)))
 evS_Gv <- evSyn(goric.values, 
                 hypo_names = colnames(myGORICs))
 evS_Gv
-plot(evS_Gv)
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_Gv)
 
 
 ## Example 5b: based on goric objects (e.g., from goric() on fitted models)
@@ -1018,7 +1018,7 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   
   # Output
   evS_escalc_a
-  plot(evS_escalc_a)
+  if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_escalc_a)
   
   
   #Plot options
@@ -1028,16 +1028,18 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   #another variable (in a way, looking at subgroups).
   #Next, we set the colors based on two subgroups of studies, those published
   #before 1983 (dark-gray) and those published that year or later (black):
-  evSynplot <- plot(evS_escalc_a)
-  cols_subgroup <- ifelse(data_a$year < 1983, "darkgray", "black")
-  library(ggplot2)
-  evSynplot_subgroup <- evSynplot + theme(axis.text.x = element_text(colour = cols_subgroup))
-  evSynplot_subgroup
+  if (requireNamespace("ggplot2", quietly = TRUE)) {
+    evSynplot <- plot(evS_escalc_a)
+    cols_subgroup <- ifelse(data_a$year < 1983, "darkgray", "black")
+    library(ggplot2)
+    evSynplot_subgroup <- evSynplot + theme(axis.text.x = element_text(colour = cols_subgroup))
+    evSynplot_subgroup
   
-  # As another example, one can overwrite the subtitle:
-  evSynplot_subgroup_subtitle <- evSynplot_subgroup +
-    labs(subtitle = 'For studies published < and >= 1983')
-  evSynplot_subgroup_subtitle
+    # As another example, one can overwrite the subtitle:
+    evSynplot_subgroup_subtitle <- evSynplot_subgroup +
+      labs(subtitle = 'For studies published < and >= 1983')
+    evSynplot_subgroup_subtitle
+  }
   
 }
 
@@ -1065,7 +1067,7 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   
   # Output
   evS_escalc_b
-  plot(evS_escalc_b)
+  if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_escalc_b)
 }
 
 
@@ -1093,7 +1095,7 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   
   # Output
   evS_escalc_c
-  plot(evS_escalc_c)
+  if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_escalc_c)
   
   
   #Plot options
@@ -1103,16 +1105,18 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   #another variable (in a way, looking at subgroups).
   #Next, we set the colors based on two subgroups of studies, those published
   #before 1983 (dark-gray) and those published that year or later (black):
-  evSynplot <- plot(evS_escalc_c)
-  cols_subgroup <- ifelse(data_a$year < 1983, "darkgray", "black")
-  library(ggplot2)
-  evSynplot_subgroup <- evSynplot + theme(axis.text.x = element_text(colour = cols_subgroup))
-  evSynplot_subgroup
+  if (requireNamespace("ggplot2", quietly = TRUE)) {
+    evSynplot <- plot(evS_escalc_c)
+    cols_subgroup <- ifelse(data_a$year < 1983, "darkgray", "black")
+    library(ggplot2)
+    evSynplot_subgroup <- evSynplot + theme(axis.text.x = element_text(colour = cols_subgroup))
+    evSynplot_subgroup
   
-  # As another example, one can overwrite the subtitle:
-  evSynplot_subgroup_subtitle <- evSynplot_subgroup +
-    labs(subtitle = 'For studies published < and >= 1983')
-  evSynplot_subgroup_subtitle
+    # As another example, one can overwrite the subtitle:
+    evSynplot_subgroup_subtitle <- evSynplot_subgroup +
+      labs(subtitle = 'For studies published < and >= 1983')
+    evSynplot_subgroup_subtitle
+  }
 
 }
 
@@ -1141,7 +1145,7 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   
   # Output
   evS_escalc_c
-  plot(evS_escalc_c)
+  if (requireNamespace("ggplot2", quietly = TRUE)) plot(evS_escalc_c)
 }
   
 

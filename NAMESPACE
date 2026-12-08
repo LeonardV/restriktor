@@ -30,10 +30,6 @@ importFrom("mvtnorm",
            dmvnorm,
            pmvnorm)
 
-# truncated multivariate normal
-importFrom("tmvtnorm",
-           rtmvnorm)
-
 importFrom("quadprog",
            solve.QP)
 
@@ -76,25 +72,6 @@ importFrom("stats", reformulate, qnorm, plogis, qlogis, ecdf, dbinom, dgamma, dp
 
 importFrom("graphics", abline, axis, box, hist, legend, par)
 
-importFrom("ggplot2", ggplot, aes, .data, geom_point, geom_line, geom_hline,theme, unit, margin,
-           element_blank, element_text, element_line, scale_y_continuous, 
-           scale_x_discrete, labs, guides, guide_legend, scale_color_brewer,
-           geom_density, geom_segment, ggtitle, xlab, ylab, element_rect, 
-           scale_fill_brewer, scale_color_manual, coord_cartesian,
-           scale_linetype_manual, geom_vline, geom_ribbon, scale_x_continuous,
-           facet_grid, scale_x_log10, stat_density, after_stat, scale_fill_manual,
-           ggplot_build, scale_colour_manual, geom_linerange, scale_shape_manual,
-           scale_size_continuous, facet_wrap)
-
-importFrom("scales", brewer_pal)
-
-importFrom("gridExtra", grid.arrange)
-
-importFrom("future", plan)
-
-importFrom("future.apply", future_lapply)
-
-importFrom("progressr", progressor, with_progress, handlers)
 # export ordinary functions defined in this package
 export(restriktor)
 export(conLM.lm, conRLM.rlm, conGLM.glm, conMLM.mlm)

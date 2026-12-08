@@ -1809,14 +1809,20 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
 
   # The progress bar handler is passed on to with_progress() below (local to
   # this call); setting it via progressr::handlers() would overwrite the
-  # global progress handlers of the user's session.
-  bm_progress_handler <- progressr::handler_txtprogressbar(char = ">")
+  # global progress handlers of the user's session. Without the (suggested)
+  # 'progressr' package there is no progress bar (see bm_with_progress()).
+  bm_progress_handler <- if (has_suggested("progressr")) {
+    progressr::handler_txtprogressbar(char = ">")
+  }
+  # Without the (suggested) 'future.apply' package the draws are computed
+  # sequentially with lapply() (see also benchmark()).
+  use_future <- has_suggested("future.apply")
 
   repeat {
     n_new <- target - n_done
 
-    progressr::with_progress({
-      p <- progressr::progressor(along = seq_len(n_new * nr_es))
+    bm_with_progress({
+      p <- bm_progressor(steps = n_new * nr_es)
 
       for (teller_es in seq_len(nr_es)) {
         cat("Calculating benchmark for", es_labels[teller_es],
@@ -1827,7 +1833,7 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
         est_accum[[teller_es]] <- rbind(est_accum[[teller_es]], new_draws)
         est_full <- est_accum[[teller_es]]
 
-        # Wrapper function for future_lapply
+        # Wrapper function for future_lapply() / lapply()
         wrapper_function_asymp <- function(i) {
           p() # Update progress
           do.call(parallel_benchmark_draw,
@@ -1845,11 +1851,15 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
         # below in case none of the draws gives a result; the messages
         # themselves are still shown)
         new_results <- withCallingHandlers(
-          future_lapply(
-            seq(n_done + 1, target),
-            wrapper_function_asymp,
-            future.seed = TRUE # Ensures safe and reproducible random number generation
-          ),
+          if (use_future) {
+            future.apply::future_lapply(
+              seq(n_done + 1, target),
+              wrapper_function_asymp,
+              future.seed = TRUE # Ensures safe and reproducible random number generation
+            )
+          } else {
+            lapply(seq(n_done + 1, target), wrapper_function_asymp)
+          },
           message = function(m) {
             txt <- conditionMessage(m)
             if (is.null(first_draw_message) && grepl("in iteration", txt, fixed = TRUE)) {
@@ -2752,4 +2762,33 @@ check_benchmark_iter_args <- function(iter_min, iter_step, iter_max,
          call. = FALSE)
   }
   invisible(TRUE)
+}
+
+
+# Progress bar for the benchmark draws via the (suggested) 'progressr'
+# package. With 'handlers' NULL (progressr not installed), 'expr' is just
+# evaluated, without a progress bar. In both cases 'expr' is evaluated in the
+# frame of the caller, so assignments in 'expr' end up there (as with
+# progressr::with_progress()).
+bm_with_progress <- function(expr, handlers = NULL) {
+  if (!is.null(handlers)) {
+    eval(bquote(progressr::with_progress(.(substitute(expr)),
+                                         handlers = .(handlers))),
+         envir = parent.frame())
+  } else {
+    expr
+  }
+  invisible(NULL)
+}
+
+# A progressr progressor, or a no-op function without the 'progressr'
+# package. Called inside bm_with_progress(); 'envir' is the frame in which the
+# progressor is finalized (as progressr::progressor() does by default when
+# called there directly).
+bm_progressor <- function(steps, envir = parent.frame()) {
+  if (has_suggested("progressr")) {
+    progressr::progressor(steps = steps, envir = envir)
+  } else {
+    function(...) invisible(NULL)
+  }
 }

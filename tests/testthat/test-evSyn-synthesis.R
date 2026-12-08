@@ -267,6 +267,7 @@ test_that("CIs for goric objects as input", {
 # evSyn_forest()
 # -----------------------------------------------------------------------------
 test_that("evSyn_forest() returns a ggplot with the study-specific and final ratios", {
+  skip_if_not_installed("ggplot2")
   r <- fit_ev(study_weights = sw_ev, order_studies = "descending")
   p <- evSyn_forest(r, vs = "H2", B = 100, seed = 1)
   expect_s3_class(p, "ggplot")

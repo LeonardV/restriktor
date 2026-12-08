@@ -1,7 +1,7 @@
 conMLM.mlm <- function(object, constraints = NULL, se = "none",
-                       B = 999, rhs = NULL, neq = 0L, mix_weights = "pmvnorm",
-                       seed = NULL,
-                       control = list(), verbose = FALSE, debug = FALSE, ...) {
+                       B = 999, rhs = NULL, neq = 0L,
+                       mix_weights = "pmvnorm", seed = NULL, control = list(),
+                       verbose = FALSE, debug = FALSE, ...) {
   # the arguments 'parallel', 'ncpus' and 'cl' have been removed: warn and
   # call again without them (see con_parallel.R)
   .mc_par <- con_strip_parallel_args(match.call())

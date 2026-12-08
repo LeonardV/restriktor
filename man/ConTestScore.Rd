@@ -14,18 +14,15 @@ used directly and is called by the \code{conTest} function if \code{test = "scor
 \usage{
 
 \method{conTestScore}{conLM}(object, type = "A", neq.alt = 0, 
-           boot = "no", R = 9999, p.distr = rnorm, 
-           seed = 1234, 
+           boot = "no", R = 9999, p.distr = rnorm, seed = 1234,
            verbose = FALSE, control = NULL, \dots)
 
 \method{conTestScore}{conRLM}(object, type = "A", neq.alt = 0, 
-           boot = "no", R = 9999, p.distr = rnorm,  
-           seed = 1234, 
+           boot = "no", R = 9999, p.distr = rnorm, seed = 1234,
            verbose = FALSE, control = NULL, \dots)
 
 \method{conTestScore}{conGLM}(object, type = "A", neq.alt = 0, 
-           boot = "no", R = 9999, p.distr = rnorm,  
-           seed = 1234, 
+           boot = "no", R = 9999, p.distr = rnorm, seed = 1234,
            verbose = FALSE, control = NULL, \dots)
 
 }

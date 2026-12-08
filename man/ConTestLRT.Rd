@@ -13,18 +13,15 @@ used directly and is called by the \code{conTest} function if \code{test = "LRT"
 \usage{
 
 \method{conTestLRT}{conLM}(object, type = "A", neq.alt = 0, 
-           boot = "no", R = 9999, p.distr = rnorm,  
-           seed = 1234, 
+           boot = "no", R = 9999, p.distr = rnorm, seed = 1234,
            verbose = FALSE, control = NULL, \dots)
            
 \method{conTestLRT}{conGLM}(object, type = "A", neq.alt = 0, 
-            boot = "no", R = 9999, p.distr = rnorm,  
-            seed = 1234, 
+            boot = "no", R = 9999, p.distr = rnorm, seed = 1234,
             verbose = FALSE, control = NULL, \dots)           
 
 \method{conTestLRT}{conMLM}(object, type = "A", neq.alt = 0, 
-            boot = "no", R = 9999, p.distr = rnorm,  
-            seed = 1234, 
+            boot = "no", R = 9999, p.distr = rnorm, seed = 1234,
             verbose = FALSE, control = NULL, \dots)                     
 }
 

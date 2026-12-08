@@ -9,8 +9,7 @@
              bootstrap.type = "bollen.stine", R = 1000L,  
              return.D = FALSE, double.bootstrap = "no", 
              double.bootstrap.R = 500L, double.bootstrap.alpha = 0.05, 
-             verbose = FALSE, warn = -1L, 
-             seed = NULL, \dots)
+             verbose = FALSE, warn = -1L, seed = NULL, \dots)
              
   \method{print}{conTestLavaan}(x, digits = max(3, getOption("digits") - 2), \dots)
 

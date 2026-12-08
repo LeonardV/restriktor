@@ -51,7 +51,7 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
   Heq        <- isTRUE(object$Heq)
 
   # best hypothesis, based on the IC weights (as in the print output)
-  best_idx  <- which.max(result[, 7])
+  best_idx  <- which.max(result_ic_weights(result))
   best_name <- as.character(result$model[best_idx])
 
   # names of the user-specified hypotheses (Heq excluded)
@@ -89,8 +89,13 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
   best_pos <- match(best_name, object$objectNames)
   ceq_only <- isTRUE(NROW(object$constraints[[best_pos]]) == object$neq[[best_pos]])
 
-  # prior IC weights for the best hypothesis and its complement
-  priorICweights_rescaled <- FALSE
+  # prior IC weights for the best hypothesis and its complement: equal ones,
+  # unless the user specifies them here. (Also when the prior weights in the
+  # original set are unequal: the post-hoc comparison is a different one, and
+  # the print output then says how to specify other prior weights.)
+  pr <- object$priorICweights
+  priorICweights_set_unequal <- !is.null(pr) && length(pr) == nrow(result) &&
+    any(abs(pr - pr[1]) > 1e-12)
   if (!is.null(priorICweights)) {
     check_priorICweights_values(priorICweights)
     if (length(priorICweights) != 2L) {
@@ -99,16 +104,9 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
                   "It now consists of ", length(priorICweights), " elements."), call. = FALSE)
     }
     priorICweights <- priorICweights / sum(priorICweights)
+    priorICweights_set_unequal <- FALSE  # (no note needed: specified by the user)
   } else {
-    pr <- object$priorICweights
-    if (!is.null(pr) && length(pr) == nrow(result) && any(abs(pr - pr[1]) > 1e-12)) {
-      # unequal prior weights in the set: the best hypothesis keeps its own
-      # prior weight, its complement gets the rest
-      priorICweights <- c(pr[best_idx], 1 - pr[best_idx])
-      priorICweights_rescaled <- TRUE
-    } else {
-      priorICweights <- c(0.5, 0.5)
-    }
+    priorICweights <- c(0.5, 0.5)
   }
 
   # re-run goric() with the best hypothesis versus its complement
@@ -142,9 +140,9 @@ goric_posthoc <- function(object, priorICweights = NULL, ...) {
   out$comparison     <- res$comparison # "complement" (or "unconstrained" if equality-restricted only)
   out$result         <- res$result
   out$ratio.gw       <- unname(res$ratio.gw[1, 2])
-  out$error_prob     <- unname(res$result[2, 7])
+  out$error_prob     <- unname(result_ic_weights(res$result)[2])
   out$priorICweights <- priorICweights
-  out$priorICweights_rescaled <- priorICweights_rescaled
+  out$priorICweights_set_unequal <- priorICweights_set_unequal
   out$goric          <- res
 
   out
@@ -212,11 +210,12 @@ print.goric_posthoc <- function(x, digits = max(3, getOption("digits") - 4), ...
   notes <- paste0("The hypothesis is selected based on the data; hence, this is a post-hoc ",
                   "(exploratory) result, which can be used to inform future research, ",
                   "but not as a confirmatory evaluation.")
-  if (isTRUE(x$priorICweights_rescaled)) {
-    notes <- c(notes, paste0("The prior ", IC_lab, " weights (priorICweights) used here are ",
-                             paste(sprintf("%.3f", x$priorICweights), collapse = " and "),
-                             ", namely the prior weight of ", sQuote(x$best),
-                             " in the original set and 1 minus that value for ", compl_lab, "."))
+  if (isTRUE(x$priorICweights_set_unequal)) {
+    notes <- c(notes, paste0("The prior ", IC_lab, " weights (priorICweights) in the original ",
+                             "set were unequal; here, equal prior weights are used for ",
+                             sQuote(x$best), " and ", compl_lab, ". For other prior weights, use ",
+                             "goric_posthoc(<goric object>, priorICweights = c(<", sQuote(x$best),
+                             ">, <complement>))."))
   }
   cat(if (length(notes) > 1) "\nNotes:\n" else "\nNote:\n")
   cat(paste0(if (length(notes) > 1) "- " else "", notes, collapse = "\n"), "\n", sep = "")

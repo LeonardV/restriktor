@@ -134,15 +134,20 @@ test_that("expand_parentheses: redundante haakjes zonder operator", {
   expect_equal(result, "(x1-x2)>0")
 })
 
-test_that("expand_parentheses: enkel geneste rekenkundige haakjes", {
-  # Dubbel-geneste haakjes ((a,b),(c,d)) worden niet uitgebreid
-  # omdat de functie het eerste en tweede haakje pakt (niet matching paar).
-  # Dit is een bekende beperking. Gebruik in dit geval apart:
-  #   (x1-x2) > 0
-  #   (x3-x4) > 0
-  result <- restriktor:::expand_parentheses("((x1-x2),(x3-x4))>0")
-  # Retourneert ongewijzigd vanwege geneste haakjes beperking
-  expect_equal(result, "((x1-x2),(x3-x4))>0")
+test_that("expand_parentheses: kommagroepen met geneste haakjes", {
+  expect_equal(restriktor:::expand_parentheses("((x1-x2),(x3-x4))>0"),
+               c("(x1-x2)>0", "(x3-x4)>0"))
+  expect_equal(restriktor:::expand_parentheses("(2*(a+b),c)>d"),
+               c("2*(a+b)>d", "c>d"))
+  expect_equal(restriktor:::expand_parentheses("(a,(b+c)/2)>d"),
+               c("a>d", "(b+c)/2>d"))
+  expect_equal(restriktor:::expand_parentheses("(a)>(b,c)"),
+               c("(a)>b", "(a)>c"))
+  expect_equal(restriktor:::expand_parentheses("(a+b)>(c,d)"),
+               c("(a+b)>c", "(a+b)>d"))
+  expect_equal(restriktor:::expand_parentheses("(a,b)>(c,d)"),
+               c("a>c", "a>d", "b>c", "b>d"))
+  expect_error(restriktor:::expand_parentheses("(a,)>d"), "empty element")
 })
 
 test_that("expand_parentheses: komma-expansie werkt nog steeds correct", {

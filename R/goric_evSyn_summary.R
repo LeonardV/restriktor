@@ -586,11 +586,25 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
   
   cat(paste0("\n", unit_cap, "-specific results:\n"))
   
+  # Unequal study weights (argument study_weights; stored in the input order of 
+  # the studies): shown, rescaled to sum to 1, in the order of the rows (i.e., 
+  # after possible re-ordering via order_studies), next to the IC weights.
+  sw_col <- NULL
+  sw_in <- x[["study_weights"]]
+  if (!is.null(sw_in) && length(sw_in) == S && length(unique(round(sw_in / sum(sw_in), 12))) > 1) {
+    ord_sw <- x[["order_studies"]]
+    if (is.null(ord_sw) || length(ord_sw) != S) ord_sw <- seq_len(S)
+    sw_col <- vapply(sw_in[ord_sw] / sum(sw_in), format_numeric, character(1), digits = digits)
+  }
+  
   if (!is.null(x[["GORICA_weight_m"]])) {
     cat(paste0("\n    ", type_label, " weights:\n"))
     formatted_gw <- apply(x[["GORICA_weight_m"]][,,drop = FALSE], c(1,2), function(x) format_numeric(x, digits = digits))
     input_gw <- cbind(1:S, formatted_gw)
     colnames(input_gw)[1] <- paste0("   ", unit_cap, " nr.")
+    if (!is.null(sw_col)) {
+      input_gw <- cbind(input_gw[, 1, drop = FALSE], "study weight" = sw_col, input_gw[, -1, drop = FALSE])
+    }
     captured_output <- capture.output(print(input_gw, row.names = TRUE, right = TRUE, quote = "FALSE"))
     adjusted_output <- gsub("^", indentation, captured_output, perl = TRUE)
     cat(paste0(adjusted_output, "\n"), sep = "")

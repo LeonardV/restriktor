@@ -99,3 +99,20 @@ test_that("penalty_complement_goric gorica trekt 1 af", {
   # gorica = goric - 1
   expect_equal(result_gorica, result_goric - 1, tolerance = 1e-10)
 })
+
+test_that("complement of a hypothesis with an equality equals the unconstrained hypothesis", {
+  est <- c(a = .5, b = .3, c = .1)
+  V <- diag(.01, 3); dimnames(V) <- list(names(est), names(est))
+  for (ty in c("gorica", "goricac")) {
+    rc <- goric(est, VCOV = V, hypotheses = list(H1 = "a = b > c"), comparison = "complement",
+                type = ty, sample_nobs = 50, nr_nuis_param = 0)$result
+    ru <- goric(est, VCOV = V, hypotheses = list(H1 = "a = b > c"), comparison = "unconstrained",
+                type = ty, sample_nobs = 50, nr_nuis_param = 0)$result
+    expect_equal(rc$loglik[2], ru$loglik[2])
+    expect_equal(rc$penalty[2], ru$penalty[2])
+  }
+  # range restrictions are not equalities: the complement keeps its own penalty
+  rr <- goric(est, VCOV = V, hypotheses = list(H1 = "-1 < a < 1; b > c"),
+              comparison = "complement", type = "gorica")$result
+  expect_lt(rr$penalty[2], 3)
+})

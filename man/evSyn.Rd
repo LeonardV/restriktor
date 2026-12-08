@@ -329,7 +329,12 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   If the weights do not sum to 1 or S (the number of studies/analyses), 
   a message is given to make the user aware of this.
   It is in the same order as the studies/analyses in \code{object} 
-  (i.e., the input order, also when \code{order_studies} changes the order of the studies in the output).
+  (i.e., the input order, also when \code{order_studies} changes the order of the studies in the output;
+  so, do not re-order the study weights yourself). For example, with three studies, 
+  \code{study_weights = c(1, 2, 1)} and \code{order_studies = c(3, 1, 2)}, the second study 
+  has weight 2, and it is shown in the third row of the output.
+  When the study weights are unequal, \code{summary()} shows them (rescaled to sum to 1) next to 
+  the study-specific IC weights, in the order of the output.
   If \code{NULL} (default), all studies are assumed to have equal weight. 
   Note that study-specific sample size is already taken into account via 'VCOV'.
   When provided, the study weights will be used to conduct weighted evidence synthesis.
@@ -368,7 +373,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   Notably, when order_studies equals "input_order", the ordering 1:S is used.
   All study-specific and cumulative output is returned in this order; 
   the element \code{order_studies} of the output gives, for each row, the position of that study in the input 
-  (see Value).}
+  (see Value). Other arguments per study (e.g., \code{study_weights}) remain in the input order.}
   
   \item{xlab}{a vector specifying custom labels for the x-axis (be aware that 
   study ordering may be changed based on \code{order_studies}). The length of 
@@ -904,6 +909,9 @@ vcov_est_2 <- vcov(fit.lm2)
 vcov_est_3 <- vcov(fit.lm3)
 
 names(est_1) <- names(est_2) <- names(est_3) <- c("intercept", "x1", "x2", "x3")
+# (give the covariance matrices the same names; otherwise, a warning is given)
+dimnames(vcov_est_1) <- dimnames(vcov_est_2) <- dimnames(vcov_est_3) <- 
+  list(names(est_1), names(est_1))
 
 # Parameter estimate values from the primary studies
 Param_studies <- list(est_1, est_2, est_3)

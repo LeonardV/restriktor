@@ -277,7 +277,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   overlap_hypo <- trimws(sub(" \\(best\\)$", "", trimws(overlap_hypo)))
   overlap_hypo <- unique(overlap_hypo[overlap_hypo != ""])
   
-  best_hypo <- which.max(x$result[, 7])
+  best_hypo <- which.max(result_ic_weights(x$result))
   best_hypo_name <- x$result$model[best_hypo]
   best_hypo_overlap <- best_hypo_name %in% overlap_hypo
   

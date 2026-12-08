@@ -40,7 +40,10 @@ group_means(object, labels = c("number", "abbrev", "level"),
     group) and the level notation (level 1). \code{goric} then uses the 
     notation that contains all the names used in the hypotheses (e.g., 
     \code{mu_0 < mu_1 < mu_2} can only be the level notation); if more than 
-    one notation does, the number notation is used and a warning is given.}
+    one notation does (e.g., \code{mu_1 < mu_2} for levels 0, 1, 2), an error
+    is given, since the hypothesis could then denote different groups: define
+    the group means that are meant yourself via \code{:=} (e.g., copy them
+    from \code{group_means(<model>, labels = "level")}).}
   \item{prefix}{character; the name of the group means. Default \code{"mu"}.}
   \item{sep}{character; separator used in the names. Default \code{"_"}.}
   \item{digits}{number of digits used to round the weights of the

@@ -19,7 +19,11 @@ compute_complement_likelihood <- function(model.org, VCOV,
   # number of parameters
   p <- length(b.unrestr)
 
-  if (check.ciq || check.ceq) {
+  # With at least one equality constraint, the complement is the 
+  # unconstrained hypothesis (minus the hypothesis itself, a set of measure 
+  # zero): its maximum log-likelihood is that of the unconstrained hypothesis, 
+  # also when the estimates happen to satisfy the equalities exactly.
+  if (check.ciq || check.ceq || meq > 0L) {
     if (type %in% c("goric", "goricc")) {
       # for missing = "fiml" the unrestricted observed-data log-likelihood is
       # supplied via ll.unrestr; logLik(model.org) would be the listwise value

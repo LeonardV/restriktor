@@ -175,7 +175,7 @@ summary.con_goric <- function(object, brief = TRUE,
         ci_c <- paste0(" (", CI_pct, "CI: [", format_value(lo), ", ", format_value(up), "])")
       }
     }
-    if (with_Heq && models[which.max(x$result[, 7])] == "Heq") {
+    if (with_Heq && models[which.max(result_ic_weights(x$result))] == "Heq") {
       cat("The equality-restricted hypothesis (Heq) is the best in the set, as it has the highest ",
           toupper(type), " weight.\n", sep = "")
     }

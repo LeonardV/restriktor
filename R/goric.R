@@ -333,6 +333,30 @@ goric.default <- function(object, ..., hypotheses = NULL,
         !identical(rownames(VCOV), names(object))) {
       VCOV <- VCOV[names(object), names(object), drop = FALSE]
     }
+    # VCOV with names that (partly) differ from those of the estimates: the
+    # (co)variances are used by position, which may be for the wrong
+    # parameters; hence, a warning (it is repeated by print()). Not an error:
+    # renaming the estimates only (e.g., names(est) <- c("x1", "x2") after
+    # coef()) is common and then correct.
+    if (is.numeric(object) && !is.null(names(object)) && all(names(object) != "") &&
+        (!is.null(rownames(VCOV)) || !is.null(colnames(VCOV)))) {
+      vc_names <- list(rows = rownames(VCOV), columns = colnames(VCOV))
+      vc_names <- vc_names[!vapply(vc_names, is.null, logical(1))]
+      bad <- vapply(vc_names, function(nm) !identical(as.character(nm), names(object)),
+                    logical(1))
+      if (any(bad)) {
+        nm <- vc_names[[which(bad)[1]]]
+        warning("\nrestriktor WARNING: the ", names(vc_names)[which(bad)[1]], " of 'VCOV' have ",
+             "other names than the estimates; VCOV is used by position (in the order of ",
+             "the estimates). ",
+             if (length(setdiff(names(object), nm))) paste0("Not in VCOV: ",
+               paste(sQuote(setdiff(names(object), nm)), collapse = ", "), ". "),
+             if (length(setdiff(nm, names(object)))) paste0("Not in the estimates: ",
+               paste(sQuote(setdiff(nm, names(object))), collapse = ", "), ". "),
+             "Please check that this is correct; to avoid this warning, give VCOV the ",
+             "names of the estimates (in any order) or remove its names.", call. = FALSE)
+      }
+    }
   }
 
   ldots <- list(...)
@@ -764,9 +788,11 @@ goric.default <- function(object, ..., hypotheses = NULL,
   # equalities and linearly dependent rows are removed) are only used for 
   # the penalty, both for the hypotheses and for the complement (see 
   # penalty_complement_goric() below), such that the penalties are 
-  # comparable: the penalty of the complement is then (always) lower than 
-  # that of the unconstrained hypothesis (which equals the number of 
-  # parameters, plus the number of nuisance parameters for the goric(c)).
+  # comparable: the penalty of the complement is then lower than that of the
+  # unconstrained hypothesis (which equals the number of parameters, plus the
+  # number of nuisance parameters for the goric(c)). Exception: a hypothesis 
+  # with at least one equality constraint; then, its complement is the 
+  # unconstrained hypothesis (with the same log-likelihood and penalty).
   LL_c <- compute_complement_likelihood(ans$model.org, VCOV,
                                         Amat, Amat.ciq, Amat.ceq,
                                         bvec, bvec.ciq, bvec.ceq,
@@ -798,7 +824,10 @@ goric.default <- function(object, ..., hypotheses = NULL,
                                   debug = debug, 
                                   sample.nobs = sample_nobs,
                                   n_resp = n_resp_pt,
-                                  n_nuis = n_nuis_pt)
+                                  n_nuis = n_nuis_pt,
+                                  # at least one equality: the complement is
+                                  # the unconstrained hypothesis
+                                  has_equality = meq > 0L)
   }
    
   
@@ -966,7 +995,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
   ans$ratio.pw <- model_comparison_metrics$penalty_rw
   ans$ratio.lw <- model_comparison_metrics$loglik_rw
   #
-  best_hypo <- which.max(df[, 7])
+  best_hypo <- which.max(result_ic_weights(df))
   ans$best_hypo <- best_hypo
   # The row of the best hypothesis is labelled with " (best)"; the rows can be
   # selected by the plain hypothesis name as well (see mark_best_ratio()).
@@ -1181,7 +1210,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
   # the reason is stored (and printed). All goric() calls made internally
   # (e.g., by benchmark(), evSyn(), and add_Hc) use posthoc = FALSE.
   if (isTRUE(posthoc)) {
-    best_name_ph <- as.character(ans$result$model[which.max(ans$result[, 7])])
+    best_name_ph <- as.character(ans$result$model[which.max(result_ic_weights(ans$result))])
     run_ph <- posthoc_specified ||
       (num_hypotheses > 1L && best_name_ph %in% setdiff(ans$objectNames, "Heq"))
     if (run_ph) {

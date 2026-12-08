@@ -168,23 +168,25 @@ test_that("post-hoc works together with add_Hc", {
 
 # --- prior IC weights ------------------------------------------------------------
 
-test_that("unequal prior weights: best keeps its prior weight, complement gets the rest", {
+test_that("unequal prior weights in the set: equal ones in the post-hoc analysis, with a note", {
   fit <- goric(est_ph, VCOV = VCOV_ph, hypotheses = H_ph,
                priorICweights = c(0.5, 0.25, 0.25), posthoc = TRUE)
   ph <- fit$posthoc
-  expect_true(ph$priorICweights_rescaled)
+  expect_true(ph$priorICweights_set_unequal)
   expect_equal(ph$priorICweights, c(0.5, 0.5))
   fit2 <- goric(est_ph, VCOV = VCOV_ph, hypotheses = H_ph,
                 priorICweights = c(0.4, 0.4, 0.2), posthoc = TRUE)
-  expect_equal(fit2$posthoc$priorICweights, c(0.4, 0.6))
-  expect_output(print(fit2$posthoc), "prior")
+  expect_equal(fit2$posthoc$priorICweights, c(0.5, 0.5))
+  expect_output(print(fit2$posthoc), "goric_posthoc")
+  fit3 <- goric(est_ph, VCOV = VCOV_ph, hypotheses = H_ph, posthoc = TRUE)
+  expect_false(fit3$posthoc$priorICweights_set_unequal)
 })
 
 test_that("goric_posthoc(): user-specified priorICweights are used and checked", {
   fit <- goric(est_ph, VCOV = VCOV_ph, hypotheses = H_ph)
   ph <- goric_posthoc(fit, priorICweights = c(3, 1))
   expect_equal(ph$priorICweights, c(0.75, 0.25))
-  expect_false(ph$priorICweights_rescaled)
+  expect_false(ph$priorICweights_set_unequal)
   expect_error(goric_posthoc(fit, priorICweights = c(1, 1, 1)), "2")
 })
 
@@ -256,4 +258,23 @@ test_that("an error in the post-hoc analysis does not stop goric()", {
     "post-hoc analysis")
   expect_s3_class(fit, "con_goric")
   expect_null(fit$posthoc)
+})
+
+
+# --- add_Hc: named prior weights ---------------------------------------------------
+
+test_that("add_Hc: named prior weights by name; the complement can be called Hc or compl", {
+  est <- c(g1 = 0.1, g2 = 0.5, g3 = 0.9)
+  V <- diag(0.04, 3); dimnames(V) <- list(names(est), names(est))
+  H <- list(H0 = "g1 < g2 < g3", H1 = "g1 < g3")   # H0 is nested in H1
+  ref <- goric(est, VCOV = V, hypotheses = H, add_Hc = "H1",
+               priorICweights = c(.5, .3, .2))
+  for (nm in c("Complement of H1", "complement", "Hc", "compl", "HC")) {
+    pr <- c(.2, .3, .5); names(pr) <- c(nm, "H1", "H0")
+    fit <- goric(est, VCOV = V, hypotheses = H, add_Hc = "H1", priorICweights = pr)
+    expect_equal(fit$result[, 7], ref$result[, 7])
+  }
+  pr <- c(H0 = .5, H1 = .3, unconstrained = .2)
+  expect_error(goric(est, VCOV = V, hypotheses = H, add_Hc = "H1", priorICweights = pr),
+               "do not match")
 })

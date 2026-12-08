@@ -541,12 +541,12 @@ goric_CI_row_specs <- function(object, models) {
 # complement: as in compute_complement_likelihood() (goric_compute_loglik_complement.R),
 # each inequality constraint in turn is set to an equality, with the other
 # inequality constraints kept; returns NULL if the complement equals the
-# unconstrained hypothesis (only equality constraints).
+# unconstrained hypothesis (at least one equality constraint).
 goric_CI_complement_pieces <- function(spec) {
   Amat <- spec$Amat; rhs <- spec$rhs; meq <- spec$neq
   keep <- apply(Amat, 1, function(x) !all(x == 0))
   Amat <- Amat[keep, , drop = FALSE]; rhs <- rhs[keep]
-  if (nrow(Amat) == meq) return(NULL)
+  if (nrow(Amat) == meq || meq > 0L) return(NULL)
   nr <- seq_len(nrow(Amat))
   if (meq > 0L) nr <- nr[-seq_len(meq)]
   lapply(seq_along(nr), function(l) {

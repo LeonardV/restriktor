@@ -157,14 +157,31 @@ penalty_goric <- function(Amat, meq, LP, correction = FALSE,
 
 penalty_complement_goric <- function(Amat, meq, type, wt.bar, 
                                      sample.nobs = NULL, debug = FALSE,
-                                     n_resp = 1L, n_nuis = NULL) {
+                                     n_resp = 1L, n_nuis = NULL,
+                                     has_equality = FALSE) {
   # n_nuis: number of nuisance parameters (d); n_resp: number of response
   # variables (q > 1 for an mlm); see penalty_goric()
+  # has_equality: does the hypothesis contain at least one (real) equality
+  # constraint (range restrictions, which are treated as equalities in the
+  # penalty, do not count)? Then, its complement is the unconstrained
+  # hypothesis, with the same penalty.
   if (is.null(n_nuis)) {
     n_nuis <- n_resp * (n_resp + 1) / 2
   }
   # compute the number of free parameters f in the complement
   p <- ncol(Amat)
+  if (isTRUE(has_equality)) {
+    if (type %in% c("goricc", "goricac")) {
+      if (is.null(sample.nobs)) {
+        stop("restriktor ERROR: the argument sample.nobs is not found.")
+      }
+      PTc <- small_sample_PT(p, sample.nobs, n_nuis, n_resp)
+    } else {
+      PTc <- n_nuis + p
+    }
+    if (type %in% c("gorica", "goricac")) PTc <- PTc - n_nuis
+    return(as.numeric(PTc))
+  }
   # rank q1
   #lq1 <- qr(Amat.ciq)$rank
   lq1 <- qr(Amat)$rank - meq

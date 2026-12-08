@@ -22,9 +22,9 @@ goric_posthoc(object, priorICweights = NULL, ...)
   \code{\link{goric}} function).}
   \item{priorICweights}{\code{NULL} (default) or a vector of two prior
   GORIC(A) weights, for the best hypothesis and its complement, respectively.
-  By default, equal prior weights are used if the prior weights in the
-  original set were equal; otherwise, the best hypothesis keeps its prior
-  weight from the original set and its complement gets 1 minus that value.}
+  By default, equal prior weights are used, also when the prior weights in
+  the original set were unequal (then, the print output says so); to use
+  other prior weights, specify them here.}
   \item{x}{an object of class \code{goric_posthoc}.}
   \item{digits}{the number of significant digits to use when printing.}
   \item{...}{currently not used.}

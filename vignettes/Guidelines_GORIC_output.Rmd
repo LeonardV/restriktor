@@ -60,12 +60,23 @@ intercept <- 0
 r2 <- 0.15
 samplesize <- 100
 
+# Scale factors of the population means (population means = ratio of means *
+# scale factor), for each ratio of population means used in this vignette.
+# They are fixed values (originally found with a numerical search), such that
+# the generated data, and thus all output below, are the same on every platform.
+pop_scale <- c("3:2:1"       = 0.32589393877624839,
+               "3:2.5:1"     = 0.29518637640316414,
+               "3:2:3"       = 0.20620017986685427,
+               "3:2:2"       = 0.23798559125577567,
+               "3:3:1.5"     = 0.23225574612204047,
+               "1.7:1.6:1.5" = 0.33345832326897185)
+
 b.ratios <- c(3,2,1)
 
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -74,27 +85,13 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <-uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 ## Check - in case of a constant difference of d in betas
 ## es = d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # d = betas[1] - betas[2]
@@ -102,8 +99,6 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
 #i = 1:k
 #d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # ES = 0.2660913
-# 
-# I do nothing with the correlations of -1 now... Only with the var of 1
 #
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
@@ -111,7 +106,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
 
 set.seed(123) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -139,6 +134,14 @@ A **GORIC(A) weight ($w_m$)** represents the relative likelihood of a hypothesis
 Additionally, the **ratio of two GORIC(A) weights ($w_m/w_{m'}$)** can be used to quantify their relative support. This leads to conclusions like Hypothesis $H_1$ is $w_1/w_2$ more supported than the competing hypothesis $H_2$.
 
 I am not in favor of cut-off points, but when you feel you need them to label the height/strength of the weights and/or their ratios, you can use benchmarks as proposed and discussed in 'Guidelines_GORIC-benchmarks' on https://github.com/rebeccakuiper/Tutorials.
+
+## Other parts of the output
+Besides the values, the weights, and the conclusion, the output of the `goric` function (as shown in the examples below) contains the following:
+
+- *The column `goric.weights_without_unc`* (or `gorica.weights_without_unc`; in the 'Weights' part): When the unconstrained is included as a failsafe next to two or more hypotheses of interest (and the unconstrained is not the best), this column shows the GORIC(A) weights of the hypotheses of interest when the unconstrained is left out of the set. These are the weights to use when comparing the (non-weak) hypotheses of interest with each other; the ratios of these weights are the same as those of the weights based on the whole set.  
+- *Additional information*: This part (below the line with three dashes) contains notes and tips; for example, on checking the fit/loglik values (see 'Checking the fit/loglik (weights): two purposes' below) and on the `benchmark()` function.  
+- *Post-hoc analysis*: When there are multiple hypotheses of interest and one of them is the best, this best hypothesis is also evaluated against its complement. The 'Additional information' part mentions this; the results are stored in the goric object (use `<name goric object>$posthoc`). Since the best hypothesis is selected based on the data, this is exploratory information (e.g., for future research). It can be switched off with `posthoc = FALSE`.  
+- *Messages and warnings*: The messages and warnings that were given when running `goric()` are stored in the goric object. The 'Additional information' part repeats the warnings and tells how many messages there were; to see the messages, use `cat(<name goric object>$run_messages, sep = "\n\n")`.  
 
 
 # Hypotheses sets
@@ -229,15 +232,15 @@ results_1c <- goric(fit, hypotheses = list(H1))
 results_1c
 ```
 From this, you can conclude that $H_1: \mu_1 > \mu_2 > \mu_3$ is 
-`r round(results_1c$result[1,7], 3)` $/$ `r round(results_1c$result[2,7], 3)` 
+`r round(results_1c$result$goric.weights[1], 3)` $/$ `r round(results_1c$result$goric.weights[2], 3)` 
 $\approx$ 
-`r round(results_1c$result[1,7] / results_1c$result[2,7], 2)`
+`r round(results_1c$result$goric.weights[1] / results_1c$result$goric.weights[2], 2)`
 times more supported than its complement.  
-Additionally, one could say that the probability that $H_1$ is not the best is `r round(100*results_1c$result[2,7], 0)`%.
+Additionally, one could say that the probability that $H_1$ is not the best is `r round(100*results_1c$result$goric.weights[2], 0)`%.
 
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .27; thus, there is a medium population effect size (which are in the same order as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .29; thus, there is a medium population effect size (which are in the same order as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the GORIC(A) weight for $H_1$ converges to 1 (denoting full support for $H_1$).
 
 Note: As will become clear in the Special cases Section, one may want to be able to find support for the boundary of these two hypotheses. Then, one should first check the ratio of fit/loglik weights (i.e. ratio of loglik.weights).
@@ -282,7 +285,7 @@ results_1u <- goric(fit, hypotheses = list(H1), comparison = "unconstrained")
 results_1u
 ```
 From this, you can conclude that $H_1: \mu_1 > \mu_2 > \mu_3$ is more supported than the unconstrained (since
-`r round(results_1u$result[1,7], 3)` $/$ `r round(results_1u$result[2,7], 3)`
+`r round(results_1u$result$goric.weights[1], 3)` $/$ `r round(results_1u$result$goric.weights[2], 3)`
 $>$ 1) and is, therefore, not a weak hypothesis.
 
 
@@ -292,12 +295,12 @@ The informative hypothesis $H_1$ is completely contained in the unconstrained (b
 Therefore, we can say that $H_1$ has (full) support: it has the maximum fit and is (by definition) more parsimonious than the unconstrained. Note that, now, we cannot say anything regarding the uncertainty (which we could in the case of using the complement as the failsafe, as done above).
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .27; thus, there is a medium population effect size (which are in the same order as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .29; thus, there is a medium population effect size (which are in the same order as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the GORIC(A) weight for $H_1$ remains the same.
 When I would have sampled fewer observations, the fit/loglik values may differ. Then, the GORIC(A) weight of $H_1$ is less than the penalty weight of $H_1$.
 
 Note:
-In case of one informative hypothesis of interest, I would advise on using the complement instead (as done in the previous section, Section 4.2.1). Then, the support for a true hypothesis increases with sample size (and/or effect size). Moreover, you have information regarding the uncertainty of your decision: In the example above, one would conclude that $H_1$ has (full) support; while using the complement (in the previous example), one would conclude that $H_1$ is preferred and that there is an uncertainty of `r round(100*results_1c$result[2,7], 0)`%, namely a `r round(100*results_1c$result[2,7], 0)`% chance that $H_1$ is not the best.
+In case of one informative hypothesis of interest, I would advise on using the complement instead (as done in the previous section, Section 4.2.1). Then, the support for a true hypothesis increases with sample size (and/or effect size). Moreover, you have information regarding the uncertainty of your decision: In the example above, one would conclude that $H_1$ has (full) support; while using the complement (in the previous example), one would conclude that $H_1$ is preferred and that there is an uncertainty of `r round(100*results_1c$result$goric.weights[2], 0)`%, namely a `r round(100*results_1c$result$goric.weights[2], 0)`% chance that $H_1$ is not the best.
 
 
 
@@ -357,9 +360,9 @@ round(results_12u$ratio.gw, 2)
 ```
 From this, you can conclude that $H_1: \mu_1 > \mu_2 > \mu_3$ is not a weak hypothesis, since it is $>$ 1 times more supported than the unconstrained.
 Therefore, $H_1$ can be compared to its competing hypothesis $H_2: \mu_1 < \mu_2 < \mu_3$. Note that $H_2$ is weak
-`r round(results_12u$result[2,7], 3)` $/$ `r round(results_12u$result[3,7], 3)` $<$ 1 
+`r round(results_12u$result$goric.weights[2], 3)` $/$ `r round(results_12u$result$goric.weights[3], 3)` $<$ 1 
 or
-`r round(results_12u$result[2,7], 3)` $<$ `r round(results_12u$result[3,7], 3)`; 
+`r round(results_12u$result$goric.weights[2], 3)` $<$ `r round(results_12u$result$goric.weights[3], 3)`; 
 so, we already know that $H_1$ is better, but not yet how much better.
 
 From the GORIC weights or, better, their ratios (cf. `results_12u$ratio.gw` - H1 vs. H2), you can conclude that $H_1$ is 
@@ -368,7 +371,7 @@ times more supported than $H_2$. This denotes (almost) full support for $H_1$.
 In comparison, if you would calculate the GORIC(A) weights for the set consisting of solely $H_1$ and $H_2$ (thus, without the unconstrained), you would obtain GORIC weights of 1.000 and .000, respectively; denoting full support for $H_1$.  
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .27; thus, there is a medium population effect size (which are in the same order as hypothesized in $H_1$). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .29; thus, there is a medium population effect size (which are in the same order as hypothesized in $H_1$). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, it does not affect the results in this case. In case $H_2$ did receive some support (i.e., had a GORIC(A) weight larger than 0), increasing the sample size would lead to GORIC(A) weights as reported here, where the ratio of GORIC(A) weights for $H_1$ and the unconstrained is fixed and the ratio of GORIC(A) weights for $H_1$ and $H_2$ is infinite.
 
 Note: As will become clear in the Special cases Section, one may want to be able to find support for the boundary of the best hypothesis $H_1$ and the other hypotheses. Then, one should first check the ratio of fit/loglik weights (i.e. ratio of loglik.weights).
@@ -396,12 +399,12 @@ round(results_12$ratio.gw, 2)
 ```
 
 From this, you can conclude that $H_1: \mu_1 > \mu_2, \ \mu_3$ is  
-`r round(results_12$result[1,7], 3)` $/$ `r round(results_12$result[2,7], 3)` $\approx$ `r round(results_12$result[1,7] / results_12$result[2,7], 0)`
+`r round(results_12$result$goric.weights[1], 3)` $/$ `r round(results_12$result$goric.weights[2], 3)` $\approx$ `r round(results_12$result$goric.weights[1] / results_12$result$goric.weights[2], 0)`
 times more supported than $H_2: \mu_1 < \mu_2, \ \mu_3$.
 
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .27; thus, there is a medium population effect size (which are in the same order as hypothesized in $H_1$). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .29; thus, there is a medium population effect size (which are in the same order as hypothesized in $H_1$). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the GORIC(A) weights of $H_1$ and $H_2$ will converge to 1 and 0, respectively, leading to an infinite support for $H_1$ versus $H_2$; stated otherwise, leading to full support for $H_1$.
 
 Note: As will become clear in the Special cases Section, one may want to be able to find support for the boundary of the best hypothesis $H_1$ and the other hypotheses. Then, one should first check the ratio of fit/loglik weights (i.e. ratio of loglik.weights).
@@ -428,7 +431,7 @@ b.ratios <- c(3,2.5,1)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -436,34 +439,20 @@ sample$D <- D
 #sample <- dummy_cols(sample, select_columns = 'D')
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.2508602
 
 set.seed(123) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[,1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -484,7 +473,7 @@ round(results_1g$ratio.gw, 2)
 ```
 
 From this, you can conclude that $H_{1g}: \mu_1 > \mu_2 > \mu_3$ is 
-`r round(results_1g$result[1,7], 3)` $/$ `r round(results_1g$result[2,7], 3)` $\approx$ `r round(results_1g$result[1,7] / results_1g$result[2,7], 1)`
+`r round(results_1g$result$goric.weights[1], 3)` $/$ `r round(results_1g$result$goric.weights[2], 3)` $\approx$ `r round(results_1g$result$goric.weights[1] / results_1g$result$goric.weights[2], 1)`
 times more supported than its complement.
 Since the ratio is larger than 1, $H_{1g}$ is the best.  
 [Note: Since the fit/loglik weights differ (i.e., the ratio of loglik.weights is not close to 1), there is no support for the boundary of $H_{1g}$ and its complement - as discussed in the Special cases Section.]
@@ -504,7 +493,7 @@ round(results_1m$ratio.gw, 2)
 ```
 
 From this, you can conclude that $H_{1m}: \mu_1 - \mu_2 > .1, \ \mu_2 > \mu_3$ is  
-`r round(results_1m$result[1,7], 3)` $/$ `r round(results_1m$result[2,7], 3)` $\approx$ `r round(results_1m$result[1,7] / results_1m$result[2,7], 1)`
+`r round(results_1m$result$goric.weights[1], 3)` $/$ `r round(results_1m$result$goric.weights[2], 3)` $\approx$ `r round(results_1m$result$goric.weights[1] / results_1m$result$goric.weights[2], 1)`
 $>$ 1
 times more supported than its complement.
 Since the difference in treatment means is at least as large as pre-specified, you can now convincingly go for Treatment A.  
@@ -513,7 +502,7 @@ Note that this support concerns Treatment A being *at least* .1 better than Trea
 
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2.5:1; implying that both $H_{1g}$ and $H_{1m}$ are correct. More specifically, I used population mean values of approximately 0.89, 0.74, and 0.30. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .25; thus, there is a medium population effect size (in the same ordering as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2.5:1; implying that both $H_{1g}$ and $H_{1m}$ are correct. More specifically, I used population mean values of approximately 0.89, 0.74, and 0.30. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .27; thus, there is a medium population effect size (in the same ordering as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the GORIC(A) weight of both $H_{1g}$ and $H_{1m}$ will converge to 1, reflecting full support; and the ratio of GORIC(A) weights of the hypothesis of interest versus its complement will go to infinity.
 
 
@@ -585,7 +574,7 @@ b.ratios <- c(3,2,1)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -594,28 +583,14 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 ## Check - in case of a constant difference of d in betas
 ## es = d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # d = betas[1] - betas[2]
@@ -626,7 +601,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
 
 set.seed(123) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[,1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -663,14 +638,14 @@ From the GORIC weights, we can conclude that $H_1$ is the best.
 Before we interpret the ratio of GORIC weights (i.e., `goric.weights`), we need to check the fit/loglik values of $H_1$ and $H_2$. These are the same, that is, the ratio of loglik.weights is 1. Hence, the relative support (denoted by the GORIC weight) is bounded and, now, attains the maximum value. Thus, there is support for the overlap of the hypotheses, which is $H_1$ here (since $H_1$ is a subset of $H_2$).  
 
 You could choose to investigate the support for this overlap, by evaluating $H_1$ versus its complement. We already did this in the first example subsection, there we found that $H_1$ is 
-`r round(results_1c$result[1,7] / results_1c$result[2,7], 2)`
+`r round(results_1c$result$goric.weights[1] / results_1c$result$goric.weights[2], 2)`
 times more supported than its complement (with an error probability of 
-`r round(100*results_1c$result[2,7], 0)`%). 
+`r round(100*results_1c$result$goric.weights[2], 0)`%). 
 For future research, you could advise to evaluate $H_1$ versus its complement.
 
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .27; thus, there is a medium population effect size (which are in the same order as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.98, 0.65, and 0.33. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .29; thus, there is a medium population effect size (which are in the same order as hypothesized). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, it does not affect the GORIC(A) weights for $H_1$, $H_2$, and the unconstrained. 
 
 
@@ -682,7 +657,7 @@ b.ratios <- c(3,2,3)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -691,34 +666,20 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.0972037
 
 set.seed(123) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[,1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -752,24 +713,24 @@ Therefore, $H_1$ and $H_2$ can be compared.
 From the GORIC weights, we can conclude that $H_2$ is the best.
 Since the fit/loglik values of $H_2$ and $H_1$ are not the same (i.e., the ratio of loglik.weights is not close to 1), there is no support for their overlap (which would have been their boundary then; more details can be found in a section later on).
 From the GORIC weights `goric.weights` (or their ratios in `results_12u$ratio.gw` - H1 vs. H2), you can conclude that $H_2$ is 
-`r round(results_12u$result[2,7], 3)` $/$ `r round(results_12u$result[1,7], 3)` 
+`r round(results_12u$result$goric.weights[2], 3)` $/$ `r round(results_12u$result$goric.weights[1], 3)` 
 $\approx$ 
-`r round(results_12u$result[2,7] / results_12u$result[1,7], 2)`
+`r round(results_12u$result$goric.weights[2] / results_12u$result$goric.weights[1], 2)`
 more supported than $H_1$.  
 Notably, if you would calculate the GORIC(A) weight for the set consisting of solely $H_1$ and $H_2$, you would obtain weights of 
-`r round(results_12u$result[1,7], 3)` $/$ (`r round(results_12u$result[1,7], 3)` $+$ `r round(results_12u$result[2,7], 3)`) 
+`r round(results_12u$result$goric.weights[1], 3)` $/$ (`r round(results_12u$result$goric.weights[1], 3)` $+$ `r round(results_12u$result$goric.weights[2], 3)`) 
 $\approx$ 
-`r round(results_12u$result[1,7] / (results_12u$result[1,7] + results_12u$result[2,7]), 3)`
+`r round(results_12u$result$goric.weights[1] / (results_12u$result$goric.weights[1] + results_12u$result$goric.weights[2]), 3)`
 and 
-1 $-$ `r round(results_12u$result[1,7] / (results_12u$result[1,7] + results_12u$result[2,7]), 3)` $=$
-`r 1 - round(results_12u$result[1,7] / (results_12u$result[1,7] + results_12u$result[2,7]), 3)`,
+1 $-$ `r round(results_12u$result$goric.weights[1] / (results_12u$result$goric.weights[1] + results_12u$result$goric.weights[2]), 3)` $=$
+`r 1 - round(results_12u$result$goric.weights[1] / (results_12u$result$goric.weights[1] + results_12u$result$goric.weights[2]), 3)`,
 respectively
 (denoting the same relative support of course).
 
 Since we know/see that $H_1$ and $H_2$ overlap, we can take it one step further. The support for $H_2$ indicates support for the non-overlapping part of $H_2$ and $H_1$. In this case, it is possible to specify the non-overlapping part, namely $\mu_1 > \mu_2 < \mu_3$. If of interest, you could evaluate that versus its complement (as done below). For future research, you could advise to evaluate this non-overlapping part versus its complement (as done in the next subsection, Section 5.1.1.2.1).
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:3; implying that $H_2$ is correct. More specifically, I used population mean values of approximately 0.62, 0.41, and 0.62. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .097; thus, there is a very small population effect size (in the same ordering as hypothesized in $H_2$). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:3; implying that $H_2$ is correct. More specifically, I used population mean values of approximately 0.62, 0.41, and 0.62. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .11; thus, there is a small population effect size (in the same ordering as hypothesized in $H_2$). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the ratio of GORIC(A) weights for $H_2$ versus $H_1$ would go to infinity. 
 Note that the GORIC(A) weight of $H_1$ would go to 0, but that of $H_2$ not to 1 since the unconstrained always obtains support (because it also includes $H_2$ / the true ordering).
 
@@ -804,7 +765,7 @@ b.ratios <- c(3,2,2)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -813,34 +774,20 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if(sum(abs(b.ratios)) == 0){ # all zeros (thus under H0)
-  betas <- b.ratios
-} else{
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.1121875
 
 set.seed(123) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -866,9 +813,9 @@ Before interpreting the ratio of GORIC(A) weights, one may want to check the fit
 vs
 `r round(results_1c$result$loglik[2], 3)`)
 and, thus, their loglik.weights are almost the same 
-`r round(results_1c$result[1,5], 3)`
+`r round(results_1c$result$loglik.weights[1], 3)`
 vs
-`r round(results_1c$result[2,5], 3)`; 
+`r round(results_1c$result$loglik.weights[2], 3)`; 
 i.e., their ratio is close to 1). Likewise, you can see that the GORIC weights resemble the penalty weights.
 This indicates that there is support for the boundary of the hypotheses. Bear in mind that the overlap of a hypothesis and its complement is the boundary of them.  
 In this example, the boundaries are:  
@@ -876,10 +823,10 @@ $\mu_1 = \mu_2 > \mu_3$,
 $\mu_1 > \mu_2 = \mu_3$, and  
 $\mu_1 = \mu_2 = \mu_3$.  
 Now, you can take two approaches: i) do an exploratory evaluation of these hypotheses (as done below) or ii) inspect the sample means (by looking at coef(fit)). Here, based on both approaches, you would conclude that there is support for $\mu_1 > \mu_2 = \mu_3$. This hypothesis can then be proposed to be evaluated in future research.  
-If of interest, one can also evaluate this boundary hypothesis versus its complement. Notably, such a boundary hypothesis contains at least one equality (here, there is one), which you may want to rephrase as an about-equality, as discussed in Section 5.2.2; and exemplified in the follow-up analysis of the next example (Section 5.1.2.2.1). 
+If of interest, one can also evaluate this boundary hypothesis versus its complement. Notably, such a boundary hypothesis contains at least one equality (here, there is one); its complement is then the unconstrained (see Section 5.2.1). You may want to rephrase the equality as an about-equality, as discussed in Section 5.2.2; and exemplified in the follow-up analysis of the next example (Section 5.1.2.2.1). 
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:2; implying that (the boundaries of) $H_1$ and its complement are both correct (where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.71, 0.48, and 0.48. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .11; thus, there is a small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:2; implying that (the boundaries of) $H_1$ and its complement are both correct (where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.71, 0.48, and 0.48. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .12; thus, there is a small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the fit values will remain close: their difference does not go to zero, but keeps varying around zero from sample to sample. Consequently, the GORIC(A) weights do not converge to the penalty weights, but keep varying around them.
 
 
@@ -936,10 +883,10 @@ Therefore, $H_1$ and $H_2$ can be compared.
 From the GORIC weights, we can conclude that $H_1$ is the best.
 When checking the fit/loglik values (or the ratio of their weights), you can see that the fit values of $H_1$ and $H_2$ resemble and, thus, their loglik.weights are almost the same (i.e., the ratio of loglik.weights is close to 1). Likewise, you can see that the GORIC weights of $H_1$ vs $H_2$ (in `results_12u$ratio.gw` - H1 vs. H2) resemble the penalty weights of $H_1$ vs $H_2$  (in `results_12u$ratio.pw` - H1 vs. H2).
 This indicates that there is support for the overlap of these hypotheses. In this case, the overlap means $\mu_1 > \mu_2$ (i.e., the part $H_1$ and $H_2$ have in common) together with the boundary of $\mu_2 > \mu_3$ and $\mu_2 < \mu_3$, which is $\mu_2 = \mu_3$; hence, $\mu_1 > \mu_2 = \mu_3$. This hypothesis can then be proposed to be evaluated in future research.  
-If of interest, one can evaluate this new hypothesis versus its complement. Notably, this hypothesis contains an equality, which you may want to rephrase as an about-equality, as discussed in Section 5.2.2 and exemplified in the next subsection (Section 5.1.2.2.1). 
+If of interest, one can evaluate this new hypothesis versus its complement. Notably, this hypothesis contains an equality; its complement is then the unconstrained (see Section 5.2.1). You may want to rephrase the equality as an about-equality, as discussed in Section 5.2.2 and exemplified in the next subsection (Section 5.1.2.2.1). 
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:2; implying that (the boundaries of) $H_1$ and $H_2$ are both correct (where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.71, 0.48, and 0.48. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .11; thus, there is a small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:2; implying that (the boundaries of) $H_1$ and $H_2$ are both correct (where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.71, 0.48, and 0.48. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .12; thus, there is a small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the fit values will remain close: their difference does not go to zero, but keeps varying around zero from sample to sample. Consequently, the GORIC(A) weights do not converge to the penalty weights, but keep varying around them.
 
 
@@ -986,7 +933,7 @@ b.ratios <- c(3,3,1.5)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -995,34 +942,20 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if(sum(abs(b.ratios)) == 0){ # all zeros (thus under H0)
-  betas <- b.ratios
-} else{
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.1642296
 
 set.seed(125) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -1031,7 +964,7 @@ fit <- lm(y ~ 0 + D, data=sample)
 
 
 ```{r, message = TRUE, warning = FALSE}
-# Equality versus its complement
+# Equality versus its complement, which is the unconstrained (see the message)
 He <- "D1 = D2 > 0, D3 > 0" # mu1 = mu2 > 0, mu3 > 0
 
 # Apply GORIC #
@@ -1044,17 +977,19 @@ round(results_e$ratio.gw, 2) # ratio of GORIC weights
 
 <!-- From this, you can conclude that $H_1: \mu_1 = \mu_2 > 0, \mu_3 > 0$ is $.817/.183 \approx 4.4$ times more supported than its complement. -->
 
-From this, you can conclude that $H_1: \mu_1 = \mu_2 > 0, \ \mu_3 > 0$ is more supported than its complement.
+Note that the `goric` function gives a message: The complement of a hypothesis with at least one equality restriction is the unconstrained (they have the same log-likelihood and penalty). Therefore, the comparison is set to 'unconstrained' and the output shows the unconstrained (instead of the complement).
+
+From this, you can conclude that $H_1: \mu_1 = \mu_2 > 0, \ \mu_3 > 0$ is more supported than the unconstrained (i.e., its complement).
 When you look at the fit/loglik part, you see that both fit/loglik values resemble; that is, the ratio of loglik.weights is close to 1 (namely, 
 `r round(results_e$ratio.lw[1,2], 2)`). 
 Thus, you can conclude that there is support for the overlap/boundary of these hypotheses. 
 
-Here, the complement receives the highest fit; that is, the estimates are in agreement with the complement. In this case, the fit of the complement is based on the fit for $\mu_1 > 0, \ \mu_2 > 0, \ \mu_3 > 0$ (so, the hypothesis that does not restrict the first two means to be equal). 
+Here, the unconstrained receives the highest fit, which it does by definition (since it does not restrict the means, its fit is based on the sample means). 
 Consequently, the preferred hypothesis $H_1$ does not have the highest fit/loglik (it has the best fit-complexity balance). Notably, since $H_1$ contains an equality, it will also never have maximum fit. Moreover, the weight for a true equality hypothesis will never be 1. This could be a reason to evaluate an about-equality hypothesis instead, as discussed in the next section (Section 5.2.2).
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:3:1.5; implying that (the boundaries of) $H_1$ and its complement are both correct (where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.70, 0.70, and 0.35. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .16; thus, there is a small to medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
-When I would sample more observations, the fit/loglik values of $H_1$ and its complement will remain close (with the highest value for the complement) and the results are conclusion-wise the same; but, more importantly, the weight for $H_1$ will not converge to 1. 
+In the data generation, I used a ratio of population means of 3:3:1.5; implying that $H_1$ is correct (and thus also the unconstrained, which contains $H_1$; where $H_1$ is the most parsimonious one). More specifically, I used population mean values of approximately 0.70, 0.70, and 0.35. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .18; thus, there is a small to medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+When I would sample more observations, the fit/loglik values of $H_1$ and the unconstrained will remain close (with the highest value for the unconstrained) and the results are conclusion-wise the same; but, more importantly, the weight for $H_1$ will not converge to 1. 
 
 
 
@@ -1082,21 +1017,21 @@ coef(fit)
 ```
 
 From this, you can conclude that $H_1: -0.2 < \mu_1 - \mu_2 < .2,$ $\mu_1 > 0$, $\mu_2 > 0$, $\mu_3 > 0$ is 
-`r round(results_ae$result[1,7], 3)` $/$ `r round(results_ae$result[2,7], 3)` 
+`r round(results_ae$result$goric.weights[1], 3)` $/$ `r round(results_ae$result$goric.weights[2], 3)` 
 $\approx$ 
-`r round(results_ae$result[1,7] / results_ae$result[2,7], 2)` 
+`r round(results_ae$result$goric.weights[1] / results_ae$result$goric.weights[2], 2)` 
 times more supported than its complement.
 Now, the fit/loglik value of this about-equality hypothesis $H_1$ is the highest (while it will never be the case for an equality hypothesis).  
 Note that the fit values of $H_1$ and its complement are not close: the ratio of loglik.weights is 
-`r round(results_ae$result[1,5], 3)` $/$ `r round(results_ae$result[2,5], 3)` 
+`r round(results_ae$result$loglik.weights[1], 3)` $/$ `r round(results_ae$result$loglik.weights[2], 3)` 
 $\approx$ 
-`r round(results_ae$result[1,5] / results_ae$result[2,5], 2)` 
+`r round(results_ae$result$loglik.weights[1] / results_ae$result$loglik.weights[2], 2)` 
 (notably, this ratio changes with the choice of range). 
 
 
 
 Population information: 
-In the data generation, I used a ratio of population means of 3:3:1.5; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.70, 0.70, and 0.35. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .16; thus, there is a small to medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:3:1.5; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.70, 0.70, and 0.35. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .18; thus, there is a small to medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 When I would sample more observations, the ratio of loglik weights of $H_1$ and its complement will go to infinity and, most importantly, the GORIC(A) weight of $H_1$ will converge to 1. 
 
 
@@ -1132,7 +1067,7 @@ b.ratios <- c(1.7,1.6,1.5)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -1141,27 +1076,13 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else{
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 #betas
 #[1] 0.5668791 0.5335333 0.5001875
 #> 0.5668791 - 0.5335333; 0.5335333 - 0.5001875
@@ -1178,7 +1099,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
 
 set.seed(124) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -1198,15 +1119,15 @@ round(results_c$ratio.gw, 2)
 ```
 
 Here, we see that our informative hypothesis $H_1$ is the preferred one, but it does not have the best fit (ratio of loglik.weights is 
-`r round(results_c$result[1,5], 2)` $/$ `r round(results_c$result[2,5], 2)` 
+`r round(results_c$result$loglik.weights[1], 2)` $/$ `r round(results_c$result$loglik.weights[2], 2)` 
 $\approx$ 
-`r round(results_c$result[1,5] / results_c$result[2,5], 2)` 
+`r round(results_c$result$loglik.weights[1] / results_c$result$loglik.weights[2], 2)` 
 $<$ 1).  
 
 Based on the sample size ($N=100$, that is, approximately 33 observations per group), one could decide to leave the hypothesis like it is and only advise to increase the sample size in future research. Alternatively, you could also go for an additional exploratory approach to come up with one or a few competing hypotheses for future research.
 
 Population information:  
-In the data generation, I used a ratio of population means of 1.7:1.6:1.5; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.57, 0.53, and 0.50. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .03; thus, there is a very small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 1.7:1.6:1.5; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.57, 0.53, and 0.50. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .03; thus, there is a very small population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 Notably, I sampled multiple times 100 observations (by using a different seed value every time) until I found this situation: Support for the correct $H_1$, but $H_1$ does not have highest fit.  
 When I would sample more observations, the GORIC(A) weight for $H_1$ converges to 1 (denoting full support for $H_1$).
 
@@ -1219,7 +1140,7 @@ b.ratios <- c(3,2,1)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -1228,27 +1149,13 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 ## Check - in case of a constant difference of d in betas
 ## es = d * (sqrt(sum((2*i-1-k)^2)))/(2*sqrt(k))
 # d = betas[1] - betas[2]
@@ -1262,7 +1169,7 @@ if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
 
 set.seed(125) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -1282,15 +1189,15 @@ round(results_i$ratio.gw, 3)
 ```
 
 Here, we see that our informative hypothesis $H_1$ is the preferred one, but it does not have the best fit (ratio of loglik.weights is 
-`r round(results_i$result[1,5], 2)` $/$ `r round(results_i$result[2,5], 2)` 
+`r round(results_i$result$loglik.weights[1], 2)` $/$ `r round(results_i$result$loglik.weights[2], 2)` 
 $\approx$ 
-`r round(results_i$result[1,5] / results_i$result[2,5], 2)` 
+`r round(results_i$result$loglik.weights[1] / results_i$result$loglik.weights[2], 2)` 
 $<$ 1).  
 
 Based on your sample size, you could decide to leave the hypothesis like it is and only advise to increase the sample size in future research. Alternatively, you could also go for an additional exploratory approach to come up with one or a few competing hypotheses for future research.
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2:1 and population mean values of approximately 0.98, 0.65, and 0.33. Note that the population Cohen's $f$ (with $\sigma = 1$) is approximately .27; thus, there is a medium population effect size. Note further that the difference between the first two population means is approximately $.33 < .5$. Hence, $H_1$ is incorrect (and, thus, its complement is correct). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
+In the data generation, I used a ratio of population means of 3:2:1 and population mean values of approximately 0.98, 0.65, and 0.33. Note that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .29; thus, there is a medium population effect size. Note further that the difference between the first two population means is approximately $.33 < .5$. Hence, $H_1$ is incorrect (and, thus, its complement is correct). I then sampled 100 observations, ran an ANOVA (with three groups), and applied the GORIC.  
 Notably, I sampled two times 100 observations (by using a different seed value) to find this situation: Support for the incorrect $H_1$, and the incorrect $H_1$ does not have the highest fit.  
 When I would sample more observations, the GORIC(A) weight for $H_1$ converges to 0 (denoting no support for $H_1$).
 
@@ -1321,7 +1228,7 @@ b.ratios <- c(3,3,1.5)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -1330,34 +1237,20 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.1642296
 
 set.seed(125) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -1394,7 +1287,7 @@ From this, you can see (from BF.c) that the equality hypothesis $H_1$ is approxi
 times more supported than its complement when using a fraction of $1$, $2$, and $3$, respectively.
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:3:1.5; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.70, 0.70, and 0.35. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .16; thus, there is a small to medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied `bain`.
+In the data generation, I used a ratio of population means of 3:3:1.5; implying that $H_1$ is correct. More specifically, I used population mean values of approximately 0.70, 0.70, and 0.35. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .18; thus, there is a small to medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied `bain`.
 
 Comparison `bain` and GORIC(A):  
 In terms of conclusions (i.e., there is support for $H_1$ or not), the output of GORIC(A) and `bain` are the same. In terms of the amount of support, `bain` renders more support for equality restrictions than the GORIC(A). In this example, this is good property. But: `bain` rendering more support for equality restrictions happens both when the equality restrictions are true/correct and when they are incorrect; as will be shown in the examples below. Bear in mind that I advise on using about-equality restrictions instead of equality restrictions (notably, the prior sensitivity (of `bain`) occurs for both types of restrictions).
@@ -1411,7 +1304,7 @@ b.ratios <- c(3,2.5,1)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -1420,34 +1313,20 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if(sum(abs(b.ratios)) == 0){ # all zeros (thus under H0)
-  betas <- b.ratios
-}else{
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <-uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.2508602
 
 set.seed(125) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -1465,6 +1344,8 @@ bain_i_f1 <- bain(fit, H1)
 bain_i_f1
 
 # Apply GORIC #
+# Note: in goric(), the complement of a hypothesis with an equality 
+# is the unconstrained (see the message)
 set.seed(123) 
 results_i <- goric(fit, hypotheses = list(H1))
 results_i
@@ -1481,17 +1362,17 @@ From the `bain` output, you can see (from BF.c) that the incorrect equality hypo
 times more supported than its complement (when using a fraction of $1$).
 From the GORIC output, you can see that the incorrect equality hypothesis $H_1$ is approximately 
 `r round(results_i$ratio.gw[1,2], 1)`
-times more supported than its complement.
+times more supported than the unconstrained. Note that, in the GORIC, the complement of a hypothesis with at least one equality restriction is the unconstrained (as the message of the `goric` function states; see also Section 5.2.1). Hence, the GORIC output shows the unconstrained (instead of the complement).
 
 Population information:  
-In the data generation, I used a ratio of population means of 3:2.5:1; implying that $H_1$ is incorrect (since $\mu_1 \neq \mu_2$) and, thus, its complement is correct. More specifically, I used population mean values of approximately 0.89, 0.74, and 0.30. This implies that the population Cohen's $f$ (with $\sigma = 1$) is approximately .25; thus, there is a medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied `bain` and the GORIC.  
-When I would sample more observations, the support for $H_1$ will go to 0, for both methods; thus, rendering full support for the complement. 
+In the data generation, I used a ratio of population means of 3:2.5:1; implying that $H_1$ is incorrect (since $\mu_1 \neq \mu_2$) and, thus, its complement (in the GORIC output: the unconstrained) is correct. More specifically, I used population mean values of approximately 0.89, 0.74, and 0.30. This implies that the population Cohen's $f$ (given the residual standard deviation of $\sqrt{0.85} \approx 0.92$) is approximately .27; thus, there is a medium population effect size. I then sampled 100 observations, ran an ANOVA (with three groups), and applied `bain` and the GORIC.  
+When I would sample more observations, the support for $H_1$ will go to 0, for both methods; thus, rendering full support for the complement (in the GORIC output: the unconstrained). 
 Note that the GORIC(A) will conclude this sooner (i.e., for smaller samples) than `bain` will:
 
 Below, you can find output for a sample size ($N$) of 1000 and 10000.
-In the case of $N = 1000$, GORIC already shows support for the correct complement; 
+In the case of $N = 1000$, GORIC already shows support for the correct complement (i.e., the unconstrained); 
 while `bain` still favors the incorrect equality restriction.
-In the case of $N = 10000$, both methods show full support for the complement of $H_1$.
+In the case of $N = 10000$, both methods show full support for the complement of $H_1$ (in the GORIC output: the unconstrained).
 
 
 
@@ -1505,7 +1386,7 @@ b.ratios <- c(3,2.5,1)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -1514,34 +1395,20 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.2508602
 
 set.seed(125) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -1563,7 +1430,7 @@ bain_i_f1_N1000
 
 #### GORIC
 ```{r, message = TRUE, warning = FALSE}
-# Apply GORIC #
+# Apply GORIC # (the complement of H1 is the unconstrained; see the message)
 set.seed(123) 
 results_i_N1000 <- goric(fit, hypotheses = list(H1))
 results_i_N1000
@@ -1580,7 +1447,7 @@ b.ratios <- c(3,2.5,1)
 sample <- NULL
 
 # Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
+D_ <- rep(1:n.coef, length.out = samplesize)
 D <- as.factor(D_)
 sample$D <- D
 #install.packages('fastDummies')
@@ -1589,34 +1456,20 @@ sample$D <- D
 
 sample <- model.matrix(~sample$D-1)
 colnames(sample) <- paste0("D_", 1:ncol(sample))
+sample <- as.data.frame(sample)
 
-#sigma <- matrix(-0.99, nrow = n.coef, ncol = n.coef)
-sigma <- matrix(-1, nrow = n.coef, ncol = n.coef)
-diag(sigma) <- 1
-        
-# Define error variance
-var.e <- 1 - r2 # (because all vars are standardized, var(resid)=(1-R2)*sigma_y)
-        
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  betas <- b.ratios
-} else {
-  # Solve for x here
-  fun <- function (x) {
-    (t(b.ratios*x) %*% sigma %*% b.ratios*x) / (t(b.ratios*x) %*% sigma %*% b.ratios*x + var.e) - r2
-  }
-  
-  x <- uniroot(fun, lower=0, upper=100)$root
-  
-  # Construct betas
-  betas <- b.ratios*x
-}
+# Define error variance (residual variance)
+var.e <- 1 - r2
+
+# Construct betas (population means): ratio of means times its scale factor
+betas <- b.ratios * pop_scale[[paste(b.ratios, collapse = ":")]]
 # k <- n.coef
 # ES = (1/1) * sqrt((1/k) * sum((betas - mean(betas))^2))
 # ES = 0.2508602
 
 set.seed(125) # set seed: to obtain same results when you re-run it
 epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef) + epsilon
+sample$y <- drop(as.matrix(sample[, 1:n.coef]) %*% matrix(betas, nrow = n.coef)) + epsilon
 
 # Obtain fit
 fit <- lm(y ~ 0 + D, data=sample)
@@ -1638,11 +1491,8 @@ bain_i_f1_N10000
 
 #### GORIC
 ```{r, message = TRUE, warning = FALSE}
-# Apply GORIC #
+# Apply GORIC # (the complement of H1 is the unconstrained; see the message)
 set.seed(123) 
 results_i_N10000 <- goric(fit, hypotheses = list(H1))
 results_i_N10000
 ``` 
-
-[//]: #The following line is needed to prevent R Markdown from including a lot of white space below the last content.
-<div class="tocify-extend-page" data-unique="tocify-extend-page" style="height: 0;"></div>

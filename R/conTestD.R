@@ -9,6 +9,12 @@ conTestD <- function(model = NULL, data = NULL, constraints = NULL,
   if (!is.null(.mc_par)) return(eval(.mc_par, parent.frame()))
 
   stopifnot(!is.null(constraints), all(type %in% c("A", "B")))
+  # with a seed, the RNG state of the user is restored on exit (the model 
+  # fits and the bootstrap draw random numbers)
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
   if (!isTRUE(all.equal(neq.alt, 0))) {
     stop("restriktor ERROR: neq.alt is not supported by conTestD(); ", 
          "use neq.alt = 0.", call. = FALSE)

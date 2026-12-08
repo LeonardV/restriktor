@@ -89,44 +89,6 @@ con_pvalue_Fbar <- function(wt.bar, Ts.org, df.residual, type = "A",
 }
 
 
-# mixture of chi-square distributions
-# con_pvalue_Chibar <- function(wt.bar, Ts.org, type = "A",
-#                               Amat, bvec, meq = 0L, meq.alt = 0L) {
-#   #check
-#   #if ((qr(Amat)$rank < nrow(Amat))) {
-#   #  stop("restriktor ERROR: restriktions matrix must have full row-rank")
-#   #}
-#   
-#   if (type == "global") {
-#     # compute df
-#     bvecG <- attr(bvec, "bvec.global")
-#     #    df.bar <- ((ncol(Amat) - 1) - nrow(Amat)):((ncol(Amat) - 1) - meq)    
-#     df.bar <- (length(bvecG) - nrow(Amat)):(length(bvecG) - meq)
-#     # p value based on the chi-square distribution
-#     pvalue <- 1 - pchibar(Ts.org, df1 = df.bar, wt.bar = rev(wt.bar))
-#   }  else if (type == "A") {
-#     # compute df
-#     df.bar <- 0:(nrow(Amat) - meq)
-#     # p value based on th chi-square distribution
-#     pvalue <- 1 - pchibar(Ts.org, df1 = df.bar, wt.bar = rev(wt.bar))
-#   } else if (type == "B") {
-#     # compute df
-#     df.bar <- (meq - meq.alt):(nrow(Amat) - meq.alt)#meq:nrow(Amat)
-#     # p value based on th chi-square distribution
-#     pvalue <- 1 - pchibar(Ts.org, df1 = df.bar, wt.bar = wt.bar)
-#   } else  {
-#     stop("hypothesis test type ", sQuote(type), " unknown.")
-#   }
-#   
-#   out <- pvalue
-#     attr(out, "wt.bar") <- wt.bar
-#     attr(out, "df.bar") <- df.bar
-#     attr(out, "df.residual") <- df.residual
-#   
-#   out
-# }
-
-
 ############################ parametric bootstrap ##############################
 con_pvalue_boot_parametric <- function(model, Ts.org, 
                                        type     = "A",
@@ -139,9 +101,11 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
                                        control  = NULL,
                                        verbose  = FALSE, ...) {
 
-  old_options <- options()
-  on.exit(options(old_options))
-  options(warn = warn)
+  # 'warn' only applies to the warnings of the bootstrap refits; only this
+  # option is changed and it is restored before the function issues its own
+  # warnings (see below).
+  old_warn <- options(warn = warn)
+  on.exit(options(old_warn), add = TRUE)
 
   # the conTest*() functions pass the number of equalities that are maintained
   # under the alternative as 'meq.alt'
@@ -152,13 +116,8 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
   
   # do not leave the RNG of the user in a fixed state (set.seed(seed + b))
   if (!is.null(seed)) {
-    if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      old_seed <- get(".Random.seed", envir = .GlobalEnv)
-      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
-    } else {
-      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-                rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
-    }
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
   }
   
   model.org <- model$model.org
@@ -180,27 +139,67 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
   bvec <- model$rhs
   meq  <- model$neq
   
-  ## shift y by q to relocate the vertex to its origin.
+  # the type of the hypothesis test (the global test that equals the type A
+  # test carries the attribute type.org)
+  type.chr <- as.character(type)
+  
+  # p.distr = rnorm (the default) cannot generate the response of a 
+  # non-gaussian model
+  if (!(fam$family %in% c("gaussian")) && 
+      identical(body(p.distr), body(stats::rnorm))) {
+    stop("\nrestriktor ERROR: the parametric bootstrap with p.distr = rnorm ",
+         "(the default) is not available for the ", sQuote(fam$family), 
+         " family: the bootstrap response must be a valid response for this ",
+         "family. Specify a suitable p.distr (e.g., p.distr = rbinom, size = 1, ",
+         "prob = 0.5 or p.distr = rpois, lambda = 1), or use boot = \"no\".", 
+         call. = FALSE)
+  }
+  
+  ## The bootstrap response is generated under the null hypothesis. For the
+  ## global, type A and type B tests this is the least favourable null: all 
+  ## restrictions are active (Amat %*% beta = bvec). The test statistics are 
+  ## invariant to the location within this set and to the scale, so y* is 
+  ## generated without systematic part (beta = 0) and, if bvec != 0, shifted 
+  ## by q (to relocate the vertex to its origin).
+  ystar.shift <- 0L
+  ystar.mean  <- NULL
+  ystar.scale <- 1
   if (!all(bvec == 0)) {
     if (!(fam$family %in% c("gaussian"))) {
       stop("restriktor ERROR: for the ", sQuote(fam$family), " family, relocated cones are not supported (yet).")
     }
-    #q <- t(R) %*% solve(R%*%t(R)) %*% bvec
-    shift.q <- MASS::ginv(Amat) %*% bvec
-    shift.q[abs(shift.q) < ifelse(is.null(control$tol), 
-                                  sqrt(.Machine$double.eps), control$tol)] <- 0L
-    
-    # <FIXME>
-    if (fam$family == "gaussian") {
+    if (con_all_active_feasible(Amat, bvec)) {
+      #q <- t(R) %*% solve(R%*%t(R)) %*% bvec
+      shift.q <- MASS::ginv(Amat) %*% bvec
+      shift.q[abs(shift.q) < ifelse(is.null(control$tol), 
+                                    sqrt(.Machine$double.eps), control$tol)] <- 0L
       ystar.shift <- (X %*% -shift.q)
-    } else if (fam$family == "binomial") {
-      stop("restriktor ERROR: for the ", sQuote(fam$family), " family, relocated cones are not supported (yet).")
-    } else if (fam$family == "poisson") {
-      stop("restriktor ERROR: for the ", sQuote(fam$family), " family, relocated cones are not supported (yet).")
+    } else if (type.chr == "B") {
+      # Not all restrictions can be active at the same time (e.g., the range
+      # restriction -1 < x1 < 1): the point ginv(Amat) %*% bvec does not
+      # satisfy Amat %*% beta = bvec; it lies in the interior of the
+      # restricted parameter space (e.g., the centre of the range), where 
+      # the null distribution of the type B statistic is degenerate (the
+      # p-values would be far too small). There is no vertex, and the
+      # statistic is no longer invariant to the location and the scale. The 
+      # bootstrap response is therefore generated under the restricted
+      # estimates (as the model-based bootstrap does):
+      #   y* = X %*% b.restr + s * e*,  e* ~ p.distr,
+      # with s the residual standard deviation of the unrestricted model.
+      ystar.mean <- as.vector(X %*% model$b.restr)
+      off <- model.offset(model.org$model)
+      if (!is.null(off)) {
+        ystar.mean <- ystar.mean + as.vector(off)
+      }
+      # (gaussian glm with a non-identity link)
+      ystar.mean <- fam$linkinv(ystar.mean)
+      ystar.scale <- con_pvalue_boot_scale(model.org)
+    } else {
+      stop("\nrestriktor ERROR: the parametric bootstrap is not available for ",
+           "hypothesis test type ", sQuote(type.chr), " with these restrictions: ",
+           "not all restrictions can be active at the same time (e.g., range ",
+           "restrictions).", call. = FALSE)
     }
-    # </FIXME>
-  } else {
-    ystar.shift <- 0L
   }
   
 
@@ -224,8 +223,13 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
     if (!is.null(boot.w)) {
       ystar <- ystar / sqrt(boot.w)
     }
-    # shift ystar
-    ystar.shifted <- ystar - ystar.shift
+    if (is.null(ystar.mean)) {
+      # shift ystar
+      ystar.shifted <- ystar - ystar.shift
+    } else {
+      # generated under the restricted estimates (see above)
+      ystar.shifted <- ystar.mean + ystar.scale * ystar
+    }
     boot.model <- con_pvalue_boot_refit(model.org, ystar.shifted)
     
     CALL <- list(object = boot.model, constraints = Amat, 
@@ -234,15 +238,19 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
     
     restr.boot <- do.call("restriktor", CALL)
     
+    # a draw for which the test statistic cannot be computed is a failed 
+    # draw (see the warning below)
     boot.conTest <- try(conTest(restr.boot, 
                                 type    = type, 
                                 test    = test,
                                 boot    = "no",
                                 neq.alt = neq.alt, 
-                                control = control))
+                                control = control), silent = TRUE)
     if (inherits(boot.conTest, "try-error")) {
-      if (verbose) cat("FAILED: creating test statistic\n")
-      return(NULL)
+      err <- conditionMessage(attr(boot.conTest, "condition"))
+      if (verbose) cat("FAILED: creating test statistic:", err, "\n")
+      # (NA: counted as a failed draw; the message is used in the warning)
+      return(structure(as.numeric(NA), error = err))
     }
     OUT <- boot.conTest$Ts
   
@@ -255,6 +263,8 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
    RR <- sum(R)
      # in parallel according to the active future plan (see con_lapply())
      res <- con_lapply(seq_len(RR), fn)
+     # from here on, the warnings are shown again
+     options(old_warn)
      error.idx <- integer(0)
      for (b in seq_len(RR)) {
        if (!is.null(res[[b]])) {
@@ -271,12 +281,15 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
      if (length(idx.unique) > 0) {
        Ts.boot <- Ts.boot[-idx.unique]
      }
-     if (length(idx.unique) > 0L) {
-       warning("Restriktor WARNING: only ", (R - length(idx.unique)), 
-               " bootstrap draws were successful")
-     }
-    # > or >= ??? 
-    pvalue <- sum(Ts.boot >= as.numeric(Ts.org)) / Rboot.tot
+     con_pvalue_boot_failed(res, R, Rboot.tot)
+    # bootstrap p-value: the proportion of bootstrap statistics that is at
+    # least as large as the observed statistic, sum(Ts.boot >= Ts.org) / R. 
+    # (Note that this estimator can be exactly zero.)
+    pvalue <- if (Rboot.tot > 0L) {
+      sum(Ts.boot >= as.numeric(Ts.org)) / Rboot.tot
+    } else {
+      as.numeric(NA)
+    }
       attr(pvalue, "boot.type") <- "parametric"
       attr(pvalue, "R")         <- Rboot.tot
       attr(pvalue, "Ts.boot")   <- Ts.boot
@@ -298,9 +311,11 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
                                         control  = NULL,
                                         verbose  = FALSE, ...) {
 
-  old_options <- options()
-  on.exit(options(old_options))
-  options(warn = warn)
+  # 'warn' only applies to the warnings of the bootstrap refits; only this
+  # option is changed and it is restored before the function issues its own
+  # warnings (see below).
+  old_warn <- options(warn = warn)
+  on.exit(options(old_warn), add = TRUE)
 
   # the conTest*() functions pass the number of equalities that are maintained
   # under the alternative as 'meq.alt'
@@ -311,13 +326,8 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   
   # do not leave the RNG of the user in a fixed state (set.seed(seed + b))
   if (!is.null(seed)) {
-    if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      old_seed <- get(".Random.seed", envir = .GlobalEnv)
-      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
-    } else {
-      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-                rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
-    }
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
   }
   
   model.org <- model$model.org
@@ -407,15 +417,19 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     
     restr.boot <- do.call("restriktor", CALL)  
     
+    # a draw for which the test statistic cannot be computed is a failed 
+    # draw (see the warning below)
     boot.conTest <- try(conTest(restr.boot, 
                                 type    = type, 
                                 test    = test, 
                                 boot    = "no",
                                 neq.alt = neq.alt, 
-                                control = control))
+                                control = control), silent = TRUE)
     if (inherits(boot.conTest, "try-error")) {
-      if (verbose) cat("FAILED: creating test statistic\n")
-      return(NULL)
+      err <- conditionMessage(attr(boot.conTest, "condition"))
+      if (verbose) cat("FAILED: creating test statistic:", err, "\n")
+      # (NA: counted as a failed draw; the message is used in the warning)
+      return(structure(as.numeric(NA), error = err))
     }
     OUT <- boot.conTest$Ts
   
@@ -428,6 +442,8 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   RR <- sum(R)
   # in parallel according to the active future plan (see con_lapply())
   res <- con_lapply(seq_len(RR), fn)
+  # from here on, the warnings are shown again
+  options(old_warn)
   error.idx <- integer(0)
   for (b in seq_len(RR)) {
     if (!is.null(res[[b]])) {
@@ -445,12 +461,15 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
   if (length(idx.unique) > 0) {
     Ts.boot <- Ts.boot[-idx.unique]
   }
-  if (length(idx.unique) > 0L) {
-    warning("Restriktor WARNING: only ", (R - length(idx.unique)), 
-            " bootstrap draws were successful")
+  con_pvalue_boot_failed(res, R, Rboot.tot)
+  # bootstrap p-value: the proportion of bootstrap statistics that is at
+  # least as large as the observed statistic, sum(Ts.boot >= Ts.org) / R. 
+  # (Note that this estimator can be exactly zero.)
+  pvalue <- if (Rboot.tot > 0L) {
+    sum(Ts.boot >= as.numeric(Ts.org)) / Rboot.tot
+  } else {
+    as.numeric(NA)
   }
-  # > or >= ???
-  pvalue <- sum(Ts.boot >= as.numeric(Ts.org)) / Rboot.tot
     attr(pvalue, "boot.type") <- "model.based"
     attr(pvalue, "R")         <- Rboot.tot
     attr(pvalue, "Ts.boot")   <- Ts.boot
@@ -476,6 +495,49 @@ con_pvalue_boot_weights <- function(model.org) {
     }
   }
   model.org$model[["(weights)"]]
+}
+
+
+# failed bootstrap draws: an error if all draws failed, otherwise a warning
+# with the number of successful draws (and the first error message).
+con_pvalue_boot_failed <- function(res, R, R.success) {
+  if (R.success >= R) {
+    return(invisible(NULL))
+  }
+  err <- unlist(lapply(res, function(x) attr(x, "error")))
+  err.txt <- if (length(err) > 0L) {
+    paste0(" First error: ", trimws(err[1L]))
+  } else {
+    " (The test statistic is missing or infinite for the other draws.)"
+  }
+  if (R.success <= 0L) {
+    stop("\nrestriktor ERROR: none of the ", R, " bootstrap draws was ",
+         "successful; the bootstrap p-value cannot be computed.", err.txt, 
+         call. = FALSE)
+  }
+  warning("\nrestriktor WARNING: only ", R.success, " of the ", R, 
+          " bootstrap draws were successful.", err.txt, call. = FALSE)
+  invisible(NULL)
+}
+
+
+# residual standard deviation of the unrestricted model (sigma, with
+# var(e_i) = sigma^2 / w_i for a weighted fit); the robust scale estimate 
+# for rlm.
+con_pvalue_boot_scale <- function(model.org) {
+  if (inherits(model.org, "rlm")) {
+    s <- model.org$s
+  } else if (inherits(model.org, "glm")) {
+    s <- sqrt(summary(model.org)$dispersion)
+  } else {
+    s <- summary(model.org)$sigma
+  }
+  if (is.null(s) || length(s) != 1L || !is.finite(s) || s <= 0) {
+    stop("\nrestriktor ERROR: the residual standard deviation of the original ",
+         "model is not available; the parametric bootstrap cannot be used for ",
+         "these restrictions.", call. = FALSE)
+  }
+  s
 }
 
 

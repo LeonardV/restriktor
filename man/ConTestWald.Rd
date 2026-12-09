@@ -150,10 +150,12 @@ F-distributions.
 
 
 The bootstrap p-value (\code{boot = "parametric"} or \code{"model.based"}) 
-is computed as the proportion of the successful bootstrap draws with a test 
-statistic at least as large as the observed one, i.e., 
-\eqn{\#\{T^*_b \ge T\} / R}. Note that this estimate can be exactly zero; 
-the alternative estimate \eqn{(1 + \#\{T^*_b \ge T\}) / (R + 1)} cannot. 
+is computed as \eqn{(1 + \#\{T^*_b \ge T\}) / (1 + R)}, with 
+\eqn{\#\{T^*_b \ge T\}} the number of successful bootstrap draws with a 
+test statistic at least as large as the observed one and \eqn{R} the number 
+of successful draws (Davison and Hinkley, 1997, eq. 4.12; the same definition 
+as in \code{\link{bootstrapD}}). This estimate cannot be zero: its minimum 
+is \eqn{1 / (1 + R)}. 
 Bootstrap draws for which the test statistic cannot be computed are left out; 
 in that case a warning with the number of successful draws is given. 
 
@@ -224,6 +226,9 @@ error.
 }
 
 \references{
+Davison, A.C. and Hinkley, D.V. (1997). \emph{Bootstrap Methods and their 
+Application}. Cambridge University Press.
+
 Silvapulle, M. (1992b). Robust Wald-Type Tests of One-Sided Hypotheses 
 in the Linear Model. \emph{Journal of the American Statistical Association}, 
 \bold{87}, 156--161.

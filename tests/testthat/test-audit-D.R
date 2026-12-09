@@ -194,7 +194,8 @@ test_that("bootstrap: p-value definition, own warning is shown, options and RNG 
     tb <- attr(z$pvalue, "Ts.boot")
     expect_length(tb, 30)
     expect_equal(attr(z$pvalue, "R"), 30)
-    expect_equal(as.numeric(z$pvalue), sum(tb >= z$Ts) / 30, tolerance = 1e-12)
+    # (1 + s) / (1 + R), as in bootstrapD()
+    expect_equal(as.numeric(z$pvalue), (1 + sum(tb >= z$Ts)) / (1 + 30), tolerance = 1e-12)
     expect_identical(.Random.seed, rng0)
   }
   # about half of the draws fail (a response with only missing values: the

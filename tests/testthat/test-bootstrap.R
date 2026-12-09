@@ -72,7 +72,7 @@ test_that("bootstrap p-values (lm): reproducible with a seed; p-value from the b
       # the statistic is that of the test without the bootstrap, and the
       # p-value is the share of the bootstrap statistics that is at least as large
       expect_equal(p1$Ts, conTestF(fit, type = tp)$Ts, tolerance = 1e-10, info = info)
-      expect_equal(as.numeric(p1$pvalue), mean(ts_boot(p1) >= p1$Ts), tolerance = 1e-12, info = info)
+      expect_equal(as.numeric(p1$pvalue), (1 + sum(ts_boot(p1) >= p1$Ts)) / (1 + length(ts_boot(p1))), tolerance = 1e-12, info = info)
     }
   }
 })
@@ -114,12 +114,12 @@ test_that("bootstrap p-values (glm, rlm): reproducible with a seed", {
   expect_length(ts_boot(a), 30)
   expect_identical(ts_boot(a), ts_boot(b))
   expect_true(all(ts_boot(a) >= -1e-8))
-  expect_equal(as.numeric(a$pvalue), mean(ts_boot(a) >= a$Ts), tolerance = 1e-12)
+  expect_equal(as.numeric(a$pvalue), (1 + sum(ts_boot(a) >= a$Ts)) / (1 + length(ts_boot(a))), tolerance = 1e-12)
   a <- conTestF(fit_rlm, boot = "parametric", R = 30, seed = 2)
   b <- conTestF(fit_rlm, boot = "parametric", R = 30, seed = 2)
   expect_length(ts_boot(a), 30)
   expect_identical(ts_boot(a), ts_boot(b))
-  expect_equal(as.numeric(a$pvalue), mean(ts_boot(a) >= a$Ts), tolerance = 1e-12)
+  expect_equal(as.numeric(a$pvalue), (1 + sum(ts_boot(a) >= a$Ts)) / (1 + length(ts_boot(a))), tolerance = 1e-12)
 })
 
 test_that("se = 'boot.*': a complete boot object, reproducible, close to the standard errors of the model", {

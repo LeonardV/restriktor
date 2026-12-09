@@ -281,11 +281,11 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
        Ts.boot <- Ts.boot[-idx.unique]
      }
      con_pvalue_boot_failed(res, R, Rboot.tot)
-    # bootstrap p-value: the proportion of bootstrap statistics that is at
-    # least as large as the observed statistic, sum(Ts.boot >= Ts.org) / R. 
-    # (Note that this estimator can be exactly zero.)
+    # bootstrap p-value (Davison & Hinkley, 1997, eq. 4.12), as in 
+    # bootstrapD(): (1 + #{Ts.boot >= Ts.org}) / (1 + R), with R the number 
+    # of successful draws. This estimate cannot be zero.
     pvalue <- if (Rboot.tot > 0L) {
-      sum(Ts.boot >= as.numeric(Ts.org)) / Rboot.tot
+      (1 + sum(Ts.boot >= as.numeric(Ts.org))) / (1 + Rboot.tot)
     } else {
       as.numeric(NA)
     }
@@ -461,11 +461,11 @@ con_pvalue_boot_model_based <- function(model, Ts.org,
     Ts.boot <- Ts.boot[-idx.unique]
   }
   con_pvalue_boot_failed(res, R, Rboot.tot)
-  # bootstrap p-value: the proportion of bootstrap statistics that is at
-  # least as large as the observed statistic, sum(Ts.boot >= Ts.org) / R. 
-  # (Note that this estimator can be exactly zero.)
+  # bootstrap p-value (Davison & Hinkley, 1997, eq. 4.12), as in 
+  # bootstrapD(): (1 + #{Ts.boot >= Ts.org}) / (1 + R), with R the number 
+  # of successful draws. This estimate cannot be zero.
   pvalue <- if (Rboot.tot > 0L) {
-    sum(Ts.boot >= as.numeric(Ts.org)) / Rboot.tot
+    (1 + sum(Ts.boot >= as.numeric(Ts.org))) / (1 + Rboot.tot)
   } else {
     as.numeric(NA)
   }

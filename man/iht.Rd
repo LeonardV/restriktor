@@ -209,10 +209,11 @@ not available, and the p-value of hypothesis test type B based on the
 mixture of F-distributions is conservative. See the details of 
 \code{\link{conTestF}}.
 
-The bootstrap p-values of \code{conTest} are computed as the proportion of 
-the successful bootstrap draws with a test statistic at least as large as 
-the observed one (\eqn{s / R}); those of \code{conTestD} as 
-\eqn{(1 + s) / (1 + R)}, see \code{\link{bootstrapD}}.
+The bootstrap p-values of \code{conTest} and \code{conTestD} are computed 
+as \eqn{(1 + s) / (1 + R)}, with \eqn{s} the number of successful bootstrap 
+draws with a test statistic at least as large as the observed one and 
+\eqn{R} the number of successful draws, see \code{\link{conTestF}} and 
+\code{\link{bootstrapD}}.
 
 \code{conTestD} fits the model twice with \code{\link[lavaan]{sem}}: 
 without the constraints and with all constraints as equality constraints 

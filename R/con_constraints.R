@@ -69,6 +69,19 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
       # Flatten and remove duplicates
       unLIST <- unique(unlist(expanded_list))
       
+      # A range restriction written with abs() (e.g., abs(g2 - g3) < 0.2) 
+      # becomes two inequalities; see rewrite_abs_range() (utilities.R).
+      abs_rw <- lapply(unLIST, rewrite_abs_range)
+      abs_done <- vapply(abs_rw, function(x) isTRUE(attr(x, "abs_range")), logical(1))
+      if (any(abs_done)) {
+        message("\nrestriktor Message: A range restriction with abs() is evaluated as ",
+                "two inequalities: ",
+                paste(sQuote(unLIST[abs_done], q = FALSE), "as", 
+                      vapply(abs_rw[abs_done], attr, character(1), "abs_range_txt"),
+                      collapse = "; "), ".")
+        unLIST <- unique(unlist(lapply(abs_rw, as.vector)))
+      }
+      
       # Handle definitions and reformat equality
       def.idx <- grepl(":=", unLIST)
       unLIST[!def.idx] <- gsub("(?<![=:!])=(?!=)", "==",  unLIST[!def.idx], perl = TRUE) #gsub("=", "==", unLIST[!def.idx])

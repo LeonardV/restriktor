@@ -709,6 +709,9 @@ hypotheses <- list(Ha = 'x2 > 0', Hb = 'x1 = x2 > x3')
 
 ## (d) absolute values can be used as well
 hypotheses <- list(h1 = 'abs(x1) > abs(x2) > abs(x3)')
+## a range restriction with abs() is evaluated as two inequalities: 
+## 'abs(x1 - x2) < 0.2' is the same as '-0.2 < x1 - x2 < 0.2'
+hypotheses <- list(h1 = 'abs(x1 - x2) < 0.2')
 
 
 ## =========================================================================

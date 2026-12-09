@@ -358,7 +358,7 @@ xlab_unordered = NULL, angle_x = 30, \dots)
   \item{study_weights}{ 
   a numeric vector specifying the weight for each study; all weights must be larger than 0. 
   The weights are used in the (input) order of the studies; if the vector is named and 
-  \code{study_names} is specified, the names determine to which study each weight belongs. 
+  \code{study_names} is specified, the names determine to which study each weight belongs (otherwise the names are ignored, with a warning). 
   Only the relative sizes of the weights matter: the weights are not rescaled and 
   the results are the same for, for example, \code{c(1, 2, 1)}, \code{c(.25, .5, .25)}, 
   and \code{c(.75, 1.5, .75)}. 

@@ -112,7 +112,10 @@
   If the sample size is available from the GORIC object (for a fitted model: the 
   sample size of that model, or, when \code{missing = "fiml"} was used in
   \code{goric}, the number of cases used by FIML), that one is used and \code{sample_size} is ignored; 
-  this is then reported in a message and in the printed output.}
+  this is then reported in a message and in the printed output. 
+  For a fitted model, the covariance matrix of the estimates is based on the sample size 
+  of that model; if another \code{sample_nobs} was specified in \code{goric}, that value 
+  is used for the penalties (\code{type = "goricac"}), as in \code{goric} itself.}
   \item{alt_sample_size}{A scalar to denote an alternative sample size if you 
   want to use a different sample size from the one in the data. This can be used, 
   for example, to see the values to which the GORIC(A) weights will converge 

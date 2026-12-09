@@ -316,8 +316,16 @@ con_test_global <- function(Amat, bvec, p, intercept, tol, nresp = 1L) {
     # global null is built per response (every response has its own intercept)
     AmatG <- kronecker(diag(nresp), AmatG)
   }
-  AmatX <- AmatG %*% (diag(rep(1, p)) - t(Amat) %*%            
-                        MASS::ginv(Amat %*% t(Amat)) %*% Amat)
+  # (the projection on the row space of Amat does not depend on the length of
+  # the rows; with rows of unit length, ginv() does not treat a restriction 
+  # with small coefficients as numerically zero next to a restriction with 
+  # very large coefficients, e.g., '1e6 * x1 > x2' for a rescaled predictor)
+  Amat.n <- as.matrix(Amat)
+  rnorm.A <- sqrt(rowSums(Amat.n^2))
+  rnorm.A[!is.finite(rnorm.A) | rnorm.A == 0] <- 1
+  Amat.n <- Amat.n / rnorm.A
+  AmatX <- AmatG %*% (diag(rep(1, p)) - t(Amat.n) %*%            
+                        MASS::ginv(Amat.n %*% t(Amat.n)) %*% Amat.n)
   
   if (all(abs(AmatX) < tol)) { 
     type <- "A"

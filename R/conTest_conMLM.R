@@ -81,7 +81,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                                   control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     b.eqrestr <- matrix(b.eqrestr, ncol = ncol(y))
       colnames(b.eqrestr) <- cnames
       rownames(b.eqrestr) <- rnames
@@ -103,7 +103,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                                   control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     b.eqrestr <- matrix(b.eqrestr, ncol = ncol(y))
       colnames(b.eqrestr) <- cnames
       rownames(b.eqrestr) <- rnames
@@ -142,7 +142,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                                         control$absval),
                                      maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                         control$maxit))$qp$solution
-        b.restr.alt[abs(b.restr.alt) < tol] <- 0L
+        b.restr.alt <- con_zap_small(b.restr.alt, vcov(model.org), control$tol)
         b.restr.alt <- matrix(b.restr.alt, ncol = ncol(y))
           colnames(b.restr.alt) <- cnames
           rownames(b.restr.alt) <- rnames

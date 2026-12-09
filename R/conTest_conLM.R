@@ -100,7 +100,7 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
     # fix estimates < tol to zero 
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     names(b.eqrestr) <- vnames
     # compute global test statistic
     Ts <- c( t(b.restr - b.eqrestr) %*% solve(Sigma, b.restr - b.eqrestr) ) 
@@ -116,7 +116,7 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
                                                control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     names(b.eqrestr) <- vnames
     # compute test statistic for hypothesis test type A
     Ts <- c( t(b.restr - b.eqrestr) %*% solve(Sigma, b.restr - b.eqrestr) ) 
@@ -138,7 +138,7 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
                                                         control$absval),
                                      maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                         control$maxit))$qp$solution
-        b.restr.alt[abs(b.restr.alt) < tol] <- 0L
+        b.restr.alt <- con_zap_small(b.restr.alt, vcov(model.org), control$tol)
         names(b.restr.alt) <- vnames
         # compute test statistic for hypothesis test type B when some equalities may 
         # be preserved in the alternative hypothesis.
@@ -340,7 +340,7 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
                                                  control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                  control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     names(b.eqrestr) <- vnames
     #b.eqrestr <- as.vector(b.eqrestr)
     
@@ -365,7 +365,7 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
                                                   control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     names(b.eqrestr) <- vnames
     #b.eqrestr <- as.vector(b.eqrestr)
     
@@ -405,7 +405,7 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
                                                         control$absval),
                                      maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                         control$maxit))$qp$solution
-        b.restr.alt[abs(b.restr.alt) < tol] <- 0L
+        b.restr.alt <- con_zap_small(b.restr.alt, vcov(model.org), control$tol)
         names(b.restr.alt) <- vnames
 
         ll0 <- object$loglik
@@ -615,7 +615,7 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
                                                   control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     names(b.eqrestr) <- vnames
     
     res0 <- y - X %*% b.eqrestr
@@ -654,7 +654,7 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
                                                   control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     names(b.eqrestr) <- vnames
     
     res0 <- y - X %*% b.eqrestr
@@ -722,7 +722,7 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
                                                         control$absval),
                                      maxit     = ifelse(is.null(control$maxit), 1e04,
                                                         control$maxit))$qp$solution
-        b.restr.alt[abs(b.restr.alt) < tol] <- 0L
+        b.restr.alt <- con_zap_small(b.restr.alt, vcov(model.org), control$tol)
         names(b.restr.alt) <- vnames
         
         res0 <- y - X %*% object$b.restr

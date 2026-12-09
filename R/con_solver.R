@@ -48,17 +48,28 @@ con_solver_lm <- function(X, y, w = NULL, Amat, bvec, meq,
   # change the problem, but solve.QP() wrongly reports 'constraints are
   # inconsistent' when the predictors are on very different or very large
   # scales (e.g., a predictor in counts next to a dummy).
+  # more than one response (mlm): the same rescaling, b = d * g, with 
+  # d = kronecker(sy, cs) and sy the residual standard deviations of the 
+  # responses (the square roots of diag(s2) of the current iteration). The QP
+  # is then solved for standardized predictors and responses: Dmat is the 
+  # kronecker product of the inverse residual correlation matrix and the 
+  # matrix of the (uncentered) correlations of the predictors. 
   rescale <- FALSE
-  if (univariate) {
-    cs <- 1 / sqrt(diag(XtX))
-    Amat <- as.matrix(Amat)
-    if (all(is.finite(cs)) && all(cs > 0)) {
+  rescale_mlm <- FALSE
+  cs <- 1 / sqrt(diag(XtX))
+  Amat <- as.matrix(Amat)
+  if (all(is.finite(cs)) && all(cs > 0)) {
+    if (univariate) {
       rescale <- TRUE
       Amat_s  <- sweep(Amat, 2, cs, `*`)
       rnorm_A <- sqrt(rowSums(Amat_s^2))
       rnorm_A[rnorm_A == 0] <- 1
       Amat_s  <- Amat_s / rnorm_A
       bvec_s  <- bvec / rnorm_A
+      XtX_s   <- XtX * tcrossprod(cs)
+    } else {
+      rescale_mlm <- TRUE
+      X_s     <- sweep(X, 2, cs, `*`)
       XtX_s   <- XtX * tcrossprod(cs)
     }
   }
@@ -76,6 +87,24 @@ con_solver_lm <- function(X, y, w = NULL, Amat, bvec, meq,
       # back to the original parameter / constraint scale
       out.qp$solution               <- c(out.qp$solution * cs)
       out.qp$unconstrained.solution <- c(out.qp$unconstrained.solution * cs)
+      out.qp$Lagrangian             <- out.qp$Lagrangian / rnorm_A
+    } else if (!univariate && rescale_mlm && 
+               all(is.finite(sy <- sqrt(diag(s2)))) && all(sy > 0)) {
+      # (R.inv: the inverse of the residual correlation matrix)
+      R.inv   <- solve(s2 / tcrossprod(sy))
+      d       <- kronecker(sy, cs)
+      Amat_s  <- sweep(Amat, 2, d, `*`)
+      rnorm_A <- sqrt(rowSums(Amat_s^2))
+      rnorm_A[rnorm_A == 0] <- 1
+      out.qp <- solve_QP_restriktor(
+        Dmat = 2 * kronecker(R.inv, XtX_s), 
+        dvec = 2 * kronecker(R.inv, t(X_s)) %*% as.vector(sweep(y, 2, sy, `/`)), 
+        Amat = t(Amat_s / rnorm_A),
+        bvec = bvec / rnorm_A, 
+        meq  = meq)
+      # back to the original parameter / constraint scale
+      out.qp$solution               <- c(out.qp$solution * d)
+      out.qp$unconstrained.solution <- c(out.qp$unconstrained.solution * d)
       out.qp$Lagrangian             <- out.qp$Lagrangian / rnorm_A
     } else {
       if (univariate) {

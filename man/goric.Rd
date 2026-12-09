@@ -537,6 +537,23 @@ in the set and are comparable to the Akaike weights.
   differ from the sequential results only within the Monte Carlo error of
   the multivariate normal probabilities.
 
+  Random numbers. \code{goric} uses random numbers for the chi-bar-square
+  weights (\code{mix_weights = "boot"}, and \code{mix_weights = "pmvnorm"}
+  with more than three restrictions), for the confidence intervals
+  (\code{CI = TRUE}) and for robust linear models (\code{rlm}; the starting
+  values of the MM-estimator). \code{goric} does not change the state of the
+  random number generator of the session: the state is saved when
+  \code{goric} is called and put back when it returns (also after an error).
+  Hence, random numbers drawn after a call of \code{goric} do not depend on
+  that call. The results of \code{goric} do depend on the state at the time
+  of the call (unless \code{seed} is specified), so \code{set.seed} before
+  \code{goric} works as usual. A consequence is that repeating exactly the
+  same \code{goric} call, without drawing random numbers in between, gives
+  identical results, also without \code{seed} and also for
+  \code{mix_weights = "boot"}: the repeated call does not give an
+  independent replication of the Monte Carlo approximation. To see the Monte
+  Carlo error, use different seeds (\code{set.seed} or \code{seed}).
+
 
   The \code{missing = "fiml"} approach estimates the joint distribution of the
   response and the predictors (plus any auxiliary variables) under a

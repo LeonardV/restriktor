@@ -431,7 +431,7 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
     g <- goric_list[[s]]
     hb <- hb_list[[s]]$hb; sgn <- hb_list[[s]]$sgn
     gc <- suppressMessages(suppressWarnings(
-      goric(g$b.unrestr, VCOV = g$VCOV, hypotheses = list(Hb = hb), comparison = "complement",
+      goric_keep_rng(g$b.unrestr, VCOV = g$VCOV, hypotheses = list(Hb = hb), comparison = "complement",
             type = "gorica", penalty_factor = pf, posthoc = FALSE)))
     LL <- gc$result$loglik; PT <- gc$result$penalty
     D  <- LL[1] - LL[2]

@@ -5,7 +5,34 @@
 # example, in a long Rmd file). For goric() calls within a goric() call (e.g.,
 # for the post-hoc analysis or add_Hc), the messages and warnings are only 
 # collected by the outer call.
+#
+# Random numbers: goric() does not change the state of the random number 
+# generator (RNG) of the user: the state is saved on entry and put back on 
+# exit (see con_rng.R). Random numbers are used for the level probabilities
+# (mix_weights = "boot", and pmvnorm() for more than three restrictions), for 
+# the confidence intervals (CI = TRUE) and for robust linear models (the 
+# starting values of the MM-estimator). The results still depend on the state 
+# of the RNG at entry (or on 'seed'), so set.seed() before goric() works as 
+# usual.
+# goric_keep_rng() is the same function without the save/restore. It is for 
+# internal use only, by functions that call goric() within their own seeded 
+# simulation (benchmark(), evSyn(), evSyn_PI()): the RNG stream of those 
+# simulations (and thus their results for a given seed) must not depend on 
+# this convention; these functions restore the RNG state of the user 
+# themselves.
 goric <- function(object, ...) {
+  cl <- sys.call()
+  cl[[1L]] <- goric_keep_rng
+  env <- parent.frame()
+  # (not for a goric() call within a goric() call: the outer call restores)
+  if (!isTRUE(getOption("restriktor.collecting_output"))) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
+  eval(cl, env)
+}
+
+goric_keep_rng <- function(object, ...) {
   # The methods are called from the environment of the caller of goric() 
   # (by evaluating the call there), such that parent.frame() in a method 
   # (e.g., to find the data of an arima object) is that of the user, as with
@@ -1444,6 +1471,13 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
                          standardized = FALSE,
                          debug = FALSE) {
   
+  # goric.lavaan() is exported: when it is called directly (not via goric()),
+  # the RNG state of the user is put back here (see goric())
+  if (!isTRUE(getOption("restriktor.collecting_output"))) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
+
   # Check on type and possibly change
   type <- check.type(type, class = "lavaan") 
 

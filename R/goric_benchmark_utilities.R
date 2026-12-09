@@ -578,7 +578,7 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
       # every single bootstrap draw here is redundant -- and, for this
       # numeric-estimate-vector input mode, has been observed to raise an
       # extra, inconsistent warning that isn't meaningful here.
-      goric(est[i, ], VCOV = VCOV,
+      goric_keep_rng(est[i, ], VCOV = VCOV,
             hypotheses = hypos,
             CI = FALSE, # no CIs needed for the simulated draws
             posthoc = FALSE, # no post-hoc analysis needed for the simulated draws
@@ -1295,7 +1295,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
       # 'object' is the re-computed GORICA(C) object (see the note above), so
       # the same type (with its sample size and number of nuisance
       # parameters) is used here.
-      results_goric_pref <- goric(est, VCOV = VCOV,
+      results_goric_pref <- goric_keep_rng(est, VCOV = VCOV,
                                   hypotheses = list(H_pref = H_pref),
                                   CI = FALSE, posthoc = FALSE,
                                   comparison = "complement",
@@ -1527,7 +1527,7 @@ goric_percentile_test <- function(draws, sample_value, band = c(0.495, 0.505),
   est <- c(p = phat)
 
   H1 <- paste(band[1], "< p <", band[2])
-  fit <- goric(est, VCOV = VCOV, hypotheses = list(H1 = H1),
+  fit <- goric_keep_rng(est, VCOV = VCOV, hypotheses = list(H1 = H1),
               comparison = "complement", type = "gorica", CI = FALSE, posthoc = FALSE,
               control = control, ...)
   gw_H1 <- fit$result$gorica.weights[fit$result$model == "H1"]

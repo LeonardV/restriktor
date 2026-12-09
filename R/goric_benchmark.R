@@ -186,7 +186,7 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   #
   # (re-)calculate gorica(c)
   object <-
-    goric(
+    goric_keep_rng(
       est,
       CI = FALSE, # no CIs needed for the re-calculated object
       posthoc = FALSE, # no post-hoc analysis needed for the re-calculated object
@@ -784,7 +784,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   } 
 
   # Herbereken met goric-functie
-  object <- goric(
+  object <- goric_keep_rng(
     est_sample,
     CI = FALSE, # no CIs needed for the re-calculated object
     posthoc = FALSE, # no post-hoc analysis needed for the re-calculated object

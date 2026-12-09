@@ -1360,7 +1360,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   # studies), such that, e.g., evSyn_CI() can use them.
   goric_studies <- vector("list", S)
   for (s in 1:S) {
-    res_goric <- goric(object[[s]], VCOV = VCOV[[s]],
+    res_goric <- goric_keep_rng(object[[s]], VCOV = VCOV[[s]],
                        hypotheses = hypotheses[[s]],
                        CI = FALSE, # CIs per study are not needed here
                        posthoc = FALSE, # post-hoc analyses per study are not needed here

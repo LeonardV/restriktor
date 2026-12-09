@@ -146,6 +146,16 @@ test_that("C2: named study_weights are linked to study_names", {
 })
 
 
+test_that("C2: named study_weights without study_names give a warning (linked by position)", {
+  W <- list(c(.6, .3, .1), c(.2, .5, .3))
+  expect_warning(r_w <- suppressMessages(evSyn(W, input_type = "icweights",
+                                               study_weights = c(B = .9, A = .1))),
+                 "names are ignored")
+  r_p <- suppressMessages(evSyn(W, input_type = "icweights", study_weights = c(.9, .1)))
+  expect_equal(final_gw(r_w), final_gw(r_p))
+})
+
+
 test_that("C3: hypothesis sets with the same names in another order are re-ordered", {
   expect_warning(
     r_sw <- evSyn(list(est_rf, est_rf), VCOV = list(V_rf, V_rf), hypotheses = list(H2_rf, H2_rf[2:1])),

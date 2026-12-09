@@ -146,6 +146,9 @@
     study_weights <- if (!is.null(study_names) && length(study_names) == S) {
       match_named_weights(study_weights, study_names, name = "study_weights", what = "studies")
     } else {
+      warning("restriktor WARNING: 'study_weights' has names, but no 'study_names' (one per ",
+              "study) are specified; the names are ignored and the weights are linked to ",
+              "the studies by position.", call. = FALSE)
       unname(study_weights)
     }
   }

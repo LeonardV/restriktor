@@ -151,6 +151,19 @@ test_that("C6: the sample size of the fitted model is used to rescale VCOV", {
 })
 
 
+test_that("C6: a specified sample_nobs is used for the goricac penalties in benchmark()", {
+  g30 <- suppressMessages(goric(fit_bm_rf, hypotheses = list(H1 = h_bm_rf), comparison = "complement",
+                                type = "goricac", sample_nobs = 30))
+  expect_message(utils::capture.output(
+    b <- benchmark(g30, model_type = "asymp", iter = 5, seed = 1)),
+    "specified value is used for the penalties")
+  # the sample value equals the goric result with sample_nobs = 30
+  expect_equal(b$error_prob_pref_hypo, 1 - max(g30$result$goricac.weights), tolerance = 1e-8)
+  # the covariance matrix is still based on the fitted model (N = 75)
+  expect_equal(unname(b$pop_VCOV), unname(g30$VCOV))
+})
+
+
 test_that("C7: an ignored sample_size is reported (message and printed output)", {
   g <- goric(fit_bm_rf, hypotheses = list(H1 = h_bm_rf), comparison = "complement")
   expect_message(utils::capture.output(

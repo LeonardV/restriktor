@@ -19,6 +19,8 @@ package. Changes that alter numerical results are listed first.
   with equal rounded weights.
 * Vignette 'Guidelines_GORIC_output': the effect sizes are again the population
   Cohen's f with sigma = 1.
+* `benchmark()`: a `sample_nobs` specified in `goric()` is now also used for the `goricac` penalties in the benchmark (as in `goric()` itself); the covariance matrix of the estimates remains based on the sample size of the fitted model (C6).
+* `evSyn()`: named `study_weights` without `study_names` give a warning that the names are ignored and the weights are linked by position (C2).
 
 ## Changed results (bug fixes)
 

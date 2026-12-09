@@ -708,9 +708,14 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   
   colnames(pop_est) <- names(est_sample)
   N <- object$sample_nobs #length(object$model.org$residuals)
+  # The sample size used in the penalties (type = "goricac"): as in goric(),
+  # a 'sample_nobs' specified there is used (also when it differs from the
+  # sample size of the fitted model).
+  N_pen <- N
   # When the goric object is based on a fitted model, the covariance matrix of
   # the estimates belongs to the sample size of that model; that sample size
-  # is then used (also when another 'sample_nobs' was specified in goric()).
+  # is then used for the covariance matrix (also when another 'sample_nobs' 
+  # was specified in goric()).
   sample_size_note <- NULL
   N_model <- NULL
   if (!is.null(object$model.org)) {
@@ -731,7 +736,9 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     if (!is.null(N) && length(N) == 1L && !isTRUE(all.equal(as.numeric(N), as.numeric(N_model)))) {
       message("\nrestriktor Message: The sample size in the goric object (sample_nobs = ", N, 
               ") differs from the sample size of the fitted model (N = ", N_model, 
-              "). The latter is used, since the covariance matrix of the estimates is based on it.")
+              "). As in goric(), the specified value is used for the penalties (type = 'goricac'); ",
+              "the covariance matrix of the estimates (and its rescaling via 'alt_sample_size') ",
+              "is based on the fitted model.")
     }
     N <- N_model
   }
@@ -781,6 +788,8 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     rescaled <- rescale_VCOV_sample_size(VCOV, N, alt_sample_size)
     VCOV <- rescaled$VCOV
     N <- rescaled$N
+    # The alternative sample size is used in the penalties as well.
+    N_pen <- N
   } 
 
   # Herbereken met goric-functie
@@ -791,7 +800,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     VCOV = VCOV,
     # Needed for type = "goricac": the total sample size (the sum, when one 
     # sample size per parameter, e.g., group sizes, is used).
-    sample_nobs = if (is.null(N)) NULL else sum(N),
+    sample_nobs = if (is.null(N_pen)) NULL else sum(N_pen),
     # number of nuisance parameters of the original model (type = "goricac")
     nr_nuis_param = nr_nuis_param_object(object),
     hypotheses = hypos,
@@ -846,7 +855,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
 
   # The draws use the same type (gorica or goricac) as the sample value.
   sim <- run_benchmark_simulation(
-    type = type, sample_nobs = if (is.null(N)) NULL else sum(N),
+    type = type, sample_nobs = if (is.null(N_pen)) NULL else sum(N_pen),
     nr_nuis_param = nr_nuis_param_object(object),
     nr_es = nr_es, rnames = rnames, name_prefix = "pop_est = ",
     center_matrix = pop_est, colnames_vec = names(est_sample),

@@ -113,6 +113,7 @@ test_that("glm score test uses the Pearson dispersion (Gamma, inverse link)", {
 
 # --- D-2: conTestD type B -------------------------------------------------------
 test_that("conTestD type B rejects when an equality constraint is clearly violated", {
+  skip_on_cran()   # takes more than a second
   skip_if_not_installed("lavaan")
   set.seed(13); n <- 100
   d <- data.frame(x1 = rnorm(n), x2 = rnorm(n)); d$y <- 1 * d$x1 + .3 * d$x2 + rnorm(n)
@@ -142,6 +143,7 @@ test_that("conTestD type B rejects when an equality constraint is clearly violat
 
 # --- D-1: bootstrap type B p-value with a range restriction ---------------------
 test_that("type B bootstrap with a range restriction: draws under the least favourable null", {
+  skip_on_cran()   # takes more than a second
   set.seed(12); n <- 40
   d <- data.frame(x1 = rnorm(n), x2 = rnorm(n)); d$y <- 1 + 1 * d$x2 + rnorm(n)  # x2 on the bound
   r <- restriktor(lm(y ~ x1 + x2, d), "x2 > -1; x2 < 1", se = "none")

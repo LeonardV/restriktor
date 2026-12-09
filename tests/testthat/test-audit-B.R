@@ -256,13 +256,9 @@ test_that("B-5: a specified sample_nobs takes precedence (and group sizes are su
 })
 
 test_that("B-5: goric() for lme4 and rma objects uses the specified sample_nobs", {
-  # lme4 is not a declared dependency of the package (not in Suggests), so
-  # it is only used here when it happens to be installed, and without '::'
-  mixed_pkg <- "lme4"
-  skip_if_not_installed(mixed_pkg)
-  lmer_fun   <- getExportedValue(mixed_pkg, "lmer")
-  sleepstudy <- getExportedValue(mixed_pkg, "sleepstudy")
-  fm <- lmer_fun(Reaction ~ Days + (1 | Subject), sleepstudy, REML = FALSE)
+  skip_if_not_installed("lme4")
+  sleepstudy <- lme4::sleepstudy
+  fm <- lme4::lmer(Reaction ~ Days + (1 | Subject), sleepstudy, REML = FALSE)
   H <- list(H1 = "Days > 0")
   ref <- suppressMessages(goric(fm, hypotheses = H, type = "goricac"))
   expect_equal(ref$sample_nobs, 180)

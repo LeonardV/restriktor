@@ -35,6 +35,7 @@ Suggests:
     ggplot2,
     future,
     future.apply,
+    lme4,
     progressr,
     tmvtnorm
 VignetteBuilder: knitr

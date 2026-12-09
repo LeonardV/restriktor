@@ -1,33 +1,3 @@
-# used in print.benchmark()
-capitalize_first_letter <- function(input_string) {
-  paste0(toupper(substring(input_string, 1, 1)), substring(input_string, 2))
-}
-
-# Function to filter columns based on exact matching of hypothesis_comparison
-filter_columns <- function(data, hypothesis_comparison) {
-  colnames_to_keep <- sapply(hypothesis_comparison, function(hypo) {
-    grep(paste0("\\b", hypo, "\\b"), names(data), value = TRUE, fixed = FALSE)
-  })
-  colnames_to_keep <- unique(unlist(colnames_to_keep))
-  colnames_to_keep <- intersect(names(data), colnames_to_keep) # Preserve original order
-  return(data[, colnames_to_keep, drop = FALSE])
-}
-
-filter_vector <- function(data, hypothesis_comparison) {
-  names_to_keep <- sapply(hypothesis_comparison, function(hypo) {
-    grep(paste0("\\b", hypo, "\\b"), names(data), value = TRUE, fixed = FALSE)
-  })
-  names_to_keep <- unique(unlist(names_to_keep))
-  names_to_keep <- intersect(names(data), names_to_keep) # Preserve original order
-  return(data[names_to_keep])
-}
-
-
-# Functie om de power te berekenen voor een enkele density en critical value
-calculate_power <- function(density_h1, critical_value) {
-  sum(density_h1$y[density_h1$x > critical_value]) * mean(diff(density_h1$x))
-}
-
 # Overlapping coefficient (OVL) between two samples' distributions: the
 # proportion of area shared by their kernel density estimates -- 1 = fully
 # overlapping (identical) distributions, 0 = no overlap at all. This is the
@@ -37,7 +7,7 @@ calculate_power <- function(density_h1, critical_value) {
 # range of both samples, with a small margin so neither tail gets clipped)
 # so their y-values are directly comparable point-by-point; Gaussian kernel
 # with bw = "nrd0" matches the density estimate already used elsewhere in
-# this file (see calculate_power() above). Like a plain density()-based plot,
+# the benchmark plots (see create_density_plot()). Like a plain density()-based plot,
 # this does not respect the [0, 1] bounds that 'gw'/'lw' are constrained to
 # -- a Gaussian kernel can put a little mass just outside that range, same
 # as it would visually spill past the axis limits in a density plot.
@@ -215,16 +185,13 @@ compute_overlap_vs_observed_matrix <- function(draws_combined) {
   overlaps
 }
 
-# Function to calculate density
-# calculate_density <- function(data, var, sample_value) {
-#   dens <- density(data[[var]], kernel = "gaussian", na.rm = TRUE, bw = "nrd0")
-#   data.frame(x = dens$x, y = dens$y, sample_value = sample_value)
-# }
-
-
-# Extract the parts within the parentheses
+# Extract the last part within parentheses (the comparison of hypotheses that
+# construct_colnames() adds at the end). Not greedy from the first opening
+# parenthesis: the name of a population can contain parentheses itself, e.g.,
+# "pop_est = A (small) (H1 vs. complement)". (plot.benchmark() does not parse
+# these labels anymore; it keeps the population and the comparison separately.)
 extract_in_parentheses <- function(name) {
-  regmatches(name, regexpr("\\(.*\\)", name))
+  regmatches(name, regexpr("\\([^()]*\\)\\s*$", name))
 }
 
 remove_spaces_in_parentheses <- function(string) {
@@ -251,6 +218,11 @@ remove_spaces_in_parentheses <- function(string) {
 # benchmark_asymp() for that fallback logic (unchanged by this function).
 resolve_ref_hypo <- function(object, ref, arg_name = "Href") {
   model_names <- object$result$model
+  if (length(ref) != 1L || is.na(ref)) {
+    stop("\nrestriktor ERROR: '", arg_name, "' should be one value: the name of one of this goric(a) ",
+         "object's hypotheses (available options are: ",
+         paste(sQuote(model_names), collapse = ", "), "), or its 1-based row index.", call. = FALSE)
+  }
   if (is.character(ref)) {
     idx <- which(model_names == ref)
     if (length(idx) == 0) {
@@ -279,27 +251,24 @@ resolve_ref_hypo <- function(object, ref, arg_name = "Href") {
        paste(sQuote(model_names), collapse = ", "), "), or its 1-based row index.", call. = FALSE)
 }
 
+# Label of a column of draws: "<population> (<preferred hypothesis> <comparison>)".
+# Only the part that is added here is cleaned (spaces next to its parentheses);
+# the name of the population is used as is.
 construct_colnames <- function(list_name, colnames, pref_hypo_name) {
-  remove_spaces_in_parentheses(paste0(list_name, " (", pref_hypo_name, " ", colnames, ")", sep = ""))
+  paste0(list_name, " ",
+         remove_spaces_in_parentheses(paste0("(", pref_hypo_name, " ", colnames, ")")))
 }
 
 combine_matrices_cbind <- function(lst) {
-  df_list <- lapply(lst, as.data.frame)
-  combined_df <- do.call(cbind, df_list)
-  return(combined_df)
-}
-
-
-combine_matrices_cbind <- function(lst) {
-  # Vind het maximum aantal rijen in de lijst
+  # the maximum number of rows in the list
   max_rows <- max(sapply(lst, nrow))
   
-  # Zet de matrices om naar data frames en vul met NA waar nodig
+  # matrices -> data frames, padded with rows of NA where needed
   df_list <- lapply(lst, function(x) {
     as.data.frame(rbind(x, matrix(NA, nrow = max_rows - nrow(x), ncol = ncol(x))))
   })
   
-  # Combineer de data frames kolomgewijs
+  # combine the data frames column-wise
   combined_df <- do.call(cbind, df_list)
   
   return(combined_df)
@@ -332,79 +301,6 @@ detect_intercept <- function(model) {
   } else {
     return(FALSE)
   }
-}
-
-# Compute Cohen's f based on group_means, N, and VCOV (with VCOV the
-# covariance matrix of the group means, based on N; so VCOV_jj = s2_j / N_j);
-# see compute_cohens_f_s2() for the formula.
-compute_cohens_f <- function(group_means, N, VCOV) {
-  compute_cohens_f_s2(group_means, N, s2 = diag(VCOV) * N)
-}
-
-
-# Compute ratio data based on group_means
-# compute_ratio_data <- function(group_means) {
-#   # ratio_data <- rep(NA, ngroups)
-#   # ratio_data[order(group_means) == 1] <- 1
-#   # ratio_data[order(group_means) == 2] <- 2
-#   # The choice of the smallest and the second smallest mean makes the scaling 
-#   # more robust against changes in the other group means. Since these values 
-#   # represent the lower bound of the data, the scale is less sensitive to the 
-#   # spread of higher values.
-#     
-#   # For example:
-#   # The value of 2.28 indicates that this particular group mean is 2.28 times 
-#   # the scale factor d above the smallest mean. This means the group mean is 
-#   # further from the smallest mean compared to the second smallest mean, and 
-#   # helps in understanding the relative differences between the group means in 
-#   # a normalized manner.
-#   
-#   # Aantal groepen
-#   ngroups <- length(group_means)
-#   # Lege vector voor ratio_data
-#   ratio_data <- rep(NA, ngroups)
-#   # Sorteer de indices van de waarden
-#   sorted_indices <- order(group_means)
-#   # Wijs 1 en 2 toe aan de kleinste en tweede kleinste waarden
-#   ratio_data[sorted_indices[1]] <- 1
-#   ratio_data[sorted_indices[2]] <- 2
-#   # Bereken d: verschil tussen de tweede kleinste en de kleinste waarde
-#   d <- group_means[sorted_indices[2]] - group_means[sorted_indices[1]]
-#   # Bereken de ratio's voor de overige waarden
-#   for (i in seq_len(ngroups)) {
-#     if (!(i %in% sorted_indices[1:2])) {
-#       ratio_data[i] <- 1 + (group_means[i] - group_means[sorted_indices[1]]) / d
-#     }
-#   }
-#   return(ratio_data)
-# }
-
-
-generate_scaled_means <- function(group_means, target_f, N, VCOV) {
-  if (target_f == 0) {
-    # If targeted effect size f is 0, then set all the means to 0.
-    new_means <- rep(0, length(group_means))
-  } else {
-    ratio_vector <- group_means / min(group_means)  # such that ratios remain the same
-    #
-    objective <- function(d) {
-      means_new <- ratio_vector * d
-      computed_f <- compute_cohens_f(means_new, N, VCOV)
-      return(abs(computed_f - target_f))  # Minimize difference between calculated and desired Cohen's f
-    }
-    
-    opt_result <- optimize(objective, interval = c(0, 100))
-    d_optimal <- opt_result$minimum
-    
-    new_means <- ratio_vector * d_optimal
-  }
-  
-  # Debugging output
-  #cat(sprintf("Gevonden d: %.5f voor target f: %.5f\n", d_optimal, target_f))
-  #cat("Oude means:", group_means, "\n")
-  #cat("Nieuwe means:", new_means_ordered, "\n")
-  
-  return(new_means)
 }
 
 # General (group-means based) set-up for model_type = "means" ------------------
@@ -650,33 +546,6 @@ generate_pop_parameters <- function(est, L, N, s2, target_f,
 }
 
 
-# Compute the population means based on the input parameters
-# compute_population_means <- function(pop_es, ratio_pop_means, var_e, ngroups) {
-#   means_pop_all <- matrix(NA, ncol = ngroups, nrow = length(pop_es))
-#   nr_es <- length(pop_es)
-#   for (teller_es in seq_len(nr_es)) {
-#     #teller_es = 1
-#     
-#     # Determine mean values, with ratio of ratio.m
-#     # Solve for x here
-#     
-#     # If all equal, then set population means to all 0
-#     if (length(unique(ratio_pop_means)) == 1) {
-#       means_pop <- rep(0, ngroups)
-#     } else {
-#       fun <- function(d) {
-#         means_pop = ratio_pop_means * d 
-#         (1/sqrt(var_e)) * sqrt((1/ngroups) * sum((means_pop - mean(means_pop))^2)) - pop_es[teller_es] #  AANPASSSEN NAAR NIEUWE FORMULE
-#       }
-#       d <- uniroot(fun, lower = 0, upper = 100)$root
-#       # Construct means_pop
-#       means_pop <- ratio_pop_means*d
-#     }
-#     means_pop_all[teller_es, ] <- means_pop
-#   }
-#   return(means_pop_all)  
-# }
-
 # One benchmark draw (both model_type = "means" and "asymp") ---------------
 
 # Computes the GORIC(A) results of the preferred hypothesis for one simulated
@@ -709,7 +578,7 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
       # every single bootstrap draw here is redundant -- and, for this
       # numeric-estimate-vector input mode, has been observed to raise an
       # extra, inconsistent warning that isn't meaningful here.
-      goric(est[i, ], VCOV = VCOV,
+      goric_keep_rng(est[i, ], VCOV = VCOV,
             hypotheses = hypos,
             CI = FALSE, # no CIs needed for the simulated draws
             posthoc = FALSE, # no post-hoc analysis needed for the simulated draws
@@ -740,11 +609,15 @@ parallel_benchmark_draw <- function(i, est, VCOV, hypos, pref_hypo, comparison,
   ld <- results_goric$result$loglik[pref_hypo] - results_goric$result$loglik
   names(ld) <- ld_names
   
+  # (ratios of two weights that are both numerically 0 are obtained on the log
+  # scale; see bm_weight_ratios())
+  ratios <- bm_weight_ratios(results_goric, pref_hypo)
+
   out <- list(
     gw  = result_ic_weights(results_goric$result)[pref_hypo], # goric(a) weight
     lw  = results_goric$result$loglik.weights[pref_hypo], # (unpenalized) log-likelihood weight
-    rgw = results_goric$ratio.gw[pref_hypo, ], # ratio goric(a) weights
-    rlw = results_goric$ratio.lw[pref_hypo, ], # ratio log-likelihood weights
+    rgw = ratios$rgw, # ratio goric(a) weights
+    rlw = ratios$rlw, # ratio log-likelihood weights
     ld  = ld
   )
   if (length(draw_warnings) > 0L) {
@@ -907,15 +780,24 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
   CI_benchmarks_ld_ge0 <- matrix(NA, nrow = nr.hypos, ncol = 1 + length(quant))
 
   # Fill the first column with sample values
-  CI_benchmarks_rgw[, 1] <- object$ratio.gw[pref_hypo,]
-  CI_benchmarks_rlw[, 1] <- object$ratio.lw[pref_hypo,]
-  CI_benchmarks_rgw_log[, 1] <- log(object$ratio.gw[pref_hypo,])
-  CI_benchmarks_rlw_log[, 1] <- log(object$ratio.lw[pref_hypo,])
+  # When the weights of two hypotheses are both numerically 0 (e.g., a poorly
+  # supported reference hypothesis 'Href' with a lot of evidence against it),
+  # their ratio in the goric object is 0/0 = NaN. Such ratios are obtained on
+  # the log scale instead (see bm_weight_ratios()); a ratio that still cannot
+  # be determined stays NA (and does not stop the benchmark).
+  sample_ratios <- bm_weight_ratios(object, pref_hypo)
+  CI_benchmarks_rgw[, 1] <- sample_ratios$rgw
+  CI_benchmarks_rlw[, 1] <- sample_ratios$rlw
+  CI_benchmarks_rgw_log[, 1] <- log(sample_ratios$rgw)
+  CI_benchmarks_rlw_log[, 1] <- log(sample_ratios$rlw)
   for (j in seq_len(nr.hypos)) {
-    if (object$ratio.lw[pref_hypo, j] >= 1) {
-      CI_benchmarks_rlw_ge1[j, 1] <- object$ratio.lw[pref_hypo, j] 
+    rlw_j <- sample_ratios$rlw[j]
+    if (is.na(rlw_j)) {
+      CI_benchmarks_rlw_ge1[j, 1] <- NA_real_
+    } else if (rlw_j >= 1) {
+      CI_benchmarks_rlw_ge1[j, 1] <- rlw_j
     } else {
-      CI_benchmarks_rlw_ge1[j, 1] <- 1 / object$ratio.lw[pref_hypo, j] 
+      CI_benchmarks_rlw_ge1[j, 1] <- 1 / rlw_j
     }
   }
   CI_benchmarks_ld[, 1] <- object$result$loglik[pref_hypo] - object$result$loglik 
@@ -961,7 +843,9 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
   # folded per-population inside the loop below -- so the reference
   # population's own version is folded here too, just for this median.
   ref_rlw_ge1 <- rlw_combined[[reference_pop_name]]
-  ref_rlw_ge1[ref_rlw_ge1 < 1] <- 1 / ref_rlw_ge1[ref_rlw_ge1 < 1]
+  # (which(): a ratio that could not be determined (NA) is left as is)
+  idx_lt1 <- which(ref_rlw_ge1 < 1)
+  ref_rlw_ge1[idx_lt1] <- 1 / ref_rlw_ge1[idx_lt1]
   ref_median_rlw_ge1 <- apply(ref_rlw_ge1, 2, median, na.rm = TRUE)
   ref_median_ld_ge0 <- apply(abs(ld_combined[[reference_pop_name]]), 2, median, na.rm = TRUE)
 
@@ -973,7 +857,8 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
     
     # Prepare rlw_ge1 and ld_ge0 matrices
     rlw_ge1 <- rlw_combined_values
-    rlw_ge1[rlw_combined_values < 1] <- 1 / rlw_combined_values[rlw_combined_values < 1]
+    idx_lt1 <- which(rlw_combined_values < 1)
+    rlw_ge1[idx_lt1] <- 1 / rlw_combined_values[idx_lt1]
     ld_ge0 <- abs(ld_combined_values)
 
     # log(rgw)/log(rlw) -- a scale-invariant, symmetric-around-0 alternative
@@ -1210,12 +1095,13 @@ get_results_benchmark <- function(x, object, pref_hypo, pref_hypo_name,
     pop_es_list[, -pref_hypo, drop = FALSE]
   })
 
-  # Rate at which each alternative hypothesis's ratio-GORIC(A)-weight
-  # bootstrap draws exceed a threshold q (default 1, i.e. how often the
-  # alternative hypothesis is preferred over the preferred hypothesis within
-  # a given bootstrap draw) -- one rate per alternative hypothesis (self
-  # column already dropped from rgw_combined above, same convention used
-  # throughout). Computed here (at the 'hypo_rate_threshold' this function
+  # Rate at which the ratio of GORIC(A) weights of the preferred (reference)
+  # hypothesis versus each alternative hypothesis exceeds a threshold q in
+  # the draws (default 1, i.e. how often the preferred hypothesis is
+  # supported more than that alternative hypothesis within a draw: rgw =
+  # weight preferred / weight alternative) -- one rate per alternative
+  # hypothesis (self column already dropped from rgw_combined above, same
+  # convention used throughout). Computed here (at the 'hypo_rate_threshold' this function
   # was called with -- benchmark_means()/benchmark_asymp() expose this as
   # their own 'hypo_rate_threshold' argument, default 1) so it is a proper
   # output field on the returned benchmark object rather than only
@@ -1409,7 +1295,7 @@ calculate_error_probability <- function(object, hypos, pref_hypo, est,
       # 'object' is the re-computed GORICA(C) object (see the note above), so
       # the same type (with its sample size and number of nuisance
       # parameters) is used here.
-      results_goric_pref <- goric(est, VCOV = VCOV,
+      results_goric_pref <- goric_keep_rng(est, VCOV = VCOV,
                                   hypotheses = list(H_pref = H_pref),
                                   CI = FALSE, posthoc = FALSE,
                                   comparison = "complement",
@@ -1641,7 +1527,7 @@ goric_percentile_test <- function(draws, sample_value, band = c(0.495, 0.505),
   est <- c(p = phat)
 
   H1 <- paste(band[1], "< p <", band[2])
-  fit <- goric(est, VCOV = VCOV, hypotheses = list(H1 = H1),
+  fit <- goric_keep_rng(est, VCOV = VCOV, hypotheses = list(H1 = H1),
               comparison = "complement", type = "gorica", CI = FALSE, posthoc = FALSE,
               control = control, ...)
   gw_H1 <- fit$result$gorica.weights[fit$result$model == "H1"]
@@ -1825,8 +1711,9 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
       p <- bm_progressor(steps = n_new * nr_es)
 
       for (teller_es in seq_len(nr_es)) {
-        cat("Calculating benchmark for", es_labels[teller_es],
-            "-- draws", n_done + 1, "to", target, "\n")
+        # (a message, not cat(): it can be suppressed with suppressMessages())
+        message("Calculating benchmark for ", es_labels[teller_es],
+                " -- draws ", n_done + 1, " to ", target)
 
         new_draws <- mvtnorm::rmvnorm(n = n_new, center_matrix[teller_es, ], sigma = VCOV)
         colnames(new_draws) <- colnames_vec
@@ -1991,8 +1878,16 @@ run_benchmark_simulation <- function(nr_es, rnames, name_prefix, center_matrix,
 }
 
 
+# Proportion of draws (per comparison, i.e., per column of x) in which the
+# ratio of weights of the preferred (reference) hypothesis versus the
+# competing hypothesis exceeds the threshold q. Draws for which the ratio
+# could not be determined (NA) are left out (as in the percentiles); NA when
+# there is no draw with a ratio.
 calculate_hypothesis_rate <- function(x, q = 1) {
-  return(colMeans(x > q))
+  x <- as.matrix(x)
+  out <- colMeans(x > q, na.rm = TRUE)
+  out[is.nan(out)] <- NA_real_
+  out
 }
 
 
@@ -2791,4 +2686,130 @@ bm_progressor <- function(steps, envir = parent.frame()) {
   } else {
     function(...) invisible(NULL)
   }
+}
+
+
+# Ratios of weights of hypothesis 'pref_hypo' versus all hypotheses of a goric
+# object: row 'pref_hypo' of ratio.gw (GORIC(A) weights) and of ratio.lw
+# (log-likelihood weights). When two weights are both numerically 0 (their
+# IC values are both far above the best one), their ratio in the goric object
+# is 0/0 = NaN, while the ratio itself is well defined:
+#   ratio of log-likelihood weights = exp(loglik_pref - loglik_j),
+#   ratio of GORIC(A) weights = exp(-(IC_pref - IC_j) / 2) * prior_pref / prior_j.
+# Only the entries that are NaN are obtained this way (on the log scale), such
+# that all other values are exactly those of the goric object. Entries that
+# cannot be determined either way (e.g., both prior weights 0) stay NA.
+bm_weight_ratios <- function(object, pref_hypo) {
+  rgw <- object$ratio.gw[pref_hypo, ]
+  rlw <- object$ratio.lw[pref_hypo, ]
+  res <- object$result
+  if (anyNA(rlw)) {
+    log_rlw <- res$loglik[pref_hypo] - res$loglik
+    idx <- which(is.na(rlw) & !is.na(log_rlw))
+    rlw[idx] <- exp(log_rlw[idx])
+  }
+  if (anyNA(rgw)) {
+    ic <- res[[4L]] # the IC values (column 'goric', 'gorica', 'goricc' or 'goricac')
+    log_rgw <- -0.5 * (ic[pref_hypo] - ic)
+    prior <- object$priorICweights
+    if (!is.null(prior) && length(prior) == length(ic)) {
+      log_rgw <- log_rgw + log(prior[pref_hypo]) - log(prior)
+    }
+    idx <- which(is.na(rgw) & !is.na(log_rgw))
+    rgw[idx] <- exp(log_rgw[idx])
+  }
+  list(rgw = rgw, rlw = rlw)
+}
+
+
+# Checks of the arguments of benchmark(), print() and plot() ---------------
+
+# probabilities (argument 'quant' of benchmark(); 'percentiles' of print() and
+# plot()): NULL or numbers between 0 and 1
+check_benchmark_probs <- function(x, name) {
+  if (is.null(x)) return(invisible(TRUE))
+  if (!is.numeric(x) || length(x) < 1L || anyNA(x) || any(x < 0 | x > 1)) {
+    stop("\nrestriktor ERROR: The argument '", name, "' should consist of numbers between 0 and 1 ",
+         "(proportions, e.g., ", name, " = c(0.05, 0.50, 0.95) for the 5th, 50th and 95th percentile).",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# thresholds of the hypothesis rate and the rlw rate: one number >= 0
+check_benchmark_threshold <- function(x, name) {
+  if (!is.numeric(x) || length(x) != 1L || is.na(x) || !is.finite(x) || x < 0) {
+    stop("\nrestriktor ERROR: The argument '", name, "' should be a single number >= 0 ",
+         "(the threshold for the ratio of weights; e.g., ", name, " = 1).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# sizes (group_size, alt_group_size, sample_size): NULL or positive numbers
+check_benchmark_size <- function(x, name) {
+  if (is.null(x)) return(invisible(TRUE))
+  if (!is.numeric(x) || length(x) < 1L || anyNA(x) || any(!is.finite(x)) || any(x <= 0)) {
+    stop("\nrestriktor ERROR: The argument '", name, "' should consist of positive number(s).",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# ncpus: NULL or a single whole number >= 1
+check_benchmark_ncpus <- function(ncpus) {
+  if (is.null(ncpus)) return(invisible(TRUE))
+  if (!is.numeric(ncpus) || length(ncpus) != 1L || is.na(ncpus) || !is.finite(ncpus) ||
+      ncpus < 1 || ncpus != round(ncpus)) {
+    stop("\nrestriktor ERROR: The argument 'ncpus' should be a single whole number >= 1 ",
+         "(the number of CPUs to use).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# checks that are the same for benchmark_means() and benchmark_asymp()
+check_benchmark_common_args <- function(object, control, quant, ncpus,
+                                        hypo_rate_threshold, threshold_rlw) {
+  if (!inherits(object, "con_goric")) {
+    stop(paste("\nrestriktor ERROR:",
+               "The object should be of class 'con_goric' (a goric(a) object from",
+               "the goric() function). However, it belongs to the following class(es):",
+               paste(class(object), collapse = ", ")
+    ), call. = FALSE)
+  }
+  if (!is.list(control)) {
+    stop("\nrestriktor ERROR: The argument 'control' should be a list (see ?goric).", call. = FALSE)
+  }
+  check_benchmark_probs(quant, "quant")
+  check_benchmark_ncpus(ncpus)
+  check_benchmark_threshold(hypo_rate_threshold, "hypo_rate_threshold")
+  check_benchmark_threshold(threshold_rlw, "threshold_rlw")
+  # The benchmarks compare the preferred (reference) hypothesis with the other
+  # hypotheses (rows of the result). With one hypothesis and comparison =
+  # "none" there is nothing to compare it with.
+  if (NROW(object$result) < 2L) {
+    stop("\nrestriktor ERROR: The goric object contains only one hypothesis (and no ",
+         "unconstrained or complement), so there is no other hypothesis to compare it with. ",
+         "Benchmarks need at least two hypotheses: use comparison = \"unconstrained\" or ",
+         "\"complement\" in goric(), or specify more than one hypothesis.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# Should print.benchmark() use ANSI colour codes by default (color = NULL)?
+# Only when the output goes to a console/terminal that is expected to show
+# them: an interactive session, not within knitr / R Markdown, output not
+# diverted by sink()/capture.output(), not the Windows R GUI, not a 'dumb'
+# terminal, and the environment variable NO_COLOR is not set. The option
+# 'restriktor.color' (TRUE/FALSE) overrules this.
+bm_use_color <- function() {
+  opt <- getOption("restriktor.color")
+  if (is.logical(opt) && length(opt) == 1L && !is.na(opt)) {
+    return(opt)
+  }
+  interactive() &&
+    !isTRUE(getOption("knitr.in.progress")) &&
+    sink.number() == 0L &&
+    !identical(.Platform$GUI, "Rgui") &&
+    !identical(Sys.getenv("TERM"), "dumb") &&
+    !nzchar(Sys.getenv("NO_COLOR"))
 }

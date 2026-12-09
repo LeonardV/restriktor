@@ -69,9 +69,17 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     )
   })
   
+  # Notes on the level probabilities (filled in below, if applicable). These
+  # are initialised here, such that objects with these names in the 
+  # workspace of the user cannot end up in the output.
+  text_msg_1 <- text_msg_2 <- text_msg_3 <- NULL
+  
   # Compute indicators
   wt_bar <- vapply(wt_bar_attributes, function(attr) attr$method == "boot", logical(1))
-  #ceq_only <- vapply(x$objectList, function(obj) nrow(obj$constraints) == obj$neq, logical(1))
+  # Equalities only, as used for the penalty (PT_Amat and PT_meq, in which 
+  # range restrictions are treated as equalities): then, the level 
+  # probabilities are not based on the bootstrap. (The same as in 
+  # summary.con_goric().)
   ceq_only <- vapply(x$objectList, function(obj) nrow(obj$PT_Amat) == obj$PT_meq, logical(1))
   wt_bar <- wt_bar & !ceq_only
   
@@ -235,9 +243,9 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
   }
   #cat("---\n")
   
-  if (exists("text_msg_1")) add_info(text_msg_1)
-  if (exists("text_msg_2")) add_info(text_msg_2)
-  if (exists("text_msg_3")) add_info(sub("^Advise: ", "Advice: ", text_msg_3))
+  if (!is.null(text_msg_1)) add_info(text_msg_1)
+  if (!is.null(text_msg_2)) add_info(text_msg_2)
+  if (!is.null(text_msg_3)) add_info(sub("^Advise: ", "Advice: ", text_msg_3))
   
   # Calculate the absolute difference between the logliks
   loglik <- x$result$loglik
@@ -433,7 +441,10 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     cat("\nConclusion:\n")
   }
   
-  if (comparison == "complement" && length(overlap_unique_combinations) == 0 && !x$Heq) {
+  # (Also when the hypothesis and its complement have the same log-likelihood, 
+  # i.e., the estimates lie on the boundary of the hypothesis: then, there is
+  # a conclusion as well; the note on the overlap is given above.)
+  if (comparison == "complement" && !x$Heq) {
     formatted_numbers <- sprintf("%.3f %.3f", x$result[[7]][1], x$result[[7]][2])
     numbers <- strsplit(formatted_numbers, " ")[[1]]
     if (as.numeric(numbers[1]) / as.numeric(numbers[2]) > 1) {
@@ -461,7 +472,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
       paste0(sQuote(objectnames[1]), ci_txt(objectnames[2], objectnames[1]), ".\n"))      
     } else {
       result <- paste(numbers[1], "/", numbers[2], "= 1", sep = " ")
-      cat("The order-restricted hypothesis", sQuote(objectnames[1]), "and the complement have equal support:", result)      
+      cat("The order-restricted hypothesis", sQuote(objectnames[1]), "and the complement have equal support:", paste0(result, "\n"))
     }
   } else if (comparison == "complement" && x$Heq) { 
     modelnames <- x$result$model[!x$result$model == "Heq"]
@@ -493,12 +504,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
         message <- paste0(message, "\n  * ", support_bullet(best_hypo_name, best_hypos_rest[i], goric_rw_without_heq_best_hypo[i],
                                                         ci = ci_txt(best_hypo_name, best_hypos_rest[i])))
 
-        # Voeg punt toe, behalve als het de laatste hypothese is
-        if (i < length(best_hypos_rest)) {
-          message <- paste0(message, ".")
-        } else {
-          message <- paste0(message, ".")
-        }
+        message <- paste0(message, ".")
       }
       cat(paste0(message, "\n"))
     } else {
@@ -586,12 +592,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
                                                         ci = ci_txt(best_hypo_name, best_hypos_rest[i])))
         }
         
-        # Voeg punt toe, behalve als het de laatste hypothese is
-        if (i < length(best_hypos_rest)) {
-          message <- paste0(message, ".")
-        } else {
-          message <- paste0(message, ".")
-        }
+        message <- paste0(message, ".")
       }
       cat(paste0(message, "\n"))
     } else {

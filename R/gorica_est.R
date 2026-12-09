@@ -4,11 +4,13 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
                            debug = FALSE, precomputed_PT = NULL, ...) {
   
   if (is.null(VCOV)) {
-    stop("Restriktor ERROR: variance-covariance matrix VCOV must be provided.")
+    stop("\nrestriktor ERROR: variance-covariance matrix VCOV must be provided.",
+         call. = FALSE)
   }
   # check method to compute chi-square-bar weights
   if (!(mix_weights %in% c("pmvnorm", "boot", "none"))) {
-    stop("Restriktor ERROR: ", sQuote(mix_weights), " method unknow. Choose from \"pmvnorm\", \"boot\", or \"none\"")
+    stop("\nrestriktor ERROR: ", sQuote(mix_weights), " method unknown. Choose from \"pmvnorm\", \"boot\", or \"none\"",
+         call. = FALSE)
   }
   
   # timing
@@ -18,10 +20,13 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
   bvec <- rhs 
   meq  <- neq
   
-  b.unrestr <- object
-  b.unrestr[abs(b.unrestr) < ifelse(is.null(control$tol), 
-                                    sqrt(.Machine$double.eps), 
-                                    control$tol)] <- 0L
+  # Numerically zero estimates are set to exactly zero. The threshold is 
+  # relative to the standard error of the estimate (see con_zap_small() in 
+  # utilities.R), such that estimates that are small only because of the 
+  # scale of the parameters (e.g., slopes of about 1e-9 for a predictor 
+  # measured in counts) are kept: the results do not depend on the scale of 
+  # the parameters. control$tol (an absolute threshold) is used if specified.
+  b.unrestr <- con_zap_small(object, VCOV, control$tol)
   #Sigma <- VCOV
   # number of parameters
   p <- length(b.unrestr)
@@ -81,12 +86,13 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
   start.time <- proc.time()[3]
   
   if (ncol(Amat) != length(b.unrestr)) {
-    stop("Restriktor ERROR: length coefficients and the number of",
-         "\n       columns constraints-matrix must be identical")
+    stop("\nrestriktor ERROR: length coefficients and the number of",
+         "\n       columns constraints-matrix must be identical", call. = FALSE)
   }
   
   if (!(nrow(Amat) == length(bvec))) {
-    stop("nrow(Amat) != length(bvec)")
+    stop("\nrestriktor ERROR: the number of rows of the constraints matrix ",
+         "is not equal to the length of the right-hand side (rhs).", call. = FALSE)
   }
   
   start.time <- proc.time()[3]
@@ -102,6 +108,7 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
                 b.unrestr   = b.unrestr,
                 b.restr     = b.unrestr,
                 loglik      = ll.unrestr, 
+                Sigma       = VCOV, # same as VCOV; kept for consistency with restriktor objects (which store Sigma)
                 VCOV        = VCOV,
                 constraints = Amat, 
                 rhs         = bvec, 
@@ -118,8 +125,8 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
                                     meq  = meq)
     b.restr <- out.solver$solution
     names(b.restr) <- names(b.unrestr)
-    b.restr[abs(b.restr) < ifelse(is.null(control$tol), sqrt(.Machine$double.eps), 
-                                  control$tol)] <- 0L
+    # (threshold relative to the standard errors; see above)
+    b.restr <- con_zap_small(b.restr, VCOV, control$tol)
     
     timing$optim <- (proc.time()[3] - start.time)
     start.time <- proc.time()[3]
@@ -215,43 +222,6 @@ con_gorica_est <- function(object, constraints = NULL, VCOV = NULL,
 
 
 
-# con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
-#   # create empty list
-#   out <- list()
-#     # get parameter table
-#   unstandardized_parTable <- parTable(x)
-#   unstandardized_parTable <- unstandardized_parTable[unstandardized_parTable[, "plabel"] != "", ]
-#   standardized_parTable   <- standardizedSolution(x, ci = FALSE, zstat = FALSE, se = FALSE)$est.std
-#   
-#   # combine unstandardized and standardized parameter estimates  
-#   parameter_table <- cbind(unstandardized_parTable, est.std = standardized_parTable)
-#   out$parameter_table <- parameter_table
-#   # # Only user-specified labels or "lhs-op-rhs"
-#   # parameter_table <- parameter_table[parameter_table$label != "" & parameter_table$free != 0L, ]
-#   # # remove any duplicate labels
-#   # parameter_table <- parameter_table[!duplicated(parameter_table$label), ]
-#   # 
-#   # use (un)standardized parameter estimates
-#   out$estimate <- 
-#     if (standardized) {
-#       parameter_table$est.std
-#     } else { 
-#       parameter_table$est
-#     }
-#   #names(out$estimate) <- parameter_table$label
-#   
-#   ## extract (un)standardized VCOV
-#   out$VCOV <- 
-#     if (standardized) {
-#       lavInspect(x, "vcov.std.all")
-#     } else {
-#       lavInspect(x, "vcov")
-#     }
-#   # remove not used columns of VCOV
-#   out$VCOV <- out$VCOV#[parameter_table$label, parameter_table$label, drop = FALSE]
-# 
-#   out
-# }
 
 con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
   # create empty list
@@ -291,8 +261,11 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
     key_std <- do.call(paste, c(lapply(std_sol[key_cols], as.character), sep = "\r"))
     paramTable$est.std <- std_sol$est.std[match(key_pt, key_std)]
   }
-  indices_fixed <- which(paramTable$free == 0L & paramTable$op != ":=")
-  paramTable <- paramTable[-indices_fixed,]
+  # Remove the fixed parameters and the constraint rows (free = 0), but keep 
+  # the defined parameters (:=). (Logical indexing: with a negative index, 
+  # all rows would be dropped when there are no such rows, e.g., with 
+  # fixed.x = FALSE.)
+  paramTable <- paramTable[!(paramTable$free == 0L & paramTable$op != ":="), ]
   #
   # Determine output w.r.t. labeled & defined estimates
   labels_free <- paramTable$label
@@ -310,7 +283,7 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
       "\nrestriktor ERROR: Labeled and/or defined parameters are needed to proceed. \n", 
       "The names/labels should correspond to those used in the hypothesis/-es."
     )
-    stop(error_message)
+    stop(error_message, call. = FALSE)
   }
   nr_defined <- sum(paramTable$op == ":=")
   # Note that defined parameters are always based on labeled parameters.
@@ -422,8 +395,10 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
   out$lavaan_names <- stats::setNames(lav_names$lavaan[unlabeled], 
                                       lav_names$restriktor[unlabeled])
   
-  # remove duplicate labels (see above)
-  dup <- duplicated(labels_free) & labels_free != ""
+  # remove duplicate labels (see above): only labels specified by the user 
+  # (a label used for more than one parameter). Parameters without a label
+  # have their own name (see lav_restriktor_names()) and are never removed.
+  dup <- duplicated(labels_free) & labels_free != "" & !unlabeled
   if (any(dup)) {
     out$estimate <- out$estimate[!dup]
     out$VCOV     <- out$VCOV[!dup, !dup, drop = FALSE]
@@ -438,7 +413,8 @@ con_gorica_est_lav <- function(x, standardized = FALSE, ...) {
 # Names of lavaan parameters ----------------------------------------------
 # lavaan's own name of a parameter is 'lhs op rhs' (e.g., 'y~x1', 'f1=~x2', 
 # 'x1~~x2', 'y~1', 'x1|t1'), with '.g2', '.g3', etc. added for the groups 
-# other than the first one (as in coef() of a lavaan object). These names
+# other than the first one and '.l2' for the parameters at the second level
+# of a multilevel model (as in coef() of a lavaan object). These names
 # cannot be used in the hypotheses as such, since the operators (e.g., '~') 
 # are not allowed there. Therefore, a name is made that can be used:
 #   '=~' -> '.by.', '~~' -> '.with.', '~*~' -> '.scale.', '~1' -> '.int', 
@@ -459,6 +435,16 @@ lav_restriktor_names <- function(paramTable) {
   if (!is.null(paramTable$group)) {
     g <- paramTable$group
     sfx <- ifelse(!is.na(g) & g > 1L, paste0(".g", g), "")
+    lav <- paste0(lav, sfx)
+    res <- paste0(res, sfx)
+  }
+  # levels (other than the first one) of a multilevel model; otherwise, a 
+  # parameter at level 2 would get the same name as the one at level 1 
+  # (e.g., the residual variance 'y~~y' at both levels)
+  if (!is.null(paramTable$level)) {
+    lv <- paramTable$level
+    if (!is.numeric(lv)) lv <- match(lv, unique(lv[!is.na(lv) & lv != ""]))
+    sfx <- ifelse(!is.na(lv) & lv > 1L, paste0(".l", lv), "")
     lav <- paste0(lav, sfx)
     res <- paste0(res, sfx)
   }

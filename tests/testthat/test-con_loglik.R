@@ -1,16 +1,8 @@
 # =============================================================================
-# Tests: con_loglik_lm en con_loglik_glm — loglikelihood berekeningen
+# Tests: con_loglik_lm and con_loglik_glm — log-likelihood computations
 # =============================================================================
-# Zorg dat vereiste imports beschikbaar zijn in het huidige library-pad
-# for (pkg in c("lavaan", "mvtnorm", "tmvtnorm", "quadprog", "norm")) {
-#   if (!requireNamespace(pkg, quietly = TRUE)) install.packages(pkg)
-# }
-# 
-# # Laad het restriktor package vanuit broncode
-# setwd("/Workspace/Users/l.vanbrabant@ggdwestbrabant.nl/restriktor")
-# devtools::load_all(".")
 
-# --- Gedeelde testdata ---
+# --- Shared test data ---
 
 set.seed(42)
 n <- 100
@@ -21,34 +13,37 @@ fit_lm <- lm(y ~ x, data = df)
 
 
 # =============================================================================
-# con_loglik_lm: lineair model
+# con_loglik_lm: linear model
 # =============================================================================
 
-test_that("con_loglik_lm: retourneert numerieke waarde", {
+test_that("con_loglik_lm: returns a numeric value", {
   ll <- restriktor:::con_loglik_lm(fit_lm)
   expect_true(is.numeric(ll))
   expect_true(is.finite(ll))
 })
 
-test_that("con_loglik_lm: loglik is negatief", {
+test_that("con_loglik_lm: loglik is negative", {
   ll <- restriktor:::con_loglik_lm(fit_lm)
   expect_true(ll < 0)
 })
 
-test_that("con_loglik_lm: vergelijkbaar met stats::logLik (ML-schatter)", {
+test_that("con_loglik_lm: comparable to stats::logLik (ML estimator)", {
   ll_restr  <- restriktor:::con_loglik_lm(fit_lm)
   ll_stats  <- as.numeric(logLik(fit_lm))
 
-  # con_loglik_lm gebruikt sigma_ML (n-deler) ipv REML
-  # verschil is klein maar niet exact gelijk aan logLik() die sigma_REML gebruikt
-  # Ze moeten wel in dezelfde orde van grootte liggen
-  expect_equal(ll_restr, ll_stats, tolerance = 3)
+  # con_loglik_lm() is the maximized log-likelihood: the residual variance is
+  # the ML estimate (divisor n), as in stats::logLik() with REML = FALSE (the
+  # default). So the two are equal, not just of the same order of magnitude.
+  expect_equal(ll_restr, ll_stats, tolerance = 1e-10)
+  # the closed form: -n/2 * (log(2 * pi) + log(RSS / n) + 1)
+  rss <- sum(residuals(fit_lm)^2)
+  expect_equal(ll_restr, -n / 2 * (log(2 * pi) + log(rss / n) + 1), tolerance = 1e-10)
 })
 
-test_that("con_loglik_lm: beter model heeft hogere loglik", {
-  # Goed model
+test_that("con_loglik_lm: the better model has a higher loglik", {
+  # Good model
   fit_good <- lm(y ~ x, data = df)
-  # Slecht model (intercept only)
+  # Poor model (intercept only)
   fit_bad  <- lm(y ~ 1, data = df)
 
   ll_good <- restriktor:::con_loglik_lm(fit_good)
@@ -59,10 +54,10 @@ test_that("con_loglik_lm: beter model heeft hogere loglik", {
 
 
 # =============================================================================
-# con_loglik_lm: gewogen regressie
+# con_loglik_lm: weighted regression
 # =============================================================================
 
-test_that("con_loglik_lm: werkt met gewogen regressie", {
+test_that("con_loglik_lm: works with weighted regression", {
   w <- runif(n, 0.5, 2)
   fit_wlm <- lm(y ~ x, data = df, weights = w)
 
@@ -71,9 +66,9 @@ test_that("con_loglik_lm: werkt met gewogen regressie", {
   expect_true(is.finite(ll))
 })
 
-test_that("con_loglik_lm: gewichten met nullen worden correct afgehandeld", {
+test_that("con_loglik_lm: zero weights are handled correctly", {
   w <- rep(1, n)
-  w[1:5] <- 0  # Vijf observaties met gewicht 0
+  w[1:5] <- 0  # Five observations with weight 0
   fit_wlm <- lm(y ~ x, data = df, weights = w)
 
   ll <- restriktor:::con_loglik_lm(fit_wlm)
@@ -86,7 +81,7 @@ test_that("con_loglik_lm: gewichten met nullen worden correct afgehandeld", {
 # con_loglik_lm: multivariate lm (mlm)
 # =============================================================================
 
-test_that("con_loglik_lm: werkt met mlm (multivariate response)", {
+test_that("con_loglik_lm: works with mlm (multivariate response)", {
   y2 <- 1 + 0.3 * x + rnorm(n)
   fit_mlm <- lm(cbind(y, y2) ~ x, data = data.frame(y = y, y2 = y2, x = x))
 
@@ -100,7 +95,7 @@ test_that("con_loglik_lm: werkt met mlm (multivariate response)", {
 # con_loglik_glm: generalized linear model
 # =============================================================================
 
-test_that("con_loglik_glm: retourneert numerieke waarde (Poisson)", {
+test_that("con_loglik_glm: returns a numeric value (Poisson)", {
   y_count <- rpois(n, lambda = exp(0.5 + 0.3 * x))
   fit_glm <- glm(y_count ~ x, family = poisson, data = data.frame(y_count, x))
 
@@ -109,7 +104,7 @@ test_that("con_loglik_glm: retourneert numerieke waarde (Poisson)", {
   expect_true(is.finite(ll))
 })
 
-test_that("con_loglik_glm: retourneert numerieke waarde (Gaussian GLM)", {
+test_that("con_loglik_glm: returns a numeric value (Gaussian GLM)", {
   fit_glm_g <- glm(y ~ x, family = gaussian, data = df)
 
   ll <- restriktor:::con_loglik_glm(fit_glm_g)
@@ -117,18 +112,21 @@ test_that("con_loglik_glm: retourneert numerieke waarde (Gaussian GLM)", {
   expect_true(is.finite(ll))
 })
 
-test_that("con_loglik_glm: vergelijkbaar met stats::logLik", {
+test_that("con_loglik_glm: comparable to stats::logLik", {
   y_count <- rpois(n, lambda = exp(0.5 + 0.3 * x))
   fit_glm <- glm(y_count ~ x, family = poisson, data = data.frame(y_count, x))
 
   ll_restr <- restriktor:::con_loglik_glm(fit_glm)
   ll_stats <- as.numeric(logLik(fit_glm))
 
-  # Formula: ll = p - aic/2 => ll_restr = logLik + p (close but not exact)
-  expect_equal(ll_restr, ll_stats, tolerance = 5)
+  # con_loglik_glm() is p - aic / 2, and the AIC of a glm is -2 * logLik + 2 * p
+  # (p: the number of estimated parameters), so the two are equal.
+  expect_equal(ll_restr, ll_stats, tolerance = 1e-10)
+  # the Poisson log-likelihood, computed directly
+  expect_equal(ll_restr, sum(dpois(y_count, fitted(fit_glm), log = TRUE)), tolerance = 1e-10)
 })
 
-test_that("con_loglik_glm: beter model geeft hogere loglik (Poisson)", {
+test_that("con_loglik_glm: the better model gives a higher loglik (Poisson)", {
   y_count <- rpois(n, lambda = exp(0.5 + 0.3 * x))
   df_p <- data.frame(y_count = y_count, x = x)
   fit_good <- glm(y_count ~ x, family = poisson, data = df_p)

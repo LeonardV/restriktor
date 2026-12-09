@@ -26,16 +26,25 @@
   \item{h1}{An object of class \code{lavaan}. The unrestricted model.}
   \item{x}{an object of class \code{conTestLavaan}.}
   \item{constraints}{The imposed (in)equality constraints on the model.}  
-  \item{type}{for \code{bootstrapD}: hypothesis test type "A" or "B". For the
+  \item{type}{for \code{bootstrapD}: hypothesis test type "A" or "B", see 
+    details. For the
     plot method: \code{"test"} plots the bootstrapped D
     values (requires \code{return.test = TRUE} in \code{conTestD}),
     \code{"ppv"} the plug-in p-values of the double bootstrap (requires
     \code{double.bootstrap = "standard"}). By default, all that is available
     is plotted, one panel per hypothesis test type (A, B).}
-  \item{bootstrap.type}{If \code{"parametric"}, the parametric bootstrap is used. 
-    If \code{"bollen.stine"}, the semi-nonparametric Bollen-Stine bootstrap 
-    is used. The default is set to \code{"bollen.stine"}.}
-  \item{R}{Integer. The number of bootstrap draws.}
+  \item{bootstrap.type}{If \code{"bollen.stine"} (default), the 
+    semi-nonparametric Bollen-Stine bootstrap is used: the data are first 
+    transformed such that the null model holds. If \code{"yuan"}, the 
+    Bollen-Stine bootstrap with the correction of Yuan et al. (2007) is used. 
+    If \code{"parametric"}, the data are drawn from a multivariate normal 
+    distribution with the model-implied moments of the null model. If 
+    \code{"ordinary"} (or its alias \code{"nonparametric"}), the rows of the 
+    original data are resampled; note that the null hypothesis does not need 
+    to hold for these data, so this type is not suited for a p-value. The 
+    \code{"bollen.stine"} and \code{"yuan"} types are not available for 
+    missing data.}
+  \item{R}{Integer. The number of bootstrap draws (a positive whole number).}
   \item{return.D}{Logical; if \code{TRUE}, the function returns bootstrapped         
     D-values.}
   \item{double.bootstrap}{If \code{"standard"} the genuine double bootstrap is
@@ -45,12 +54,18 @@
     each bootstrap sample. Note that the \code{"FDB"} is experimental and should 
     not be used by inexperienced users.}    
   \item{double.bootstrap.R}{Integer; number of double bootstrap draws. The default
-    value is set to 500.}
+    value is set to 500. Note that the genuine double bootstrap fits about 
+    \code{2 * R * (1 + double.bootstrap.R)} models, which can take a long 
+    time.}
   \item{double.bootstrap.alpha}{The significance level to compute the adjusted 
     alpha based on the plugin p-values. Only used if \code{double.bootstrap = "standard"}. 
     The default value is set to 0.05.}
   \item{verbose}{If \code{TRUE}, show information for each bootstrap draw.}
-  \item{warn}{Sets the handling of warning messages. See \code{\link{options}}.}
+  \item{warn}{Sets the handling of the warning messages of the bootstrap 
+    refits (the option \code{warn}, see \code{\link{options}}); the default 
+    -1 suppresses them. The option is restored afterwards, and the warning of 
+    \code{bootstrapD} about the number of successful bootstrap draws is always 
+    shown.}
   \item{digits}{the number of significant digits to use when printing.}
   \item{\dots}{for \code{bootstrapD}: only for backward compatibility; the
     removed arguments \code{parallel}, \code{ncpus} and \code{cl} are ignored
@@ -68,7 +83,27 @@
   \item{legend, bty, loc.legend}{if \code{legend = TRUE}, a legend is added 
     at \code{loc.legend} with box type \code{bty}.}
   \item{seed}{An integer to set the seed. Or NULL if no reproducible seeds are
-    needed.}
+    needed. If a seed is given, the random number state of the user is 
+    restored afterwards.}
+}
+
+\details{
+The D statistic is the difference between the (quadratic approximations of 
+the) fit of two models, computed from the parameter estimates and the 
+information matrix of the unrestricted model \code{h1}:
+\itemize{
+  \item Type A: H0: all constraints are equalities, against HA: the 
+  inequality constraints hold (the equality constraints are maintained). 
+  \item Type B: H0: all constraints hold (equality and inequality 
+  constraints), against HA: the unrestricted model. The equality constraints 
+  are part of the null hypothesis only; they are not maintained under the 
+  alternative (there is no \code{neq.alt} argument). 
+}
+In both cases the bootstrap data are generated under the model \code{h0}, in 
+which all constraints are equalities (the least favourable null for type B).
+
+Bootstrap draws for which a model does not converge are left out; in that 
+case a warning with the number of successful draws is given.
 }
 
 \author{Leonard Vanbrabant}
@@ -96,9 +131,18 @@
 }
 
 \value{
- A bootstrap p value, calculated as \eqn{(1 + s) / (1 + R)}, where \eqn{s} is
- the number of successful bootstrap samples with a D statistic at least as
- large as the D statistic for the original data.
+ A bootstrap p value, calculated as \eqn{(1 + s) / (1 + R)}, where \eqn{R} is
+ the number of successful bootstrap samples and \eqn{s} the number of these
+ with a D statistic at least as large as the D statistic for the original 
+ data. The attribute \code{D.original} holds the D statistic for the original 
+ data, the attribute \code{D} the bootstrapped D values (if 
+ \code{return.D = TRUE}) and the attribute \code{Amat} the constraint matrix. 
+ For the double bootstrap, the attribute \code{adj.pvalue} is the adjusted 
+ p-value; for \code{double.bootstrap = "standard"} this is the proportion of 
+ the plug-in p-values (attribute \code{plugin.pvalues}) that are smaller than 
+ the p-value, and the attribute \code{adj.alpha} is the adjusted significance 
+ level. (Note that the bootstrap p-values of \code{\link{iht}} for lm, rlm 
+ and glm objects are calculated as \eqn{s / R}.)
 }
 
 \examples{

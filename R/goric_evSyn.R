@@ -194,6 +194,130 @@
   OverallPrefHypo
 }
 
+# Helper: the names of the studies (argument 'study_names'), in the (possibly 
+# re-ordered) order of the studies; by default, the numbers of the studies. 
+# The names must be unique (they label the rows of the output and the 
+# studies in the plots) and non-missing.
+.evSyn_study_names <- function(study_names, S, orderStudies) {
+  if (is.null(study_names)) {
+    return(as.character(orderStudies))
+  }
+  if (length(study_names) != S) {
+    stop("\nrestriktor ERROR: The argument 'study_names' should consist of ", S, " names, \n",
+         "namely one for each study. It now consists of ", length(study_names), ".",
+         call. = FALSE)
+  }
+  if (anyNA(study_names)) {
+    stop("\nrestriktor ERROR: The argument 'study_names' contains missing values.", call. = FALSE)
+  }
+  dup <- unique(as.character(study_names)[duplicated(as.character(study_names))])
+  if (length(dup) > 0L) {
+    stop("\nrestriktor ERROR: The names in 'study_names' must be unique, since they identify the ",
+         "studies in the output and in the plots. The following name(s) are used more than once: ",
+         paste(sQuote(dup, FALSE), collapse = ", "), ".", call. = FALSE)
+  }
+  study_names[orderStudies]
+}
+
+# Helper: the order of the studies (argument 'order_studies') when the 
+# log-likelihood (LL) and penalty (PT) values are available (evSyn_est() and 
+# evSyn_LL()): a numeric vector (the order itself), or "ascending" / 
+# "descending" (based on the study-specific IC weights of the overall 
+# preferred hypothesis); otherwise, the input order.
+.evSyn_study_order_LL <- function(order_studies, S, LL_m, PT, IC_weight_m, type_ev, 
+                                  penalty_factor, hnames) {
+  orderStudies <- 1:S
+  if (is.numeric(order_studies)) {
+    # User-specified numeric order vector
+    .validate_order_studies(order_studies, S)
+    orderStudies <- as.integer(order_studies)
+  } else if (order_studies %in% c("ascending", "descending")) {
+    # Order needs to be changed based on the overall preferred hypothesis.
+    # Determine what the overall preferred hypothesis is.
+    if (type_ev == "added") { 
+      # added-evidence approach
+      OverallGoric <- -2 * colSums(LL_m) + penalty_factor * colSums(PT)
+    } else if (type_ev == "equal") { 
+      # equal-evidence approach
+      OverallGoric <- -2 * colSums(LL_m) + penalty_factor * colMeans(PT)
+    } else if (type_ev == "average") { 
+      # average-evidence approach
+      OverallGoric <- -2 * colMeans(LL_m) + penalty_factor * colMeans(PT)
+    }
+    OverallPrefHypo <- which(OverallGoric == min(OverallGoric))
+    OverallPrefHypo <- .evSyn_pref_for_ordering(OverallPrefHypo, hnames)
+    orderStudies <- order(IC_weight_m[, OverallPrefHypo], 
+                          decreasing = (order_studies == "descending"))
+  }
+  orderStudies
+}
+
+# Helper: the cumulative IC weights (S x number of hypotheses) based on the 
+# log-likelihood (LL_m) and penalty (PT) values of the (re-ordered) studies 
+# (evSyn_est() and evSyn_LL()), using the study weights (study_weights_S, 
+# which sum to S and follow the order of the studies) and the prior IC weights.
+# - added:   (weighted) sum of the IC values;
+# - equal:   (weighted) sum of the LL values and average of the PT values;
+# - average: (weighted) average of the IC values.
+.evSyn_cumulative_IC_weights <- function(LL_m, PT, study_weights_S, priorICweights, 
+                                         penalty_factor, type_ev) {
+  S <- nrow(LL_m)
+  CumulativeWeights <- matrix(NA, nrow = S, ncol = ncol(LL_m))
+  sumPT <- sumLL <- 0
+  for (s in 1:S) {
+    sumLL <- (sumLL + LL_m[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
+    sumPT <- (sumPT + PT[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
+    if (type_ev == "added") {
+      CumulativeIC <- -2 * sumLL + penalty_factor * sumPT
+    } else if (type_ev == "equal") {
+      CumulativeIC <- -2 * sumLL + penalty_factor * sumPT/s
+    } else if (type_ev == "average") {
+      CumulativeIC <- -2 * sumLL/s + penalty_factor * sumPT/s
+    }
+    minGoric <- min(CumulativeIC)
+    expGW <- priorICweights * exp(-0.5*(CumulativeIC-minGoric))
+    CumulativeWeights[s, ] <- expGW / sum(expGW)
+    sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
+    sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
+  }
+  CumulativeWeights
+}
+
+# Helper: check the IC values (S x number of hypotheses; -2 x log-likelihood 
+# + penalty_factor x penalty, or the IC values themselves). An IC value of 
+# +Inf (i.e., a log-likelihood of -Inf) is allowed: that hypothesis then has 
+# an IC weight of 0. The IC weights cannot be determined (NaN) when
+# - an IC value is -Inf or NaN (e.g., a log-likelihood of +Inf, or a 
+#   log-likelihood and a penalty that are both infinite);
+# - every hypothesis has an IC value of +Inf in at least one study (then, 
+#   all aggregated IC values are +Inf), or all in one study.
+.evSyn_check_IC <- function(IC, what = "IC values") {
+  bad <- is.nan(IC) | IC == -Inf
+  if (any(bad)) {
+    stop("\nrestriktor ERROR: The ", what, " of study ", 
+         paste(which(rowSums(bad) > 0), collapse = ", "), 
+         " are not valid: an IC value of -Inf (i.e., a log-likelihood value of +Inf or a penalty ",
+         "value of -Inf) is not possible, and neither is a combination of an infinite ",
+         "log-likelihood value and an infinite penalty value. Then, the IC weights cannot be ",
+         "determined.", call. = FALSE)
+  }
+  if (all(colSums(IC == Inf) > 0)) {
+    stop("\nrestriktor ERROR: Each hypothesis has an IC value of +Inf (i.e., a log-likelihood ",
+         "value of -Inf) in at least one study. Then, the aggregated IC values are all +Inf and the ",
+         "aggregated IC weights cannot be determined.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# Helper: check the argument 'type' (a single character string, or NULL).
+.evSyn_check_type_arg <- function(type) {
+  if (!is.null(type) && (!is.character(type) || length(type) != 1L || is.na(type))) {
+    stop("\nrestriktor ERROR: The argument 'type' should be a single character string ",
+         "(i.e., \"goric\", \"goricc\", \"gorica\", or \"goricac\").", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 # Helper: add confidence intervals (CIs) for the final (aggregated) results to an 
 # evSyn object (evSyn(..., CI = TRUE)), via evSyn_CI() (goric_evSyn_CI.R) with 
 # the parametric bootstrap, as for goric(..., CI = TRUE). 
@@ -277,6 +401,12 @@
     message("\nrestriktor Message: Each study forms its own cluster; the studies are thus treated as independent.")
   }
   if (dependence == "rve") {
+    if (C < 2L) {
+      stop("\nrestriktor ERROR: Robust variance estimation (dependence = 'rve') requires at least two ",
+           "clusters; now, all studies are in one cluster. Use dependence = 'cluster' (two-level ",
+           "evidence synthesis) instead, or type_ev = 'average' without 'cluster' when all studies ",
+           "are based on the same data.", call. = FALSE)
+    }
     if (C < 10) {
       message("\nrestriktor Message: Robust variance estimation (dependence = 'rve') is based on only ", C,
               " clusters; with fewer than about 10 clusters, its CIs can be (much) too narrow. ",
@@ -297,7 +427,18 @@
     w_c[j] <- sum(sw[idx])
   }
   ord_arg <- args$order_studies
-  if (is.null(ord_arg) || is.numeric(ord_arg)) ord_arg <- "input_order"
+  if (is.numeric(ord_arg)) {
+    # A numeric order regards the studies, while the units of a two-level 
+    # evidence synthesis are the clusters: it cannot be used for the clusters.
+    if (!identical(as.integer(ord_arg), seq_len(S))) {
+      message("\nrestriktor Message: The numeric 'order_studies' regards the ", S, " studies, while ",
+              "the results of a two-level evidence synthesis (dependence = 'cluster') are those of the ", 
+              C, " clusters. Hence, it is not used: the clusters are shown in their input order (use ",
+              "order_studies = \"ascending\" or \"descending\" to order the clusters).")
+    }
+    ord_arg <- "input_order"
+  }
+  if (is.null(ord_arg)) ord_arg <- "input_order"
   res_c <- suppressMessages(evSyn_LL(
     object = lapply(seq_len(C), function(j) LL_c[j, ]),
     PT = lapply(seq_len(C), function(j) PT_c[j, ]),
@@ -384,7 +525,17 @@
 #   the first study. (The names of the hypotheses in the output are still 
 #   those of 'hypo_names', or the default ones: H1, H2, ...)
 # - 'second' (optional; e.g., PT belonging to the log-likelihood values in 
-#   'object') is checked and lined up with 'object' in the same way.
+#   'object') is checked and lined up with 'object': the values of a study 
+#   in 'object' and in 'second' must stay together. Hence,
+#   - both named: 'second' is lined up with 'object' by name (the names must 
+#     be the same);
+#   - only one of the two named: the re-ordering (permutation) of the named 
+#     one is applied to the other one as well, per study; that is, the values 
+#     of the unnamed one are taken to be in the same order as those of the 
+#     named one, per study (with a message when the order is changed);
+#   - the other one named in some of the studies only (or with duplicated / 
+#     empty names): the order cannot be determined unambiguously, so an 
+#     error is given (when a re-ordering is needed).
 .evSyn_prepare_input <- function(object, hypo_names = NULL, second = NULL, 
                                  second_name = "PT") {
   check_list <- function(x, name) {
@@ -399,6 +550,10 @@
            "values (infinite values are allowed).", call. = FALSE)
     }
     len <- lengths(x)
+    if (any(len == 0L)) {
+      stop("\nrestriktor ERROR: The argument '", name, "' contains an empty vector (study ",
+           paste(which(len == 0L), collapse = ", "), ").", call. = FALSE)
+    }
     if (length(unique(len)) > 1L) {
       stop("\nrestriktor ERROR: The number of hypotheses must be identical across studies. ",
            "The elements of '", name, "' have lengths (", paste(len, collapse = ", "), ").",
@@ -410,8 +565,12 @@
     all(vapply(x, function(v) !is.null(names(v)) && all(nzchar(names(v))) && 
                  !anyNA(names(v)) && !anyDuplicated(names(v)), logical(1)))
   }
-  align <- function(x, ref_names, name) {
-    for (s in seq_along(x)) {
+  any_named <- function(x) {
+    any(vapply(x, function(v) !is.null(names(v)) && any(nzchar(names(v)), na.rm = TRUE), logical(1)))
+  }
+  # per study: the positions of 'ref_names' in the names of x[[s]]
+  perm_of <- function(x, ref_names, name) {
+    lapply(seq_along(x), function(s) {
       if (!setequal(names(x[[s]]), ref_names)) {
         stop("\nrestriktor ERROR: The names in '", name, "' differ between the studies: study ", s, 
              " has (", paste(names(x[[s]]), collapse = ", "), "), while (", 
@@ -419,18 +578,38 @@
              "study, or use no names (then, the values are combined per position).", 
              call. = FALSE)
       }
-      x[[s]] <- x[[s]][ref_names]
-    }
+      match(ref_names, names(x[[s]]))
+    })
+  }
+  apply_perm <- function(x, perm) {
+    for (s in seq_along(x)) x[[s]] <- x[[s]][perm[[s]]]
     x
+  }
+  # apply the permutation of the named argument to the other (not fully 
+  # named) one: per position, if that can be done unambiguously
+  apply_perm_other <- function(x, perm, name, name_named) {
+    changed <- which(!vapply(perm, function(p) identical(p, seq_along(p)), logical(1)))
+    if (length(changed) == 0L) return(x)
+    if (any_named(x)) {
+      stop("\nrestriktor ERROR: The values in '", name_named, "' are named and are in a different ",
+           "order in study ", paste(changed, collapse = ", "), ", while the values in '", name, 
+           "' are named in some of the studies only (or have empty or duplicated names). Hence, ",
+           "it cannot be determined which values of '", name, "' belong to which hypothesis. ",
+           "Use the same names in '", name, "' as in '", name_named, "' (in every study), or use ",
+           "no names in both (then, the values are combined per position).", call. = FALSE)
+    }
+    message("\nrestriktor Message: The values in '", name_named, "' are named and are lined up by ",
+            "name (the order of the first study is used), while those in '", name, "' are not ",
+            "named. The values in '", name, "' are taken to be in the same order as those in '", 
+            name_named, "' per study, so they are re-ordered in the same way (study ", 
+            paste(changed, collapse = ", "), "). To avoid any ambiguity, use the same names in '", 
+            name, "'.")
+    apply_perm(x, perm)
   }
   
   check_list(object, "object")
-  ref_names <- NULL
-  if (all_named(object)) {
-    ref_names <- names(object[[1]])
-    object <- align(object, ref_names, "object")
-  }
-  if (!is.null(second) && length(second) > 0L) {
+  has_second <- !is.null(second) && length(second) > 0L
+  if (has_second) {
     check_list(second, second_name)
     if (length(second) != length(object)) {
       stop("\nrestriktor ERROR: The arguments 'object' and '", second_name, "' must contain the ",
@@ -441,11 +620,25 @@
       stop("\nrestriktor ERROR: The arguments 'object' and '", second_name, "' must contain the ",
            "same number of hypotheses in every study.", call. = FALSE)
     }
-    if (all_named(second)) {
-      # line up with 'object' when that is named; otherwise with the first study
-      second <- align(second, if (is.null(ref_names)) names(second[[1]]) else ref_names, 
-                      second_name)
+  }
+  if (all_named(object)) {
+    ref_names <- names(object[[1]])
+    perm <- perm_of(object, ref_names, "object")
+    object <- apply_perm(object, perm)
+    if (has_second) {
+      second <- if (all_named(second)) {
+        # both named: lined up by name
+        apply_perm(second, perm_of(second, ref_names, second_name))
+      } else {
+        apply_perm_other(second, perm, second_name, "object")
+      }
     }
+  } else if (has_second && all_named(second)) {
+    # only 'second' is named: line it up by name (order of the first study), 
+    # and re-order 'object' in the same way
+    perm <- perm_of(second, names(second[[1]]), second_name)
+    second <- apply_perm(second, perm)
+    object <- apply_perm_other(object, perm, "object", second_name)
   }
   list(object = object, second = second, hypo_names = hypo_names)
 }
@@ -579,7 +772,23 @@
 # -------------------------------------------------------------------------
 evSyn <- function(object, input_type = NULL, ...) {
   
+  if (missing(object)) {
+    stop("\nrestriktor ERROR: The argument 'object' is missing; see ?evSyn for the possible types ",
+         "of input.", call. = FALSE)
+  }
+  if (is.null(object) || (is.list(object) && !is.data.frame(object) && length(object) == 0L)) {
+    stop("\nrestriktor ERROR: The argument 'object' is empty; it should contain the input of ",
+         "at least one study (see ?evSyn for the possible types of input).", call. = FALSE)
+  }
+  if (!is.null(input_type) && 
+      (!is.character(input_type) || length(input_type) != 1L || is.na(input_type))) {
+    stop("\nrestriktor ERROR: The argument 'input_type' should be a single character string: ",
+         "\"est_vcov\", \"ll_pt\", \"icvalues\", \"icweights\", \"icratios\", \"gorica\", or \"escalc\".",
+         call. = FALSE)
+  }
+  
   args <- list(...)
+  .evSyn_check_type_arg(args[["type"]])
   # the former name of the argument 'priorICweights'
   args <- .evSyn_priorWeights_compat(args)
   
@@ -603,6 +812,11 @@ evSyn <- function(object, input_type = NULL, ...) {
   # evSyn_CI()). Not passed on to the evSyn_xxx() functions, but stored.
   MI <- isTRUE(args$MI)
   args$MI <- NULL
+  # type_ev can be abbreviated (as without MI = TRUE)
+  if (MI && is.character(args$type_ev) && length(args$type_ev) == 1L && 
+      identical(pmatch(args$type_ev, c("added", "equal", "average")), 3L)) {
+    args$type_ev <- "average"
+  }
   if (MI && !identical(args$type_ev, "average")) {
     stop("\nrestriktor ERROR: MI = TRUE (multiple imputation) requires type_ev = 'average', with one ",
          "analysis per imputed data set.", call. = FALSE)
@@ -615,12 +829,15 @@ evSyn <- function(object, input_type = NULL, ...) {
   
   call_sub <- function(fun, args, object) {
     CI_req <- isTRUE(args$CI)
-    if ((!is.null(cluster) || MI) && CI_req) args$CI <- FALSE   # computed below
+    CI_delayed <- (!is.null(cluster) || MI) && CI_req   # computed below
+    CI_attempted <- FALSE
+    if (CI_delayed) args$CI <- FALSE
     res <- do.call(fun, c(list(object), args))
     res$show_variability <- variability
     if (MI) {
       res$MI <- TRUE
       if (CI_req && !is.null(res$goric_studies)) {
+        CI_attempted <- TRUE
         res <- .evSyn_add_CI(res, CI_level = if (is.null(args$CI_level)) 0.95 else args$CI_level,
                              CI_B = if (is.null(args$CI_B)) 1000L else args$CI_B)
       }
@@ -629,17 +846,24 @@ evSyn <- function(object, input_type = NULL, ...) {
       res <- .evSyn_cluster(res, cluster, dependence, args)
       res$show_variability <- variability
       if (CI_req && (!is.null(res$goric_studies) || dependence == "rve")) {
+        CI_attempted <- TRUE
         res <- .evSyn_add_CI(res, CI_level = if (is.null(args$CI_level)) 0.95 else args$CI_level,
                              CI_B = if (is.null(args$CI_B)) 1000L else args$CI_B)
       }
     }
     # Confidence intervals (CI = TRUE) are only available for input consisting 
-    # of (standardized) estimates and their covariance matrices.
-    if (isTRUE(args$CI) && !inherits(res, c("evSyn_est", "evSyn_gorica"))) {
+    # of (standardized) estimates and their covariance matrices (also when 
+    # they are computed here: with 'cluster' or MI = TRUE).
+    if ((isTRUE(args$CI) && !inherits(res, c("evSyn_est", "evSyn_gorica"))) ||
+        (CI_delayed && !CI_attempted)) {
       message("\nrestriktor Message: Confidence intervals (CI = TRUE) are only available when the input ",
               "consists of (standardized) estimates and their covariance matrices (input type 'est_vcov' ",
               "or 'escalc') or of goric objects (input type 'gorica'); for this type of input, there is no ",
-              "information about the sampling variability.")
+              "information about the sampling variability.",
+              if (!is.null(cluster) && dependence == "cluster") {
+                paste0(" (With clusters of dependent studies, CIs based on robust variance estimation ",
+                       "are available for log-likelihood and penalty values as input: dependence = 'rve'.)")
+              } else "")
     }
     res
   }
@@ -668,7 +892,9 @@ evSyn <- function(object, input_type = NULL, ...) {
     } else if (it == "escalc") {
       return(call_sub(evSyn_escalc, args, object))
     } else {
-      stop(paste0("\nrestriktor ERROR: Unknown input_type ", sQuote(input_type), "."))
+      stop("\nrestriktor ERROR: Unknown input_type ", sQuote(input_type, FALSE), ". It should be ",
+           "\"est_vcov\", \"ll_pt\", \"icvalues\", \"icweights\", \"icratios\", \"gorica\", or \"escalc\".",
+           call. = FALSE)
     }
   }
   
@@ -680,7 +906,7 @@ evSyn <- function(object, input_type = NULL, ...) {
     return(call_sub(evSyn_escalc, args, object))
   } 
   
-  if (!is.list(object) || !any(vapply(object, is.numeric, logical(1)))) {
+  if (!is.list(object) || !all(vapply(object, is.numeric, logical(1)))) {
     stop("\nrestriktor ERROR: object must be a list of numeric vectors.", call. = FALSE)
   }
   
@@ -745,8 +971,6 @@ evSyn <- function(object, input_type = NULL, ...) {
     }
     return(call_sub(evSyn_ICvalues, args, object))
   }
-  
-  stop("\nrestriktor ERROR: I don't know how to handle the input.", call. = FALSE)
 }
 
 
@@ -815,19 +1039,15 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   # I want to all for c("goric", "goricc", "gorica", "goricac"), which
   # may be overwritten next, so these should not be shown as the options
   
-  if (missing(type)) { 
+  if (missing(type) || is.null(type)) { 
     type <- "gorica" 
-    type_missing <- TRUE
-  } else if (!is.null(type) && type %in% c("goric", "goricc", "gorica", "goricac")) {
-    type_missing <- FALSE
-  } else if (is.null(type)) {
-    type <- "gorica"
-    type_missing <- TRUE
   } else {
-    message(paste0("\nrestriktor Message: The value for the argument type (i.e., '", type, "') is not valid. \n", 
-            "Since the input is a list of estimates, the GORICA will be used."))
-    type <- "gorica"
-    type_missing <- NULL
+    .evSyn_check_type_arg(type)
+    if (!type %in% c("goric", "goricc", "gorica", "goricac")) {
+      message(paste0("\nrestriktor Message: The value for the argument type (i.e., '", type, "') is not valid. \n", 
+                     "Since the input is a list of estimates, the GORICA will be used."))
+      type <- "gorica"
+    }
   }
   #
   if (type == "goric") {
@@ -854,6 +1074,20 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     order_studies <- "input_order"
   if (!is.numeric(order_studies)) {
     order_studies <- .evSyn_match_order_studies(order_studies)
+  }
+  
+  # check if object, VCOV, and hypotheses are non-empty lists
+  if (!is.list(object) || is.data.frame(object) || length(object) == 0L) {
+    stop("\nrestriktor ERROR: The argument 'object' must be a list with the (standardized) parameter ",
+         "estimates of interest (one vector for each study).", call. = FALSE)
+  }
+  if (missing(VCOV) || !is.list(VCOV) || length(VCOV) == 0L) {
+    stop("\nrestriktor ERROR: The argument 'VCOV' must be a list of covariance matrices corresponding to the (standardized) parameter estimates of interest (one matrix for each study).",
+         call. = FALSE)
+  }
+  if (missing(hypotheses) || length(hypotheses) == 0L) {
+    stop("\nrestriktor ERROR: The argument 'hypotheses' is missing or empty; it must be a list with ",
+         "the hypotheses of interest (or a list with such a list for each study).", call. = FALSE)
   }
   
   # number of primary studies
@@ -902,11 +1136,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     hypotheses <- rep(list(hypotheses), S)
   }
   
-  # check if VCOV and hypotheses are both a non-empty list
-  if ( !is.list(VCOV) && length(VCOV) == 0 ) {
-    stop("\nrestriktor ERROR: The argument 'VCOV' must be a list of covariance matrices corresponding to the (standardized) parameter estimates of interest.",
-         call. = FALSE)
-  } 
+  # (VCOV and hypotheses are checked above to be non-empty lists)
   # check per study whether VCOV is a square matrix of the same dimension as
   # the number of estimates (such that the study number can be reported)
   for (s in seq_len(S)) {
@@ -924,7 +1154,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     }
   }
   
-  if ( !is.list(hypotheses) && length(hypotheses) == 0 ) {
+  if (!is.list(hypotheses)) {
     stop("\nrestriktor ERROR: hypotheses must be a list.", call. = FALSE)  
   } 
   
@@ -964,7 +1194,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     #if ((sameHypo && !comp_check_same) | (!sameHypo && !comp_check_diff)) {
     if (!complement_check) {  
       warning("\nrestriktor WARNING: Only one order-restricted hypothesis is currently supported when comparison = 'complement'. ",
-              "The comparison type has been set to 'unconstrained' instead.",
+              "The comparison type has been set to 'unconstrained' instead. ",
               "Notably, the relative support between informative hypotheses is independent from this choice.",
               call. = FALSE)
       comparison <- "unconstrained"
@@ -1130,7 +1360,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   # studies), such that, e.g., evSyn_CI() can use them.
   goric_studies <- vector("list", S)
   for (s in 1:S) {
-    res_goric <- goric(object[[s]], VCOV = VCOV[[s]],
+    res_goric <- goric_keep_rng(object[[s]], VCOV = VCOV[[s]],
                        hypotheses = hypotheses[[s]],
                        CI = FALSE, # CIs per study are not needed here
                        posthoc = FALSE, # post-hoc analyses per study are not needed here
@@ -1172,49 +1402,15 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     PT[s, ] <- res_goric$result$penalty
   }
   
-  orderStudies <- 1:S
-  # Check if order of studies should be changed.
-  if (is.numeric(order_studies)) {
-    # User-specified numeric order vector
-    .validate_order_studies(order_studies, S)
-    orderStudies <- as.integer(order_studies)
-    LL_m <- LL_m[orderStudies, , drop = FALSE]
-    LL_weights_m <- LL_weights_m[orderStudies, , drop = FALSE]
-    GORICA_m <- GORICA_m[orderStudies, , drop = FALSE]
-    GORICA_weight_m <- GORICA_weight_m[orderStudies, , drop = FALSE]
-    PT <- PT[orderStudies, , drop = FALSE]
-    ratio.weight_mu <- ratio.weight_mu[orderStudies, , drop = FALSE]
-  } else if (order_studies %in% c("ascending", "descending")) {
-    # Order needs to be changed based on the overall preferred hypothesis.
-    # Determine what the overall preferred hypothesis is.
-    if (type_ev == "added") { 
-      # added-evidence approach
-      OverallGoric <- -2 * colSums(LL_m) + penalty_factor * colSums(PT)
-      OverallPrefHypo <- which(OverallGoric == min(OverallGoric))
-    } else if (type_ev == "equal") { 
-      # equal-evidence approach
-      OverallGoric <- -2 * colSums(LL_m) + penalty_factor * colMeans(PT)
-      OverallPrefHypo <- which(OverallGoric == min(OverallGoric))
-    } else if (type_ev == "average") { 
-      # average-evidence approach
-      OverallGoric <- -2 * colMeans(LL_m) + penalty_factor * colMeans(PT)
-      OverallPrefHypo <- which(OverallGoric == min(OverallGoric))
-    } #else {}
-    if (order_studies == "descending") {
-      decreasing = TRUE
-    } else {
-      decreasing = FALSE
-    }
-    OverallPrefHypo <- .evSyn_pref_for_ordering(OverallPrefHypo, hnames)
-    orderStudies <- order(GORICA_weight_m[,OverallPrefHypo], decreasing = decreasing)
-    #
-    LL_m <- LL_m[orderStudies, , drop = FALSE]
-    LL_weights_m <- LL_weights_m[orderStudies, , drop = FALSE]
-    GORICA_m <- GORICA_m[orderStudies, , drop = FALSE]
-    GORICA_weight_m <- GORICA_weight_m[orderStudies, , drop = FALSE]
-    PT <- PT[orderStudies, , drop = FALSE]
-    ratio.weight_mu <- ratio.weight_mu[orderStudies, , drop = FALSE]
-  }
+  # Order of the studies (see .evSyn_study_order_LL())
+  orderStudies <- .evSyn_study_order_LL(order_studies, S, LL_m, PT, GORICA_weight_m, type_ev, 
+                                        penalty_factor, hnames)
+  LL_m <- LL_m[orderStudies, , drop = FALSE]
+  LL_weights_m <- LL_weights_m[orderStudies, , drop = FALSE]
+  GORICA_m <- GORICA_m[orderStudies, , drop = FALSE]
+  GORICA_weight_m <- GORICA_weight_m[orderStudies, , drop = FALSE]
+  PT <- PT[orderStudies, , drop = FALSE]
+  ratio.weight_mu <- ratio.weight_mu[orderStudies, , drop = FALSE]
   
   # The study weights are specified in the original (input) order of the 
   # studies (and are also stored in that order in the output, like 
@@ -1223,20 +1419,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   study_weights_S <- study_weights_S[orderStudies]
   
   # Set rownames (after determining the order of the studies)
-  if (is.null(study_names)) {
-    # If no suggested study_names, then make them
-    #paste0("Study ", orderStudies)
-    study_names <- as.character(orderStudies)
-  } else {
-    # If suggested study_names:
-    # Check if length correct
-    if (length(study_names) != S) {
-      stop("restriktor ERROR: Length of study_names must match the number of studies.", call. = FALSE)
-    }
-    #
-    # Re-order
-    study_names <- study_names[orderStudies]
-  }
+  study_names <- .evSyn_study_names(study_names, S, orderStudies)
   rownames(LL_m) <- rownames(LL_weights_m) <- rownames(GORICA_m) <- rownames(GORICA_weight_m) <- rownames(PT) <- study_names
   rownames(ratio.weight_mu) <- study_names
   
@@ -1245,56 +1428,12 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   sequence <- .evSyn_sequence_labels(S, type_ev)
   rownames(CumulativeLLWeights) <- rownames(CumulativeGorica) <- rownames(CumulativeGoricaWeights) <- c(sequence, "Final")
   #
-  sumPT <- sumLL <- 0
-  if (type_ev == "added") { 
-    # added-evidence approach
-    # IC: Sum of IC values, possibly weighted sum using study weights.
-    # ICweights: based on IC values, but take into account possible prior hypothesis weights.
-    for(s in 1:S) {
-      #sumLL <- sumLL + LL_m[s, ]
-      #sumPT <- sumPT + PT[s, ]
-      sumLL <- (sumLL + LL_m[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      sumPT <- (sumPT + PT[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      CumulativeGorica[s,] <- -2 * sumLL + penalty_factor * sumPT
-      minGoric <- min(CumulativeGorica[s, ]) 
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
-      sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
-      sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
-    }
-  } else if (type_ev == "equal") { 
-    # equal-evidence approach
-    # IC: Sum of LL values and average of PT values, both possibly weighted using study weights.
-    # ICweights: based on IC values, but take into account possible prior hypothesis weights.
-    for(s in 1:S) {
-      #sumLL <- sumLL + LL_m[s, ]
-      #sumPT <- sumPT + PT[s, ]
-      sumLL <- (sumLL + LL_m[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      sumPT <- (sumPT + PT[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      CumulativeGorica[s,] <- -2 * sumLL + penalty_factor * sumPT/s
-      minGoric <- min(CumulativeGorica[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
-      sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
-      sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
-    }
-  } else if (type_ev == "average") { 
-    # average-evidence approach
-    # IC: Average of IC values, possibly weighted using study weights.
-    # ICweights: based on IC values, but take into account possible prior hypothesis weights.
-    for(s in 1:S) {
-      #sumLL <- sumLL + LL_m[s, ]
-      #sumPT <- sumPT + PT[s, ]
-      sumLL <- (sumLL + LL_m[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      sumPT <- (sumPT + PT[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      CumulativeGorica[s,] <- -2 * sumLL/s + penalty_factor * sumPT/s
-      minGoric <- min(CumulativeGorica[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
-      sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
-      sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
-    }
-  } # else {}
+  # Cumulative IC weights (see .evSyn_cumulative_IC_weights()):
+  # added: sum of IC values; equal: sum of LL values and average of PT values; 
+  # average: average of IC values; all possibly weighted using the study 
+  # weights, and taking into account possible prior IC weights.
+  CumulativeGoricaWeights[1:S, ] <- .evSyn_cumulative_IC_weights(LL_m, PT, study_weights_S, priorICweights, 
+                                                                 penalty_factor, type_ev)
   
   # cumulative log-likelihood values
   # Note: the log-likelihood (LL) values (and penalty values) do not use the 
@@ -1464,8 +1603,10 @@ evSyn_LL <- function(object, ..., PT = list(),
   }
   
   # check if PT is a non-empty list
-  if ( !is.list(PT) && length(PT) == 0 ) {
-    stop("\nrestriktor ERROR: PT must be a list of penalty weights.", call. = FALSE)  
+  if (missing(PT) || !is.list(PT) || length(PT) == 0L) {
+    stop("\nrestriktor ERROR: The argument 'PT' is required when the input consists of ",
+         "log-likelihood values (input type 'll_pt'): PT must be a list with the penalty ",
+         "values (one numeric vector for each study).", call. = FALSE)  
   } 
   
   # Check the input and line up the hypotheses of the studies by name
@@ -1528,6 +1669,8 @@ evSyn_LL <- function(object, ..., PT = list(),
   LL_m <- do.call(rbind, LL_m)
   PT <- do.call(rbind, PT)
   IC <- -2 * LL_m + penalty_factor * PT
+  # infinite values: only possible when the IC weights can still be determined
+  .evSyn_check_IC(IC, what = "IC values (-2 x log-likelihood + penalty_factor x penalty)")
   #
   GORICA_weight_m <- matrix(NA, nrow = S, ncol = (NrHypos + 1))
   for(s in 1:S) {
@@ -1536,45 +1679,13 @@ evSyn_LL <- function(object, ..., PT = list(),
   }
   
   
-  orderStudies <- 1:S
-  # Check if order of studies should be changed.
-  if (is.numeric(order_studies)) {
-    # User-specified numeric order vector
-    .validate_order_studies(order_studies, S)
-    orderStudies <- as.integer(order_studies)
-    LL_m <- LL_m[orderStudies, , drop = FALSE]
-    PT <- PT[orderStudies, , drop = FALSE]
-    IC <- IC[orderStudies, , drop = FALSE]
-    GORICA_weight_m <- GORICA_weight_m[orderStudies, , drop = FALSE]
-  } else if (order_studies %in% c("ascending", "descending")) {
-    # Order needs to be changed based on the overall preferred hypothesis.
-    # Determine what the overall preferred hypothesis is.
-    if (type_ev == "added") { 
-      # added-evidence approach
-      OverallGoric <- -2 * colSums(LL_m) + penalty_factor * colSums(PT)
-      OverallPrefHypo <- which(OverallGoric == min(OverallGoric))
-    } else if (type_ev == "equal") { 
-      # equal-evidence approach
-      OverallGoric <- -2 * colSums(LL_m) + penalty_factor * colMeans(PT)
-      OverallPrefHypo <- which(OverallGoric == min(OverallGoric))
-    } else if (type_ev == "average") { 
-      # average-evidence approach
-      OverallGoric <- -2 * colMeans(LL_m) + penalty_factor * colMeans(PT)
-      OverallPrefHypo <- which(OverallGoric == min(OverallGoric))
-    } # else {}
-    if (order_studies == "descending") {
-      decreasing = TRUE
-    } else {
-      decreasing = FALSE
-    }
-    OverallPrefHypo <- .evSyn_pref_for_ordering(OverallPrefHypo, hnames)
-    orderStudies <- order(GORICA_weight_m[,OverallPrefHypo], decreasing = decreasing)
-    #
-    LL_m <- LL_m[orderStudies, , drop = FALSE]
-    PT <- PT[orderStudies, , drop = FALSE]
-    IC <- IC[orderStudies, , drop = FALSE]
-    GORICA_weight_m <- GORICA_weight_m[orderStudies, , drop = FALSE]
-  }
+  # Order of the studies (see .evSyn_study_order_LL())
+  orderStudies <- .evSyn_study_order_LL(order_studies, S, LL_m, PT, GORICA_weight_m, type_ev, 
+                                        penalty_factor, hnames)
+  LL_m <- LL_m[orderStudies, , drop = FALSE]
+  PT <- PT[orderStudies, , drop = FALSE]
+  IC <- IC[orderStudies, , drop = FALSE]
+  GORICA_weight_m <- GORICA_weight_m[orderStudies, , drop = FALSE]
   
   # The study weights are specified in the original (input) order of the 
   # studies (and are also stored in that order in the output, like 
@@ -1583,22 +1694,7 @@ evSyn_LL <- function(object, ..., PT = list(),
   study_weights_S <- study_weights_S[orderStudies]
   
   # Set rownames (after determining the order of the studies)
-  if (is.null(study_names)) {
-    # If no suggested study_names, then make them
-    #paste0("Study ", orderStudies)
-    study_names <- as.character(orderStudies)
-  } else {
-    # If suggested study_names:
-    # Check if length correct
-    if (length(study_names) != S) {
-      stop("\nrestriktor ERROR: The argument 'study_names' should consist of ", S, " names, \n",
-           "namely one for each study. It now consists of ", length(study_names), ".",
-           call. = FALSE)
-    }
-    #
-    # Re-order
-    study_names <- study_names[orderStudies]
-  }
+  study_names <- .evSyn_study_names(study_names, S, orderStudies)
   rownames(LL_m) <- rownames(PT) <- rownames(IC) <- rownames(GORICA_weight_m) <- study_names
   # Set colnames
   colnames(LL_m) <- colnames(PT) <- colnames(IC) <- colnames(GORICA_weight_m) <- hnames
@@ -1638,54 +1734,14 @@ evSyn_LL <- function(object, ..., PT = list(),
     CumulativeLLWeights[l, ] <- exp(-0.5*(CumulativeLL-minLL)) / sum(exp(-0.5*(CumulativeLL-minLL)))
   }
   
-  sumPT <- sumLL <- 0
   CumulativeGorica <- matrix(NA, nrow = (S+1), ncol = (NrHypos + 1))
   CumulativeGoricaWeights <- matrix(NA, nrow = (S+1), ncol = (NrHypos + 1))
   rownames(CumulativeGorica) <- rownames(CumulativeGoricaWeights) <- c(sequence, "Final")
   colnames(CumulativeGorica) <- colnames(CumulativeGoricaWeights) <- hnames
-  if (type_ev == "added") { 
-    # added-ev approach
-    for(s in 1:S) {
-      #sumLL <- sumLL + LL_m[s, ]
-      #sumPT <- sumPT + PT[s, ]
-      sumLL <- (sumLL + LL_m[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      sumPT <- (sumPT + PT[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      CumulativeGorica[s, ] <- -2 * sumLL + penalty_factor * sumPT
-      minGoric <- min(CumulativeGorica[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
-      sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
-      sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
-    }
-  } else if (type_ev == "equal") { 
-    # equal-ev approach
-    for (s in 1:S) {
-      #sumLL <- sumLL + LL_m[s, ]
-      #sumPT <- sumPT + PT[s, ]
-      sumLL <- (sumLL + LL_m[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      sumPT <- (sumPT + PT[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      CumulativeGorica[s, ] <- -2 * sumLL + penalty_factor * sumPT/s
-      minGoric <- min(CumulativeGorica[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
-      sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
-      sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
-    }
-  } else if (type_ev == "average") { 
-    # average-ev approach
-    for (s in 1:S) {
-      #sumLL <- sumLL + LL_m[s, ]
-      #sumPT <- sumPT + PT[s, ]
-      sumLL <- (sumLL + LL_m[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      sumPT <- (sumPT + PT[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
-      CumulativeGorica[s, ] <- -2 * sumLL/s + penalty_factor * sumPT/s
-      minGoric <- min(CumulativeGorica[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
-      sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
-      sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
-    }
-  } # else {}
+  # Cumulative IC weights (see .evSyn_cumulative_IC_weights()), using the 
+  # study weights and the prior IC weights
+  CumulativeGoricaWeights[1:S, ] <- .evSyn_cumulative_IC_weights(LL_m, PT, study_weights_S, priorICweights, 
+                                                                 penalty_factor, type_ev)
   
   # IC values: -2 x log-likelihood + penalty_factor x penalty, without using 
   # the study weights (as for the LL and penalty values); the study weights are 
@@ -1849,6 +1905,8 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
   }
   
   IC <- do.call(rbind, IC)
+  # infinite values: only possible when the IC weights can still be determined
+  .evSyn_check_IC(IC)
   #
   GORICA_weight_m <- matrix(NA, nrow = S, ncol = (NrHypos + 1))
   for(s in 1:S) {
@@ -1901,22 +1959,7 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
   study_weights_S <- study_weights_S[orderStudies]
   
   # Set rownames (after determining the order of the studies)
-  if (is.null(study_names)) {
-    # If no suggested study_names, then make them
-    #paste0("Study ", orderStudies)
-    study_names <- as.character(orderStudies)
-  } else {
-    # If suggested study_names:
-    # Check if length correct
-    if (length(study_names) != S) {
-      stop("\nrestriktor ERROR: The argument 'study_names' should consist of ", S, " names, \n",
-           "namely one for each study. It now consists of ", length(study_names), ".",
-           call. = FALSE)
-    }
-    #
-    # Re-order
-    study_names <- study_names[orderStudies]
-  }
+  study_names <- .evSyn_study_names(study_names, S, orderStudies)
   rownames(IC) <- rownames(GORICA_weight_m) <- study_names
   sequence <- .evSyn_sequence_labels(S, type_ev)
   rownames(CumulativeGorica) <- rownames(CumulativeGoricaWeights) <- c(sequence, "Final")
@@ -2025,12 +2068,12 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
   
   Weights <- object
   # Check whether weights between 0 and 1 (and sum to 1)
-  min0 <- all(abs(vapply(object, min, numeric(1)) >= 0)) 
-  max1 <- all(abs(vapply(object, max, numeric(1)) <= 1)) 
+  min0 <- all(vapply(object, min, numeric(1)) >= 0) 
+  max1 <- all(vapply(object, max, numeric(1)) <= 1) 
   sum1 <- all(abs(vapply(object, sum, numeric(1)) - 1) <= sqrt(.Machine$double.eps))
   if (min0 + max1 + sum1 != 3) {
-    text <- paste0("\nrestriktor ERROR: Please check the input. The function expects IC weights, but:. \n",
-                   "ICweights are values between 0 and 1 and (per study) sum to 1. \n")
+    text <- paste0("\nrestriktor ERROR: Please check the input. The function expects IC weights, that is, \n",
+                   "values between 0 and 1 that (per study) sum to 1, but: \n")
     if (!min0) {
       text <- paste0(text,
                      "Not all values are >= 0. \n")
@@ -2050,6 +2093,15 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
   Weights <- do.call(rbind, Weights) 
   NrHypos <- ncol(Weights)
   NrHypos_incl <- NrHypos
+  # An IC weight of 0 means that the hypothesis is excluded by that study, so 
+  # its aggregated weight is 0 as well. When this holds for every hypothesis 
+  # (in one study or another), the aggregated IC weights cannot be determined (0/0).
+  if (all(colSums(Weights == 0) > 0)) {
+    stop("\nrestriktor ERROR: Each hypothesis has an IC weight of 0 in at least one study. ",
+         "Then, the aggregated IC weights cannot be determined (all hypotheses are excluded ",
+         "by at least one study). Please check the input (e.g., use unrounded IC weights).",
+         call. = FALSE)
+  }
   
   if (is.null(hypo_names)) {
     hypo_names <- paste0("H", 1:NrHypos) 
@@ -2160,22 +2212,7 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
   study_weights_S <- study_weights_S[orderStudies]
   
   # Set rownames (after determining the order of the studies)
-  if (is.null(study_names)) {
-    # If no suggested study_names, then make them
-    #paste0("Study ", orderStudies)
-    study_names <- as.character(orderStudies)
-  } else {
-    # If suggested study_names:
-    # Check if length correct
-    if (length(study_names) != S) {
-      stop("\nrestriktor ERROR: The argument 'study_names' should consist of ", S, " names, \n",
-           "namely one for each study. It now consists of ", length(study_names), ".",
-           call. = FALSE)
-    }
-    #
-    # Re-order
-    study_names <- study_names[orderStudies]
-  }
+  study_names <- .evSyn_study_names(study_names, S, orderStudies)
   rownames(Weights) <- study_names
   
   CumulativeWeights <- matrix(NA, nrow = (S+1), ncol = (NrHypos))
@@ -2282,6 +2319,27 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   Weights <- do.call(rbind, Weights)
   NrHypos <- ncol(Weights)
   NrHypos_incl <- NrHypos
+  # Ratios of IC weights are non-negative. A ratio of 0 (or Inf) means that 
+  # the hypothesis (or the reference hypothesis) has a weight of 0 in that study.
+  neg <- rowSums(Weights < 0) > 0
+  if (any(neg)) {
+    stop("\nrestriktor ERROR: Please check the input. The function expects ratios of IC weights, ",
+         "which cannot be negative; study ", paste(which(neg), collapse = ", "), 
+         " contains negative values. If the input consists of IC values or of differences in IC ",
+         "values, specify input_type = \"icvalues\".", call. = FALSE)
+  }
+  if (any(Weights == Inf)) {
+    stop("\nrestriktor ERROR: Please check the input. The ratios of IC weights contain infinite ",
+         "values (study ", paste(which(rowSums(Weights == Inf) > 0), collapse = ", "), 
+         "), that is, ratios versus a reference hypothesis with an IC weight of 0. Use a reference ",
+         "hypothesis with a positive IC weight in every study, or use the IC weights themselves as ",
+         "input (input_type = \"icweights\").", call. = FALSE)
+  }
+  if (all(colSums(Weights == 0) > 0)) {
+    stop("\nrestriktor ERROR: Each hypothesis has a ratio of IC weights of 0 in at least one study. ",
+         "Then, the aggregated IC weights cannot be determined (all hypotheses are excluded ",
+         "by at least one study). Please check the input.", call. = FALSE)
+  }
   
   if (is.null(hypo_names)) {
     hypo_names <- paste0("H", 1:NrHypos) 
@@ -2327,6 +2385,12 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
     # transform the input such that all studies have the same Href, namely
     # the first candidate of the first study.
     Href <- candidates[1]
+    # Href must have a positive ratio in every study (otherwise, the ratios 
+    # versus Href would be infinite): if not, use the first hypothesis for 
+    # which this holds (there is one, see the checks above).
+    if (any(Weights[, Href] <= 0)) {
+      Href <- unname(which(colSums(!(is.finite(Weights) & Weights > 0)) == 0)[1])
+    }
     object <- lapply(object, function(x){x / x[Href]})
     # 'Weights' (used below) was already created from 'object' above, so it
     # must be rescaled as well; otherwise the study-specific ratios (GwRatio_m)
@@ -2449,22 +2513,7 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   study_weights_S <- study_weights_S[orderStudies]
   
   # Set rownames (after determining the order of the studies)
-  if (is.null(study_names)) {
-    # If no suggested study_names, then make them
-    #paste0("Study ", orderStudies)
-    study_names <- as.character(orderStudies)
-  } else {
-    # If suggested study_names:
-    # Check if length correct
-    if (length(study_names) != S) {
-      stop("\nrestriktor ERROR: The argument 'study_names' should consist of ", S, " names, \n",
-           "namely one for each study. It now consists of ", length(study_names), ".",
-           call. = FALSE)
-    }
-    #
-    # Re-order
-    study_names <- study_names[orderStudies]
-  }
+  study_names <- .evSyn_study_names(study_names, S, orderStudies)
   rownames(Weights) <- study_names
   
   
@@ -2612,7 +2661,8 @@ evSyn_gorica <- function(object, ..., type_ev = c("added", "equal", "average"),
   type_ev <- match.arg(type_ev)
 
   # Check if all objects are of type "con_goric"
-  if (!all(vapply(object, function(x) inherits(x, "con_goric"), logical(1)))) {
+  if (!is.list(object) || inherits(object, "con_goric") || length(object) == 0L || 
+      !all(vapply(object, function(x) inherits(x, "con_goric"), logical(1)))) {
     stop("\nrestriktor ERROR: the object must be a list with fitted objects from the goric() function", 
          call. = FALSE)
   }
@@ -2727,6 +2777,19 @@ evSyn_gorica <- function(object, ..., type_ev = c("added", "equal", "average"),
          call. = FALSE)
   }
   ldots$penalty_factor <- NULL
+  # The type (goric, goricc, gorica, or goricac) is that of the goric objects; 
+  # the argument 'type' is thus not needed (and it cannot change the type).
+  if ("type" %in% names(ldots)) {
+    type_arg <- ldots[["type"]]
+    .evSyn_check_type_arg(type_arg)
+    if (!is.null(type_arg) && !identical(tolower(type_arg), tolower(object[[1]]$type))) {
+      stop("\nrestriktor ERROR: The argument 'type' (", sQuote(type_arg, FALSE), 
+           ") differs from the type of the goric objects (", sQuote(object[[1]]$type, FALSE), 
+           "). For goric objects as input, the type is that of the goric objects; ",
+           "the argument 'type' can be left out.", call. = FALSE)
+    }
+    ldots[["type"]] <- NULL
+  }
   
   # Create a list for the evSyn_LL.list function
   conList <- list(

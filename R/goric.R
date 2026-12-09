@@ -5,7 +5,34 @@
 # example, in a long Rmd file). For goric() calls within a goric() call (e.g.,
 # for the post-hoc analysis or add_Hc), the messages and warnings are only 
 # collected by the outer call.
+#
+# Random numbers: goric() does not change the state of the random number 
+# generator (RNG) of the user: the state is saved on entry and put back on 
+# exit (see con_rng.R). Random numbers are used for the level probabilities
+# (mix_weights = "boot", and pmvnorm() for more than three restrictions), for 
+# the confidence intervals (CI = TRUE) and for robust linear models (the 
+# starting values of the MM-estimator). The results still depend on the state 
+# of the RNG at entry (or on 'seed'), so set.seed() before goric() works as 
+# usual.
+# goric_keep_rng() is the same function without the save/restore. It is for 
+# internal use only, by functions that call goric() within their own seeded 
+# simulation (benchmark(), evSyn(), evSyn_PI()): the RNG stream of those 
+# simulations (and thus their results for a given seed) must not depend on 
+# this convention; these functions restore the RNG state of the user 
+# themselves.
 goric <- function(object, ...) {
+  cl <- sys.call()
+  cl[[1L]] <- goric_keep_rng
+  env <- parent.frame()
+  # (not for a goric() call within a goric() call: the outer call restores)
+  if (!isTRUE(getOption("restriktor.collecting_output"))) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
+  eval(cl, env)
+}
+
+goric_keep_rng <- function(object, ...) {
   # The methods are called from the environment of the caller of goric() 
   # (by evaluating the call there), such that parent.frame() in a method 
   # (e.g., to find the data of an arima object) is that of the user, as with
@@ -79,6 +106,26 @@ goric.default <- function(object, ..., hypotheses = NULL,
     stop("\nrestriktor ERROR: The 'hypotheses' argument does not contain any hypothesis.",
          call. = FALSE)
   }
+  # The names of the hypotheses identify the rows of the results (and are 
+  # used to select hypotheses, e.g., in add_Hc and in named priorICweights), 
+  # so they should be unique.
+  dup_names <- names(hypotheses)[duplicated(names(hypotheses)) & 
+                                   !is.na(names(hypotheses)) & names(hypotheses) != ""]
+  if (length(dup_names) > 0L) {
+    stop("\nrestriktor ERROR: The names of the hypotheses should be unique. ",
+         "The following name(s) are used more than once: ",
+         paste(sQuote(unique(dup_names)), collapse = ", "), ".", call. = FALSE)
+  }
+  # The arguments for the confidence intervals are checked here (so, before
+  # the analysis is run) and not only in goric_CI(), whose errors are turned 
+  # into a message below.
+  if (!is.logical(CI) || length(CI) != 1L || is.na(CI)) {
+    stop("\nrestriktor ERROR: the argument 'CI' must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (isTRUE(CI)) {
+    goric_CI_check_level(CI_level, name = "CI_level")
+    goric_CI_check_count(CI_B, name = "CI_B")
+  }
   # 'Heq', 'complement' and 'unconstrained' are the names of the hypotheses
   # that goric() adds to the set itself (and, with add_Hc, 'Complement of
   # <name>'); these cannot be used as names of the specified hypotheses.
@@ -134,6 +181,15 @@ goric.default <- function(object, ..., hypotheses = NULL,
     message("\nrestriktor Message: The vector of estimates has no names; ",
             "the names ", paste(names(object), collapse = ", "), " are used. ",
             "Use these names when specifying hypotheses.")
+  }
+
+  # estimates as input: these should be finite numbers
+  if (is.numeric(object) && any(!is.finite(object))) {
+    bad <- which(!is.finite(object))
+    stop("\nrestriktor ERROR: The estimates contain missing (NA/NaN) or infinite ",
+         "values (", paste(sQuote(names(object)[bad]), collapse = ", "), "). ",
+         "Please provide finite estimates (and the corresponding covariance matrix).",
+         call. = FALSE)
   }
 
   # The input needed to re-run goric() for a (sub)set of these hypotheses,
@@ -259,7 +315,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
     if (length(priorICweights) != NrHypos_incl) {
       if (isTRUE(Heq)) {
         stop("\nrestriktor ERROR: The argument 'priorICweights' should consist of ", NrHypos_incl, " elements, \n",
-             "namely one for Heq, one for the informative hypothesis, and one for its comlement. \n", 
+             "namely one for Heq, one for the informative hypothesis, and one for its complement. \n", 
              "It now consists of ", length(priorICweights), " elements.",
              call. = FALSE)
       } else if (comparison %in% c("unconstrained", "complement") ) {
@@ -291,12 +347,46 @@ goric.default <- function(object, ..., hypotheses = NULL,
       stop(paste("\nrestriktor ERROR: The covariance matrix (VCOV) should be a square matrix."), call. = FALSE)
     }
     if (inherits(VCOV, "dpoMatrix")) VCOV <- as.matrix(VCOV)
+    if (!is.numeric(VCOV)) {
+      stop("\nrestriktor ERROR: The covariance matrix (VCOV) should be numeric.",
+           call. = FALSE)
+    }
     if (any(is.na(VCOV))) {
       stop(paste("\nrestriktor ERROR: The covariance matrix (VCOV) contains NA or NaN values.", 
            "Please check your data or model specification."), call. = FALSE)
     }
-    # Check if VCOV singular (or if scalar, then not 0; is included in check)
-    ev <- eigen(VCOV, symmetric = TRUE, only.values = TRUE)$values
+    if (any(is.infinite(VCOV))) {
+      stop("\nrestriktor ERROR: The covariance matrix (VCOV) contains infinite values. ",
+           "Please check your data or model specification.", call. = FALSE)
+    }
+    # estimates as input: one row and column of VCOV per estimate
+    if (is.numeric(object) && nrow(VCOV) != length(object)) {
+      stop("\nrestriktor ERROR: The dimensions of the covariance matrix (VCOV; ", 
+           nrow(VCOV), " x ", ncol(VCOV), ") do not match the number of estimates (", 
+           length(object), ").", call. = FALSE)
+    }
+    # Check if VCOV singular (or if scalar, then not 0; is included in check).
+    # The check is done on the correlation scale (the variances are scaled to
+    # 1), such that it does not depend on the scale of the parameters: a 
+    # valid VCOV with very small variances, or with variances of very 
+    # different sizes (e.g., slopes of predictors measured in counts next to 
+    # an intercept), is not (near-)singular.
+    var_est <- diag(VCOV)
+    if (any(var_est < 0)) {
+      stop("\nrestriktor ERROR: VCOV is not positive (semi-)definite ", 
+           "(i.e., negative variances are detected).\n",
+           "Please check whether the supplied VCOV is a valid covariance matrix.",
+        call. = FALSE
+      )
+    }
+    if (all(var_est > 0)) {
+      sd_est <- sqrt(var_est)
+      ev <- eigen(VCOV / tcrossprod(sd_est), symmetric = TRUE, only.values = TRUE)$values
+    } else {
+      # a variance of 0: singular (reported below)
+      ev <- eigen(VCOV, symmetric = TRUE, only.values = TRUE)$values
+      ev[which.min(ev)] <- min(ev, 0)
+    }
     tol_sing <- max(abs(ev)) * 1e-12   # for (near-)singular
     tol_pd   <- max(abs(ev)) * 1e-12   # for negative eigenvalues
   
@@ -363,32 +453,47 @@ goric.default <- function(object, ..., hypotheses = NULL,
   # the arguments 'parallel', 'ncpus' and 'cl' have been removed (warning)
   ldots <- con_removed_parallel_args(ldots)
   
-  if (is.null(names(ldots)) && length(ldots)) {
-    stop("restriktor ERROR: All arguments in ... must be named.", call. = FALSE)
+  if (length(ldots) && (is.null(names(ldots)) || any(names(ldots) == ""))) {
+    stop("\nrestriktor ERROR: All arguments in ... must be named.", call. = FALSE)
   }
   
   # missing = "fiml" is passed through to restriktor(); other missing-data
   # methods are handled before goric.default is reached
-  fiml_missing <- !is.null(ldots$missing) && tolower(ldots$missing) == "fiml"
+  fiml_missing <- is.character(ldots$missing) && length(ldots$missing) == 1L &&
+    !is.na(ldots$missing) && tolower(ldots$missing) == "fiml"
   if (!fiml_missing) {
     ldots$missing <- NULL
   }
   ldots$control <- control
 
-  # which arguments are allowed
+  # which arguments are allowed in '...' (the formal arguments of 
+  # goric.default(), e.g., 'hypotheses' and 'VCOV', cannot end up in '...')
   allowed <- c(
-    "B","mix_weights","seed","control","verbose","debug",
-    "comparison","type","hypotheses","auxiliary","VCOV","sample_nobs","object",
+    "B","mix_weights","seed","control","verbose",
+    "auxiliary",
     "missing","lower","upper","algorithm","burn.in.samples","start.values","thinning",
     #
     # 'se' is set internally (ldots$se <- "none", standard errors are not
     # needed) and can be passed on in internal goric() calls, so it must be allowed
-    "penalty_factor", "Heq", "add_Hc", "priorICweights", "se"
+    "se"
   )
   
   unknown <- setdiff(names(ldots), allowed)
   if (length(unknown)) {
-    stop("Unknown argument(s): ", paste(unknown, collapse = ", "), call. = FALSE)
+    stop("\nrestriktor ERROR: Unknown argument(s): ", paste(unknown, collapse = ", "), 
+         ".", call. = FALSE)
+  }
+
+  # mix_weights = "none" (no level probabilities) cannot be used in goric(): 
+  # the penalty term values are based on the level probabilities.
+  if (!is.null(ldots$mix_weights)) {
+    if (!is.character(ldots$mix_weights) || length(ldots$mix_weights) != 1L ||
+        is.na(ldots$mix_weights) || !(ldots$mix_weights %in% c("pmvnorm", "boot"))) {
+      stop("\nrestriktor ERROR: the argument 'mix_weights' should be \"pmvnorm\" ",
+           "(default) or \"boot\". The level probabilities (chi-bar-square weights) ",
+           "are needed for the penalty term values, so mix_weights = \"none\" ",
+           "cannot be used in goric().", call. = FALSE)
+    }
   }
   
   if (any(c("lower", "upper", "algorithm", "burn.in.samples", "start.values", 
@@ -397,34 +502,34 @@ goric.default <- function(object, ..., hypotheses = NULL,
   }
 
   constraints <- hypotheses
-  type <- match.arg(tolower(type), c("goric", "goricc", "gorica", "goricac"))
+  type <- check_goric_type(type)
   
 
   # add_Hc validation
+  # add_Hc: one whole number in between 1 and the number of hypotheses, or
+  # the name of one of the hypotheses (unnamed hypotheses are called H1, 
+  # H2, ...; see 'hypo_names_set' above).
   if (!is.null(add_Hc)) {
-    if (!is.numeric(add_Hc) && !(add_Hc %in% names(hypotheses))) {
-      stop(paste0(
-        "\nrestriktor ERROR: The argument add_Hc should be a number or name ",
-        "denoting one of the order-restricted hypotheses. ",
-        "It should thus either be a number between 1 and ", num_hypotheses,
-        " or one of the following names: ", names(hypotheses), "."
-      ), call. = FALSE)
-    }
-    if (is.numeric(add_Hc) && add_Hc > num_hypotheses) {
-      stop(paste0(
-        "\nrestriktor ERROR: The argument add_Hc should be a number (or name) ",
-        "denoting one of the order-restricted hypotheses. ",
-        "It should thus be a number between 1 and ", num_hypotheses,
-        " (or one of the following names: ", names(hypotheses), ").",
-        "Now, it takes on the value ", add_Hc
-      ), call. = FALSE)
-    }
     if (num_hypotheses < 2) {
       stop(paste0(
         "\nrestriktor ERROR: The argument add_Hc requires at least two specified ",
         "hypotheses (it adds the complement of one of them to the comparison of ",
         "the hypotheses themselves). With a single hypothesis, use the default ",
         "comparison = 'complement' instead."
+      ), call. = FALSE)
+    }
+    add_Hc_ok <- length(add_Hc) == 1L && !is.na(add_Hc) &&
+      ((is.numeric(add_Hc) && is.finite(add_Hc) && add_Hc == round(add_Hc) &&
+          add_Hc >= 1 && add_Hc <= num_hypotheses) ||
+         (is.character(add_Hc) && add_Hc %in% hypo_names_set))
+    if (!add_Hc_ok) {
+      stop(paste0(
+        "\nrestriktor ERROR: The argument add_Hc should be one number or one name ",
+        "denoting one of the specified hypotheses. ",
+        "It should thus either be a whole number between 1 and ", num_hypotheses,
+        " or one of the following names: ", 
+        paste(sQuote(hypo_names_set), collapse = ", "), ". ",
+        "Now, it is: ", paste(deparse(add_Hc), collapse = " "), "."
       ), call. = FALSE)
     }
   }
@@ -461,6 +566,8 @@ goric.default <- function(object, ..., hypotheses = NULL,
     # loglik_unrestr_lm()), and the penalties count the q(q+1)/2 residual
     # (co)variances (see penalty_goric()).
     
+    
+    goric_check_loglik_available(object, type)
     
     # standard errors are not needed
     ldots$se <- "none"
@@ -528,6 +635,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
              call. = FALSE)
       }
     }
+    goric_check_loglik_available(object, type)
     # standard errors are not needed
     ldots$se <- "none"
     class(object) <- append(class(object), "goric")
@@ -581,10 +689,12 @@ goric.default <- function(object, ..., hypotheses = NULL,
     #CALL$object <- NULL
   } else if ("numeric" %in% object_class && isConChar) {
     
-    if (is.null(sample_nobs) && type %in% c("goricac")) {
-      stop(paste("\nrestriktor ERROR: the argument sample_nobs is not found,",
-                 "which is needed when type = 'goricac'."), call. = FALSE)
-    } else if (type %in% c("goricac")) {
+    # (type = 'goricc' is only possible here when goric.default() is called
+    # directly; goric() uses the GORICAC for estimates as input)
+    if (is.null(sample_nobs) && type %in% c("goricc", "goricac")) {
+      stop(paste0("\nrestriktor ERROR: the argument sample_nobs is not found, ",
+                  "which is needed when type = '", type, "'."), call. = FALSE)
+    } else if (type %in% c("goricc", "goricac")) {
       sample_nobs <- check_sample_nobs(sample_nobs) # take sum in case of group sizes
     }
     if (is.null(nr_nuis_param) && type %in% c("goricac")) {
@@ -620,10 +730,12 @@ goric.default <- function(object, ..., hypotheses = NULL,
                                                      n_resp         = nr_nuis_n_resp)) 
   } else if ("numeric" %in% object_class && !isConChar) {
     
-    if (is.null(sample_nobs) && type %in% c("goricac")) {
-      stop(paste("\nrestriktor ERROR: the argument sample_nobs is not found,",
-                 "which is needed when type = 'goricac'."), call. = FALSE)
-    } else if (type %in% c("goricac")) {
+    # (type = 'goricc' is only possible here when goric.default() is called
+    # directly; goric() uses the GORICAC for estimates as input)
+    if (is.null(sample_nobs) && type %in% c("goricc", "goricac")) {
+      stop(paste0("\nrestriktor ERROR: the argument sample_nobs is not found, ",
+                  "which is needed when type = '", type, "'."), call. = FALSE)
+    } else if (type %in% c("goricc", "goricac")) {
       sample_nobs <- check_sample_nobs(sample_nobs) # take sum in case of group sizes
     }
     if (is.null(nr_nuis_param) && type %in% c("goricac")) {
@@ -675,7 +787,8 @@ goric.default <- function(object, ..., hypotheses = NULL,
                                                      nr_nuis_param  = as.vector(nr_nuis_param),
                                                      n_resp         = nr_nuis_n_resp)) 
   } else {
-    stop("\nrestriktor ERROR: I don't know how to handle an object of class ", paste0(class(object)[1]))
+    stop("\nrestriktor ERROR: I don't know how to handle an object of class ", paste0(class(object)[1]),
+         call. = FALSE)
   }
 
   
@@ -882,7 +995,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
               
               if (is.null(sample_nobs)) {
                 stop(paste("\nrestriktor ERROR: the argument sample_nobs is not found,",
-                           "which is needed when type = type = \'goric(a)c\'."), call. = FALSE)
+                           "which is needed when type = \'goric(a)c\'."), call. = FALSE)
               } else {
                 sample_nobs <- check_sample_nobs(sample_nobs) # take sum in case of group sizes
               }
@@ -909,7 +1022,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
                                goric = goric.Hu)
             df <- rbind(df.Hm, df.u)
             rownames(df) <- NULL
-            names(df)[4] <- type
+            names(df)[names(df) == "goric"] <- type
            },
           "complement" = {
             ## compute loglik-value, goric(a)-values, and PT-values if comparison = complement
@@ -943,7 +1056,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
                                   gorica = gorica.Hc)
             }
             df <- rbind(df.Hm, df.c)
-            names(df)[4] <- type
+            names(df)[names(df) %in% c("goric", "gorica")] <- type
             },
          "none" = {
           ## compute loglik-value, goric(a)-values, and PT-values if comparison = none
@@ -966,8 +1079,10 @@ goric.default <- function(object, ..., hypotheses = NULL,
             df$model <- as.character(df$model)
           }
         },
-          stop("\nrestriktor ERROR: I don't know how to compute the GORIC values.")
+          stop("\nrestriktor ERROR: I don't know how to compute the GORIC values.", call. = FALSE)
   )
+  # the column with the IC values is called after the type (e.g., 'gorica')
+  names(df)[names(df) %in% c("goric", "gorica")] <- type
 
   ans$objectList  <- conList
   ans$objectNames <- objectnames
@@ -976,19 +1091,16 @@ goric.default <- function(object, ..., hypotheses = NULL,
   model_comparison_metrics <- calculate_model_comparison_metrics(df, priorICweights,
                                                                  penalty_factor = penalty_factor)
   
+  # The columns are added (and selected) by their full names (e.g.,
+  # 'gorica.weights'), not by position.
   df$loglik.weights  <- model_comparison_metrics$loglik_weights
   df$penalty.weights <- model_comparison_metrics$penalty_weights
-  df$goric.weights   <- model_comparison_metrics$goric_weights
-  df$goric.weights_without_unc <- model_comparison_metrics$goric_weights_without_unc
-  df$goric.weights_without_heq <- model_comparison_metrics$goric_weights_without_heq
-  
-  names(df)[4] <- type
-  names(df)[7] <- paste0(type, ".weights")
-  if (!is.null(df$goric.weights_without_unc)) {
-    names(df)[8] <- paste0(type, ".weights_without_unc")
+  df[[paste0(type, ".weights")]] <- model_comparison_metrics$goric_weights
+  if (!is.null(model_comparison_metrics$goric_weights_without_unc)) {
+    df[[paste0(type, ".weights_without_unc")]] <- model_comparison_metrics$goric_weights_without_unc
   }
-  if (!is.null(df$goric.weights_without_heq)) {
-    names(df)[8] <- paste0(type, ".weights_without_heq")
+  if (!is.null(model_comparison_metrics$goric_weights_without_heq)) {
+    df[[paste0(type, ".weights_without_heq")]] <- model_comparison_metrics$goric_weights_without_heq
   }
   
   rownames(df) <- NULL
@@ -1158,12 +1270,14 @@ goric.default <- function(object, ..., hypotheses = NULL,
   # ("invert": inversion CIs where these apply, parametric-bootstrap
   # percentile CIs otherwise). CI = FALSE is used for all goric() calls made
   # internally (e.g., by benchmark() and evSyn()), where the CIs are not needed.
-  # The state of the random number generator is restored afterwards, so that
-  # calling goric() does not change the random numbers drawn after it (and
-  # repeating the same call gives the same CIs).
+  # The random numbers drawn for these CIs do not change the state of the
+  # random number generator of the user: it is restored afterwards (see
+  # con_rng_state() in con_rng.R). Hence, with the same state before the 
+  # call, repeating the call gives the same CIs. (This is about the CIs only:
+  # with mix_weights = "boot", the level probabilities are based on random
+  # draws as well; see the argument 'seed'.)
   if (isTRUE(CI)) {
-    seed_exists <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    if (seed_exists) old_seed <- get(".Random.seed", envir = .GlobalEnv)
+    old_rng <- con_rng_state()
     ci <- tryCatch(
       goric_CI(ans, level = CI_level, method = "invert", B = CI_B),
       error = function(e) {
@@ -1171,11 +1285,7 @@ goric.default <- function(object, ..., hypotheses = NULL,
                 conditionMessage(e), "); use goric_CI() for other options.")
         NULL
       })
-    if (seed_exists) {
-      assign(".Random.seed", old_seed, envir = .GlobalEnv)
-    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      rm(".Random.seed", envir = .GlobalEnv)
-    }
+    con_rng_restore(old_rng)
     if (!is.null(ci)) {
       ans$CI <- ci
       models <- ans$result$model
@@ -1241,6 +1351,10 @@ goric.lm <- function(object, ..., hypotheses = NULL,
                      missing = "none", auxiliary = c(), emControl = list(),
                      debug = FALSE) {
 
+  if (!is.character(missing) || length(missing) != 1L || is.na(missing)) {
+    stop("\nrestriktor ERROR: the argument 'missing' should be a single character ",
+         "string: \"none\" (listwise deletion) or \"fiml\".", call. = FALSE)
+  }
   missing <- tolower(missing)
   if (missing %in% c("em", "two.stage", "twostage")) {
     message("\nrestriktor Message: the two-stage EM approach has been replaced by",
@@ -1248,7 +1362,7 @@ goric.lm <- function(object, ..., hypotheses = NULL,
     missing <- "fiml"
   }
   if (!(missing %in% c("none", "listwise", "fiml"))) {
-    stop("restriktor ERROR: missing method ", sQuote(missing),
+    stop("\nrestriktor ERROR: missing method ", sQuote(missing),
          " unknown. Choose from \"none\" (listwise deletion) or \"fiml\".", call. = FALSE)
   }
   if (missing == "listwise") {
@@ -1257,11 +1371,18 @@ goric.lm <- function(object, ..., hypotheses = NULL,
 
   objectList <- list(...)
 
-  # only one object of class lm is allowed
-  isLm <- unlist(lapply(objectList, function(x) class(x)[1] %in% c("aov", "lm", "glm", "rlm")))
-  if (sum(isLm) > 1L) {
+  # only one object of class lm is allowed (namely, 'object'), so none in '...'
+  isLm <- vapply(objectList, function(x) inherits(x, "lm"), logical(1))
+  if (sum(isLm) >= 1L) {
     stop(paste("\nrestriktor ERROR: multiple objects of class lm found, only 1 is allowed."), call. = FALSE)
   }
+  # the arguments in '...' should all be named
+  if (length(objectList) && (is.null(names(objectList)) || any(names(objectList) == ""))) {
+    stop("\nrestriktor ERROR: All arguments in ... must be named.", call. = FALSE)
+  }
+  # For a fitted model, the covariance matrix of the estimates is derived 
+  # from the model; a specified VCOV is not used.
+  objectList <- goric_drop_ignored_VCOV(objectList, "an object of class lm (incl. glm, rlm, mlm)")
 
   if (missing == "fiml") {
     if (family(object)$family != "gaussian") {
@@ -1350,6 +1471,13 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
                          standardized = FALSE,
                          debug = FALSE) {
   
+  # goric.lavaan() is exported: when it is called directly (not via goric()),
+  # the RNG state of the user is put back here (see goric())
+  if (!isTRUE(getOption("restriktor.collecting_output"))) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
+
   # Check on type and possibly change
   type <- check.type(type, class = "lavaan") 
 
@@ -1422,7 +1550,8 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
       constraints = hypotheses
     ),
     error = function(e) {
-      if (grepl("unknown label", conditionMessage(e))) {
+      # (the text of the message can be wrapped over several lines)
+      if (grepl("unknown label", gsub("\\s+", " ", conditionMessage(e)), fixed = TRUE)) {
         stop(paste0("restriktor ERROR: ", sub("^.*?ERROR: ", "", conditionMessage(e)), "\n",
                     lav_names_message), call. = FALSE)
       }
@@ -1488,10 +1617,20 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
   # message VCOV
   message.VCOV(object)
   
+  # Arguments in '...': the covariance matrix of the estimates is that of 
+  # the fitted model (a specified VCOV is not used; warning), and a 
+  # specified sample_nobs is used in the penalties (type = 'goricac')
+  # instead of the sample size of the fitted model.
+  extraArgs <- list(...)
+  extraArgs <- goric_drop_ignored_VCOV(extraArgs, "a lavaan object")
+  sample_nobs <- check_N_with_sample_nobs(lavInspect(object, what = "ntotal"), 
+                                          extraArgs$sample_nobs)
+  extraArgs$sample_nobs <- NULL
+
   objectList <- list(
     object = est$estimate[involved],                 
-    VCOV = est$VCOV[involved, involved],
-    sample_nobs = lavInspect(object, what = "ntotal"),
+    VCOV = est$VCOV[involved, involved, drop = FALSE],
+    sample_nobs = sample_nobs,
     hypotheses = hypotheses,
     comparison = comparison,
     type = type,
@@ -1501,7 +1640,6 @@ goric.lavaan <- function(object, ..., hypotheses = NULL,
   attr(objectList$object, "class_org") <- "lavaan"
   
   # Voeg extra argumenten toe aan de objectList
-  extraArgs <- list(...)
   objectList <- c(objectList, extraArgs)
 
   # number of nuisance parameters (needed for type = "goricac"), unless
@@ -1557,7 +1695,8 @@ goric.CTmeta <- function(object, ..., hypotheses = NULL,
   attr(objectList$object, "class_org") <- "CTmeta"
   
   # Voeg extra argumenten toe aan de objectList
-  extraArgs <- list(...)
+  # (a specified VCOV is not used: warning)
+  extraArgs <- goric_drop_ignored_VCOV(list(...), "a CTmeta object")
   objectList <- c(objectList, extraArgs)
   
   # Roep de goric.default functie aan met de samengestelde lijst
@@ -1582,6 +1721,11 @@ goric.rma <- function(object, ..., hypotheses = NULL,
   # Check on type and possibly change
   type <- check.type(type, class = "rma (i.e., 'rma.uni' or 'rma.mv')") 
   
+  # The argument VCOV is not used: the covariance matrix of the estimates is 
+  # that of the fitted model, vcov(object). (The argument is kept for 
+  # backward compatibility.)
+  goric_drop_ignored_VCOV(list(VCOV = VCOV), "an rma object")
+  
   # message VCOV
   message.VCOV(object)
   
@@ -1599,12 +1743,12 @@ goric.rma <- function(object, ..., hypotheses = NULL,
              "Please provide the total sample size via 'sample_nobs', or provide the ",
              "sample sizes to rma() (argument 'ni').", call. = FALSE)
       }
-      N <- sample_nobs
+      # (group sizes are summed in goric.default())
     } else {
+      # a specified sample_nobs is used instead of the sum of the 'ni'
       N <- sum(object$ni)
       sample_nobs <- check_N_with_sample_nobs(N, sample_nobs)
     }
-    sample_nobs <- N
   }
   
   # Maak de objectList aan en voeg de vereiste elementen toe
@@ -1648,11 +1792,16 @@ goric.rma <- function(object, ..., hypotheses = NULL,
 
 # Shared function for lme4 objects (lmerMod, glmerMod, nlmerMod)
 goric_merMod <- function(object, ..., hypotheses = NULL, comparison = NULL,
-                         type = "gorica", sample_nobs = NULL, debug = FALSE,
-                         class_name, nuis_fun) {
+                         type = "gorica", VCOV = NULL, sample_nobs = NULL, 
+                         debug = FALSE, class_name, nuis_fun) {
   
   # Check on type and possibly change
   type <- check.type(type, class = class_name) 
+  
+  # The argument VCOV (of the goric methods for lme4 objects) is not used: 
+  # the covariance matrix of the fixed effects is that of the fitted model, 
+  # vcov(object). (The argument is kept for backward compatibility.)
+  goric_drop_ignored_VCOV(list(VCOV = VCOV), paste0("an object of class ", class_name))
   
   # message VCOV
   message.VCOV(object)
@@ -1708,7 +1857,7 @@ goric.nlmerMod <- function(object, ..., hypotheses = NULL,
                            VCOV = NULL, sample_nobs = NULL,
                            debug = FALSE) {
   goric_merMod(object, ..., hypotheses = hypotheses, comparison = comparison,
-               type = type, sample_nobs = sample_nobs, debug = debug,
+               type = type, VCOV = VCOV, sample_nobs = sample_nobs, debug = debug,
                class_name = "nlmerMod",
                # variance components + residual variance
                nuis_fun = function() length(object@theta) + 1)
@@ -1722,7 +1871,7 @@ goric.glmerMod <- function(object, ..., hypotheses = NULL,
                            VCOV = NULL, sample_nobs = NULL,
                            debug = FALSE) {
   goric_merMod(object, ..., hypotheses = hypotheses, comparison = comparison,
-               type = type, sample_nobs = sample_nobs, debug = debug,
+               type = type, VCOV = VCOV, sample_nobs = sample_nobs, debug = debug,
                class_name = "glmerMod",
                # variance components (+ dispersion parameter, if any)
                nuis_fun = function() {
@@ -1738,7 +1887,7 @@ goric.lmerMod <- function(object, ..., hypotheses = NULL,
                           VCOV = NULL, sample_nobs = NULL,
                           debug = FALSE) {
   goric_merMod(object, ..., hypotheses = hypotheses, comparison = comparison,
-               type = type, sample_nobs = sample_nobs, debug = debug,
+               type = type, VCOV = VCOV, sample_nobs = sample_nobs, debug = debug,
                class_name = "lmerMod",
                # variance components + residual variance
                nuis_fun = function() length(object@theta) + 1)
@@ -1771,7 +1920,8 @@ goric.effectlite <- function(object, ..., hypotheses = NULL,
       constraints = hypotheses
     ),
     error = function(e) {
-      if (grepl("unknown label", conditionMessage(e))) {
+      # (the text of the message can be wrapped over several lines)
+      if (grepl("unknown label", gsub("\\s+", " ", conditionMessage(e)), fixed = TRUE)) {
         stop(paste0("restriktor ERROR: ", sub("^.*?ERROR: ", "", conditionMessage(e)), "\n",
                     ELR_names_message), call. = FALSE)
       }
@@ -1801,7 +1951,7 @@ goric.effectlite <- function(object, ..., hypotheses = NULL,
   # Maak de objectList aan en voeg de vereiste elementen toe
   objectList <- list(
     object = est[involved], #object@results@est[involved],                 
-    VCOV = object@results@vcov.def[involved, involved],
+    VCOV = object@results@vcov.def[involved, involved, drop = FALSE],
     sample_nobs = sample_nobs,
     hypotheses = hypotheses,
     comparison = comparison,
@@ -1812,7 +1962,8 @@ goric.effectlite <- function(object, ..., hypotheses = NULL,
   attr(objectList$object, "class_org") <- "effectlite" #"EffectLiteR"
   
   # Voeg extra argumenten toe aan de objectList
-  extraArgs <- list(...)
+  # (a specified VCOV is not used: warning)
+  extraArgs <- goric_drop_ignored_VCOV(list(...), "an effectlite object")
   objectList <- c(objectList, extraArgs)
   
   # number of nuisance parameters (needed for type = "goricac"), unless
@@ -1846,4 +1997,42 @@ add_nr_nuis_param <- function(objectList, type, nuis_fun) {
     }
   }
   objectList
+}
+
+
+# A covariance matrix (VCOV) that is specified together with a fitted model
+# (e.g., an lm, lavaan, lme4, or rma object) is not used: the covariance 
+# matrix of the estimates is then derived from the fitted model. A warning 
+# says so (instead of ignoring it silently) and how another covariance matrix
+# (e.g., a robust one) can be used. Returns 'args' without VCOV.
+goric_drop_ignored_VCOV <- function(args, what) {
+  if (!is.null(args[["VCOV"]])) {
+    warning("\nrestriktor WARNING: the argument 'VCOV' is ignored for ", what, 
+            ": the covariance matrix of the estimates is derived from the fitted ",
+            "model. To use another covariance matrix (e.g., a robust one), specify ",
+            "the estimates and their covariance matrix as input: ",
+            "goric(<named estimates>, VCOV = <covariance matrix>, ...).", call. = FALSE)
+  }
+  args[["VCOV"]] <- NULL
+  args
+}
+
+
+# type = 'goric' or 'goricc' for a fitted model: the log-likelihood is 
+# needed. It is not available for a glm with a quasi family (quasi, 
+# quasibinomial, quasipoisson), for which the GORICA(C) can be used.
+goric_check_loglik_available <- function(object, type) {
+  if (!(type %in% c("goric", "goricc")) || !inherits(object, "glm")) {
+    return(invisible(TRUE))
+  }
+  fam <- tryCatch(family(object)$family, error = function(e) NULL)
+  ll  <- tryCatch(as.numeric(logLik(object)), error = function(e) NA_real_)
+  if (isTRUE(startsWith(as.character(fam), "quasi")) || length(ll) != 1L || is.na(ll)) {
+    stop("\nrestriktor ERROR: type = '", type, "' needs the log-likelihood of the ",
+         "model, which is not available for a glm with family '", 
+         if (is.null(fam)) "unknown" else fam, "' (quasi-likelihood). ",
+         "Use type = 'gorica' (or 'goricac') instead, which is based on the ",
+         "estimates and their covariance matrix.", call. = FALSE)
+  }
+  invisible(TRUE)
 }

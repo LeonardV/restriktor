@@ -28,30 +28,101 @@ con_solver_lm <- function(X, y, w = NULL, Amat, bvec, meq,
   n <- dim(X)[1]
   p <- dim(X)[2]
   
-  for (i in 1:maxit) {
-    if (!is.null(w)) {
-      # weights  
-      W <- diag(w)
-      # dividing by n or (n-p-rank(meq)). Probably only needed for mlm.
-      s2 <- (t(y - X %*% matrix(b.restr, ncol = ncol(y))) %*% W %*%
-                  (y - X %*% matrix(b.restr, ncol = ncol(y)))) / (n - p)
-      yVx <- kronecker(solve(s2), t(X)) %*% W %*% as.vector(y)  
-      Dmat <- 2 * kronecker(solve(s2), t(X) %*% W %*% X)
+  if (!is.null(w)) {
+    # weights: X'WX = crossprod(sqrt(w) * X), so the weighted problem is the
+    # unweighted problem for sqrt(w) * X and sqrt(w) * y (this avoids the
+    # n x n matrix diag(w))
+    X <- sqrt(w) * X
+    y <- sqrt(w) * y
+  }
+  # one response: the residual variance s2 only scales the objective function
+  # (Dmat and dvec) and does not change the solution. It is left out of the
+  # QP, which then does not depend on the scale of the response (a very small
+  # s2, e.g., for an (almost) perfect fit or a response on a very small scale,
+  # made solve.QP() fail with 'constraints are inconsistent').
+  univariate <- ncol(y) == 1L
+  XtX <- crossprod(X)
+  # one response: the QP is also solved in rescaled parameters, b = cs * g,
+  # with cs the inverse column norms of X, and with constraint rows (and their
+  # rhs) divided by their norm (as in con_solver_gorica()). This does not
+  # change the problem, but solve.QP() wrongly reports 'constraints are
+  # inconsistent' when the predictors are on very different or very large
+  # scales (e.g., a predictor in counts next to a dummy).
+  # more than one response (mlm): the same rescaling, b = d * g, with 
+  # d = kronecker(sy, cs) and sy the residual standard deviations of the 
+  # responses (the square roots of diag(s2) of the current iteration). The QP
+  # is then solved for standardized predictors and responses: Dmat is the 
+  # kronecker product of the inverse residual correlation matrix and the 
+  # matrix of the (uncentered) correlations of the predictors. 
+  rescale <- FALSE
+  rescale_mlm <- FALSE
+  cs <- 1 / sqrt(diag(XtX))
+  Amat <- as.matrix(Amat)
+  if (all(is.finite(cs)) && all(cs > 0)) {
+    if (univariate) {
+      rescale <- TRUE
+      Amat_s  <- sweep(Amat, 2, cs, `*`)
+      rnorm_A <- sqrt(rowSums(Amat_s^2))
+      rnorm_A[rnorm_A == 0] <- 1
+      Amat_s  <- Amat_s / rnorm_A
+      bvec_s  <- bvec / rnorm_A
+      XtX_s   <- XtX * tcrossprod(cs)
     } else {
-      # no weights
-      s2 <- (t(y - X %*% matrix(b.restr, ncol = ncol(y))) %*%
-                  (y - X %*% matrix(b.restr, ncol = ncol(y)))) / (n - p)  
-      yVx <- kronecker(solve(s2), t(X)) %*% as.vector(y)  
-      Dmat <- 2 * kronecker(solve(s2), t(X) %*% X)
+      rescale_mlm <- TRUE
+      X_s     <- sweep(X, 2, cs, `*`)
+      XtX_s   <- XtX * tcrossprod(cs)
     }
-    
-    dvec <- 2 * yVx
-    
-    out.qp <- solve_QP_restriktor(Dmat = Dmat, 
-                       dvec = dvec, 
-                       Amat = t(Amat),
-                       bvec = bvec, 
-                       meq  = meq)
+  }
+  
+  for (i in 1:maxit) {
+    # dividing by n or (n-p-rank(meq)). Probably only needed for mlm.
+    s2 <- (t(y - X %*% matrix(b.restr, ncol = ncol(y))) %*%
+                (y - X %*% matrix(b.restr, ncol = ncol(y)))) / (n - p)  
+    if (univariate && rescale) {
+      out.qp <- solve_QP_restriktor(Dmat = 2 * XtX_s, 
+                                    dvec = 2 * cs * (t(X) %*% as.vector(y)), 
+                                    Amat = t(Amat_s),
+                                    bvec = bvec_s, 
+                                    meq  = meq)
+      # back to the original parameter / constraint scale
+      out.qp$solution               <- c(out.qp$solution * cs)
+      out.qp$unconstrained.solution <- c(out.qp$unconstrained.solution * cs)
+      out.qp$Lagrangian             <- out.qp$Lagrangian / rnorm_A
+    } else if (!univariate && rescale_mlm && 
+               all(is.finite(sy <- sqrt(diag(s2)))) && all(sy > 0)) {
+      # (R.inv: the inverse of the residual correlation matrix)
+      R.inv   <- solve(s2 / tcrossprod(sy))
+      d       <- kronecker(sy, cs)
+      Amat_s  <- sweep(Amat, 2, d, `*`)
+      rnorm_A <- sqrt(rowSums(Amat_s^2))
+      rnorm_A[rnorm_A == 0] <- 1
+      out.qp <- solve_QP_restriktor(
+        Dmat = 2 * kronecker(R.inv, XtX_s), 
+        dvec = 2 * kronecker(R.inv, t(X_s)) %*% as.vector(sweep(y, 2, sy, `/`)), 
+        Amat = t(Amat_s / rnorm_A),
+        bvec = bvec / rnorm_A, 
+        meq  = meq)
+      # back to the original parameter / constraint scale
+      out.qp$solution               <- c(out.qp$solution * d)
+      out.qp$unconstrained.solution <- c(out.qp$unconstrained.solution * d)
+      out.qp$Lagrangian             <- out.qp$Lagrangian / rnorm_A
+    } else {
+      if (univariate) {
+        yVx  <- t(X) %*% as.vector(y)
+        Dmat <- 2 * XtX
+      } else {
+        yVx  <- kronecker(solve(s2), t(X)) %*% as.vector(y)  
+        Dmat <- 2 * kronecker(solve(s2), XtX)
+      }
+      
+      dvec <- 2 * yVx
+      
+      out.qp <- solve_QP_restriktor(Dmat = Dmat, 
+                         dvec = dvec, 
+                         Amat = t(Amat),
+                         bvec = bvec, 
+                         meq  = meq)
+    }
     
     b.restr <- out.qp$solution
 
@@ -82,7 +153,6 @@ con_solver_rlm <- function(X, y, Amat, bvec, meq,
   b.restr <- as.vector(coef(b.unrestr))
   invW <- crossprod(X)
   Dmat <- 2 * invW
-  iact <- which(Amat %*% b.restr - bvec < 0)
   
   val <- 0 
   for (i in 1:maxit) {
@@ -109,6 +179,12 @@ con_solver_rlm <- function(X, y, Amat, bvec, meq,
   }
 
   out <- out.qp
+  # active constraints: the restrictions that hold with equality in the 
+  # solution (as in conGLM.glm()). The iact of the last QP cannot be used: it 
+  # starts in the solution and therefore reports no active constraints.
+  slack <- abs(Amat %*% b.restr - bvec)
+  iact <- which(slack < sqrt(.Machine$double.eps))
+  if (length(iact) == 0L) { iact <- 0L }
   out$iact <- iact
   
   out

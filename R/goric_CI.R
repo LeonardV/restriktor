@@ -60,7 +60,7 @@
 #     - lm (also with prior weights) and rlm: normal density with the ML
 #       variance of the residuals (as in con_loglik_lm()),
 #     - mlm: multivariate normal density with the ML covariance matrix of the
-#       residuals (note: goric() itself does not (yet) run for mlm objects),
+#       residuals,
 #     - glm: gaussian, poisson, binomial, Gamma, and inverse.gaussian family
 #       (with the ML/deviance-based dispersion as used in the glm AIC),
 #     - lm with missing = "fiml": the observed-data (multivariate normal)
@@ -266,13 +266,30 @@ goric_CI <- function(object, level = 0.95, method = c("invert", "boot", "delta",
     stop("\nrestriktor ERROR: The object should be of class 'con_goric' ",
          "(i.e., output from the goric() function).", call. = FALSE)
   }
-  if (!is.numeric(level) || length(level) != 1L || level <= 0 || level >= 1) {
-    stop("\nrestriktor ERROR: The argument 'level' should be a single number in between 0 and 1.",
-         call. = FALSE)
-  }
+  goric_CI_check_level(level)
   method   <- match.arg(method)
   approach <- match.arg(approach)
-  if (!is.null(seed)) set.seed(seed)
+  # B: number of bootstrap draws (method = "boot" or "invert"); nsim: number
+  # of Monte Carlo draws (method = "mc")
+  goric_CI_check_count(B, name = "B")
+  goric_CI_check_count(nsim, name = "nsim")
+  if (!is.numeric(tol) || length(tol) != 1L || is.na(tol) || tol < 0) {
+    stop("\nrestriktor ERROR: The argument 'tol' should be a single number >= 0.",
+         call. = FALSE)
+  }
+  # With a seed, the results are reproducible, and the state of the random
+  # number generator of the user is not changed: it is restored on exit (see 
+  # con_rng_state() in con_rng.R). Without a seed, the random numbers are 
+  # drawn from the stream of the user (as usual).
+  if (!is.null(seed)) {
+    if (!is.numeric(seed) || length(seed) != 1L || is.na(seed)) {
+      stop("\nrestriktor ERROR: The argument 'seed' should be a single number (or NULL).",
+           call. = FALSE)
+    }
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+    set.seed(seed)
+  }
 
   type   <- object$type
   res    <- object$result
@@ -507,6 +524,28 @@ goric_CI <- function(object, level = 0.95, method = c("invert", "boot", "delta",
 
 
 # -----------------------------------------------------------------------------
+# Checks of the arguments of goric_CI() (also used by goric() for its 
+# arguments CI_level and CI_B, before the analysis is run).
+goric_CI_check_level <- function(level, name = "level") {
+  if (!is.numeric(level) || length(level) != 1L || is.na(level) || 
+      level <= 0 || level >= 1) {
+    stop("\nrestriktor ERROR: The argument '", name, "' should be a single number ",
+         "in between 0 and 1 (e.g., 0.95).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# a number of draws: one whole number >= 2
+goric_CI_check_count <- function(n, name = "B") {
+  if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n != round(n) || n < 2) {
+    stop("\nrestriktor ERROR: The argument '", name, "' (number of draws) should be ",
+         "a single whole number of at least 2 (e.g., 1000).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+
+# -----------------------------------------------------------------------------
 # Constraint information (Amat, rhs, neq) per row of the result table, in the
 # parameter space of object$b.unrestr. Returns a list with, per model,
 # list(kind = "hypothesis" / "unconstrained" / "complement", Amat, rhs, neq).
@@ -537,6 +576,32 @@ goric_CI_row_specs <- function(object, models) {
   })
 }
 
+# Standardised version of the problem: the parameters are divided by their
+# standard errors (theta_s = theta / s, such that their covariance matrix 
+# becomes the correlation matrix R), the constraints become Amat S (with 
+# S = diag(s)), and each constraint row (and its rhs) is divided by its 
+# Euclidean norm. The Mahalanobis distances to the hypotheses (and whether 
+# the constraints hold) are the same as for the original problem, but the 
+# computations (solve.QP() and the numerical tolerances) do not depend on 
+# the scale of the parameters (as in con_solver_gorica(), con_solver.R).
+goric_CI_standardise <- function(theta_hat, V, specs) {
+  s <- sqrt(diag(V))
+  if (any(!is.finite(s)) || any(s <= 0)) {
+    s <- rep(1, length(theta_hat)) # cannot standardise
+  }
+  specs <- lapply(specs, function(sp) {
+    if (!is.null(sp$Amat)) {
+      A <- sweep(sp$Amat, 2, s, "*")
+      rn <- sqrt(rowSums(A^2))
+      rn[rn == 0] <- 1
+      sp$Amat <- A / rn
+      sp$rhs  <- sp$rhs / rn
+    }
+    sp
+  })
+  list(sd = s, theta_hat = theta_hat / s, V = V / tcrossprod(s), specs = specs)
+}
+
 # Pieces (Amat, rhs, neq) of the boundary of a hypothesis, used for its
 # complement: as in compute_complement_likelihood() (goric_compute_loglik_complement.R),
 # each inequality constraint in turn is set to an equality, with the other
@@ -547,8 +612,7 @@ goric_CI_complement_pieces <- function(spec) {
   keep <- apply(Amat, 1, function(x) !all(x == 0))
   Amat <- Amat[keep, , drop = FALSE]; rhs <- rhs[keep]
   if (nrow(Amat) == meq || meq > 0L) return(NULL)
-  nr <- seq_len(nrow(Amat))
-  if (meq > 0L) nr <- nr[-seq_len(meq)]
+  nr <- seq_len(nrow(Amat)) # (meq = 0 here)
   lapply(seq_along(nr), function(l) {
     idx <- c(nr[l], nr[-l])
     list(Amat = Amat[idx, , drop = FALSE], rhs = rhs[idx], neq = 1L,
@@ -587,6 +651,18 @@ goric_CI_boot <- function(object, models, B, penalty_factor = 2) {
   PT <- object$result$penalty
   const <- as.numeric(determinant(2 * pi * V, logarithm = TRUE)$modulus)
   tol <- sqrt(.Machine$double.eps)
+  # The distances are computed for the standardised parameters (see 
+  # goric_CI_standardise()), such that the results do not depend on the 
+  # scale of the parameters; the draws are made on the original scale.
+  V_org <- V; theta_org <- theta_hat
+  std <- goric_CI_standardise(theta_hat, V, specs)
+  sd_par <- std$sd; theta_hat <- std$theta_hat; V <- std$V; specs <- std$specs
+  Vinv <- solve(V)
+  for (j in seq_along(specs)) {
+    if (specs[[j]]$kind == "complement") {
+      specs[[j]]$pieces <- goric_CI_complement_pieces(specs[[j]])
+    }
+  }
 
   D_one <- function(th) {
     vapply(specs, function(sp) {
@@ -609,7 +685,8 @@ goric_CI_boot <- function(object, models, B, penalty_factor = 2) {
   if (B == 0L) {
     return(const + D_one(theta_hat) + penalty_factor * PT)
   }
-  draws <- mvtnorm::rmvnorm(B, mean = theta_hat, sigma = V)
+  draws <- mvtnorm::rmvnorm(B, mean = theta_org, sigma = V_org)
+  draws <- sweep(draws, 2, sd_par, "/")
   D <- t(apply(draws, 1, D_one))
   if (length(models) == 1L) D <- t(D)
   IC_b <- sweep(const + D, 2, penalty_factor * PT, "+")
@@ -633,6 +710,13 @@ goric_CI_invert <- function(object, models, pairs, level, B, penalty_factor = 2)
   alpha <- 1 - level
   tol <- sqrt(.Machine$double.eps)
   out <- matrix(NA_real_, nrow(pairs), 2)
+  # The computations are done for the standardised parameters (see 
+  # goric_CI_standardise()), such that the results do not depend on the 
+  # scale of the parameters; the draws are made on the original scale.
+  V_org <- V
+  std <- goric_CI_standardise(theta_hat, V, specs)
+  sd_par <- std$sd; theta_hat <- std$theta_hat; V <- std$V; specs <- std$specs
+  Vinv <- solve(V)
 
   same_constraints <- function(a, b) {
     isTRUE(all.equal(a$Amat, b$Amat, check.attributes = FALSE)) &&
@@ -676,7 +760,8 @@ goric_CI_invert <- function(object, models, pairs, level, B, penalty_factor = 2)
   }
 
   # common random numbers (the same for all pairs and all s)
-  E <- mvtnorm::rmvnorm(B, mean = rep(0, p), sigma = V)
+  E <- mvtnorm::rmvnorm(B, mean = rep(0, p), sigma = V_org)
+  E <- sweep(E, 2, sd_par, "/")
 
   done <- list()
   for (j in seq_len(nrow(pairs))) {

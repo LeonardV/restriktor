@@ -1,18 +1,10 @@
 # =============================================================================
-# Tests: goric() - alle klassen en type-varianten
+# Tests: goric() - all classes and type variants
 # goric.lm, goric.glm (via lm), goric.numeric, goric.lavaan,
-# type = goric/gorica/goricc/goricac, penalty_factor, comparison varianten
+# type = goric/gorica/goricc/goricac, penalty_factor, comparison variants
 # =============================================================================
-# Zorg dat vereiste imports beschikbaar zijn in het huidige library-pad
-# for (pkg in c("lavaan", "mvtnorm", "tmvtnorm", "quadprog", "norm")) {
-#   if (!requireNamespace(pkg, quietly = TRUE)) install.packages(pkg)
-# }
 
-# # Laad het restriktor package vanuit broncode
-# setwd("/Workspace/Users/l.vanbrabant@ggdwestbrabant.nl/restriktor")
-# devtools::load_all(".")
-
-# --- Gedeelde testdata ---
+# --- Shared test data ---
 
 set.seed(123)
 n <- 90
@@ -26,7 +18,7 @@ fit_lm     <- lm(y ~ -1 + group, data = df_test)
 fit_lm_int <- lm(y ~ group, data = df_test)
 fit_glm    <- glm(y ~ -1 + group, family = gaussian, data = df_test)
 
-# Schattingen voor gorica
+# Estimates for gorica
 est_3 <- c(x1 = 5.0, x2 = 3.0, x3 = 1.0)
 VCOV_3 <- diag(c(0.04, 0.04, 0.04))
 
@@ -35,10 +27,10 @@ VCOV_2 <- matrix(c(0.05, 0.01, 0.01, 0.05), 2, 2)
 
 
 # =============================================================================
-# goric.lm: type = "goric" (standaard)
+# goric.lm: type = "goric" (default)
 # =============================================================================
 
-test_that("goric.lm type='goric' werkt met 1 hypothese", {
+test_that("goric.lm type='goric' works with 1 hypothesis", {
   result <- goric(fit_lm, type = "goric",
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_s3_class(result, "con_goric")
@@ -46,18 +38,18 @@ test_that("goric.lm type='goric' werkt met 1 hypothese", {
   expect_equal(nrow(result$result), 2)
 })
 
-test_that("goric.lm type='goric' met model met intercept", {
+test_that("goric.lm type='goric' with a model with intercept", {
   result <- goric(fit_lm_int, type = "goric",
                   hypotheses = list(H1 = "group2 > 0; group3 > group2"))
   expect_s3_class(result, "con_goric")
 })
 
-test_that("goric.lm type='goricc' (small sample correctie)", {
+test_that("goric.lm type='goricc' (small-sample correction)", {
   result <- goric(fit_lm, type = "goricc",
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_s3_class(result, "con_goric")
   expect_equal(result$type, "goricc")
-  # goricc penalty moet groter zijn dan goric penalty
+  # the goricc penalty must be larger than the goric penalty
   res_goric  <- goric(fit_lm, type = "goric",
                       hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_true(result$result$penalty[1] >= res_goric$result$penalty[1] - 1e-6)
@@ -68,7 +60,7 @@ test_that("goric.lm type='goricc' (small sample correctie)", {
 # goric.lm: type = "gorica" / "goricac"
 # =============================================================================
 
-test_that("goric.lm type='gorica' werkt (approximatie)", {
+test_that("goric.lm type='gorica' works (approximation)", {
   result <- goric(fit_lm, type = "gorica",
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_s3_class(result, "con_goric")
@@ -76,7 +68,7 @@ test_that("goric.lm type='gorica' werkt (approximatie)", {
   expect_equal(result$type, "gorica")
 })
 
-test_that("goric.lm type='goricac' werkt (small sample approximatie)", {
+test_that("goric.lm type='goricac' works (small-sample approximation)", {
   result <- goric(fit_lm, type = "goricac",
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_s3_class(result, "con_goric")
@@ -88,14 +80,14 @@ test_that("goric.lm type='goricac' werkt (small sample approximatie)", {
 # goric.glm (via gaussian GLM)
 # =============================================================================
 
-test_that("goric.glm type='goric' werkt", {
+test_that("goric.glm type='goric' works", {
   result <- goric(fit_glm, type = "goric",
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_s3_class(result, "con_goric")
   expect_equal(nrow(result$result), 2)
 })
 
-test_that("goric.glm meerdere hypothesen met unconstrained", {
+test_that("goric.glm several hypotheses with the unconstrained", {
   result <- goric(fit_glm, type = "goric",
                   hypotheses = list(H1 = "group1 > group2 > group3",
                                     H2 = "group1 = group2 = group3"))
@@ -103,7 +95,7 @@ test_that("goric.glm meerdere hypothesen met unconstrained", {
   expect_true("unconstrained" %in% result$result$model)
 })
 
-test_that("goric.glm ware hypothese krijgt hoogste gewicht", {
+test_that("goric.glm the true hypothesis gets the highest weight", {
   result <- goric(fit_glm, type = "goric",
                   hypotheses = list(H_correct = "group1 > group2 > group3",
                                     H_reverse = "group3 > group2 > group1"))
@@ -115,17 +107,17 @@ test_that("goric.glm ware hypothese krijgt hoogste gewicht", {
 
 
 # =============================================================================
-# goric.numeric: gorica type-varianten
+# goric.numeric: gorica type variants
 # =============================================================================
 
-test_that("goric.numeric gorica 2D probleem", {
+test_that("goric.numeric gorica 2D problem", {
   result <- goric(est_2, VCOV = VCOV_2, type = "gorica",
                   hypotheses = list(H1 = "a > b"))
   expect_s3_class(result, "con_goric")
   expect_equal(nrow(result$result), 2)
 })
 
-test_that("goric.numeric gorica met gecorreleerde VCOV", {
+test_that("goric.numeric gorica with a correlated VCOV", {
   vcov_corr <- matrix(c(0.1, 0.05, 0.02,
                          0.05, 0.1, 0.03,
                          0.02, 0.03, 0.1), 3, 3)
@@ -136,7 +128,7 @@ test_that("goric.numeric gorica met gecorreleerde VCOV", {
   expect_equal(sum(result$result[[wt_col]]), 1, tolerance = 1e-6)
 })
 
-test_that("goric.numeric goricac met sample_nobs", {
+test_that("goric.numeric goricac with sample_nobs", {
   result <- goric(est_3, VCOV = VCOV_3, type = "goricac",
                   sample_nobs = 90, nr_nuis_param = 1,
                   hypotheses = list(H1 = "x1 > x2 > x3"))
@@ -152,7 +144,7 @@ test_that("goric.numeric goricac met sample_nobs", {
 # penalty_factor parameter
 # =============================================================================
 
-test_that("goric penalty_factor = 1 (AIC-achtig)", {
+test_that("goric penalty_factor = 1 (AIC-like)", {
   res_pf1 <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                     penalty_factor = 1, comparison = "none",
                     hypotheses = list(H1 = "x1 > x2 > x3"))
@@ -160,14 +152,14 @@ test_that("goric penalty_factor = 1 (AIC-achtig)", {
                     penalty_factor = 2, comparison = "none",
                     hypotheses = list(H1 = "x1 > x2 > x3"))
 
-  # Zelfde loglik, maar goric = -2*ll + pf*PT
+  # Same loglik, but goric = -2*ll + pf*PT
   expect_equal(res_pf1$result$loglik[1], res_pf2$result$loglik[1])
   expect_equal(res_pf1$result$penalty[1], res_pf2$result$penalty[1])
-  # IC waarde verschilt door penalty_factor
+  # the IC value differs because of penalty_factor
   expect_true(res_pf1$result$gorica[1] < res_pf2$result$gorica[1])
 })
 
-test_that("goric penalty_factor = 0 geeft alleen -2*loglik", {
+test_that("goric penalty_factor = 0 gives only -2*loglik", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   penalty_factor = 0, comparison = "none",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
@@ -175,7 +167,7 @@ test_that("goric penalty_factor = 0 geeft alleen -2*loglik", {
   expect_equal(result$result$gorica[1], expected_ic, tolerance = 1e-8)
 })
 
-test_that("goric penalty_factor = 3 (BIC-achtig)", {
+test_that("goric penalty_factor = 3 (BIC-like)", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   penalty_factor = 3, comparison = "none",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
@@ -183,7 +175,7 @@ test_that("goric penalty_factor = 3 (BIC-achtig)", {
   expect_equal(result$result$gorica[1], expected_ic, tolerance = 1e-8)
 })
 
-test_that("goric penalty_factor wordt opgeslagen in output", {
+test_that("goric penalty_factor is stored in the output", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   penalty_factor = 2.5,
                   hypotheses = list(H1 = "x1 > x2 > x3"))
@@ -192,10 +184,10 @@ test_that("goric penalty_factor wordt opgeslagen in output", {
 
 
 # =============================================================================
-# comparison varianten: uitgebreid
+# comparison variants: extended
 # =============================================================================
 
-test_that("goric comparison='complement' met >1 hypothese wordt unconstrained", {
+test_that("goric comparison='complement' with >1 hypothesis becomes unconstrained", {
   expect_warning(
     result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                     comparison = "complement",
@@ -204,9 +196,26 @@ test_that("goric comparison='complement' met >1 hypothese wordt unconstrained", 
     "unconstrained"
   )
   expect_true("unconstrained" %in% result$result$model)
+  expect_equal(result$result$model, c("H1", "H2", "unconstrained"))
+  expect_equal(result$comparison, "unconstrained")
+  # Reference values. The estimates (5, 3, 1) are in agreement with H1, so the
+  # log-likelihood of H1 is that of the unconstrained hypothesis: the normal
+  # density at its mode. Under H2 (x2 = x3) both estimates become 2: 
+  # -0.5 * (1^2 + 1^2) / 0.04 = -25 lower.
+  ll_unc <- -1.5 * log(2 * pi) - 0.5 * log(det(VCOV_3))
+  expect_equal(result$result$loglik, ll_unc + c(0, -25, 0), tolerance = 1e-6)
+  # Penalties: H1 is a simple order of 3 independent estimates with equal
+  # variances (level probabilities 1/3, 1/2, 1/6: 1/3 + 2/2 + 3/6 = 11/6); H2
+  # has 2 free parameters, of which one is bounded from one side (2 - 1/2);
+  # unconstrained: 3 parameters.
+  expect_equal(result$result$penalty, c(11 / 6, 1.5, 3), tolerance = 1e-3)
+  expect_equal(result$result$gorica,
+               -2 * result$result$loglik + 2 * result$result$penalty, tolerance = 1e-10)
+  w <- exp(-0.5 * result$result$gorica)
+  expect_equal(result$result$gorica.weights, w / sum(w), tolerance = 1e-10)
 })
 
-test_that("goric comparison='none' met 1 hypothese", {
+test_that("goric comparison='none' with 1 hypothesis", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   comparison = "none",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
@@ -217,10 +226,10 @@ test_that("goric comparison='none' met 1 hypothese", {
 
 
 # =============================================================================
-# Complexe hypothesen: gedefinieerde parameters, abs(), haakjes
+# Complex hypotheses: defined parameters, abs(), parentheses
 # =============================================================================
 
-test_that("goric.numeric met gedefinieerde parameter (:=)", {
+test_that("goric.numeric with a defined parameter (:=)", {
   est_4 <- c(a = 3, b = 2, c = 1, d = 0.5)
   vcov_4 <- diag(4) * 0.04
   result <- goric(est_4, VCOV = vcov_4, type = "gorica",
@@ -228,15 +237,15 @@ test_that("goric.numeric met gedefinieerde parameter (:=)", {
   expect_s3_class(result, "con_goric")
 })
 
-test_that("goric.numeric met gelijkheid en ongelijkheid gecombineerd", {
+test_that("goric.numeric with an equality and an inequality combined", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   hypotheses = list(H1 = "x1 > x2; x2 = x3"))
   b_restr <- coef(result)
-  # x2 moet gelijk zijn aan x3 in H1 rij
+  # x2 must equal x3 in the H1 row
   expect_equal(b_restr[1, "x2"], b_restr[1, "x3"], tolerance = 1e-4)
 })
 
-test_that("goric.numeric met meerdere ongelijkheden op zelfde parameter", {
+test_that("goric.numeric with several inequalities on the same parameter", {
   est_4 <- c(a = 5, b = 3, c = 4, d = 1)
   vcov_4 <- diag(4) * 0.05
   result <- goric(est_4, VCOV = vcov_4, type = "gorica",
@@ -247,21 +256,22 @@ test_that("goric.numeric met meerdere ongelijkheden op zelfde parameter", {
 
 
 # =============================================================================
-# goric.lm met mix_weights opties
+# goric.lm with mix_weights options
 # =============================================================================
 
-test_that("goric.lm met mix_weights = 'boot'", {
+test_that("goric.lm with mix_weights = 'boot'", {
+  skip_on_cran()   # takes more than a second
   result <- goric(fit_lm, type = "goric",
                   mix_weights = "boot", seed = 42,
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_s3_class(result, "con_goric")
-  # Boot gewichten
+  # Boot weights
   wt_method <- attr(result$objectList[[1]]$wt.bar, "method")
   expect_equal(wt_method, "boot")
 })
 
-test_that("goric.lm met mix_weights = 'none'", {
-  # mix_weights = 'none' zou een fout moeten geven want penalty kan niet berekend worden
+test_that("goric.lm with mix_weights = 'none'", {
+  # mix_weights = 'none' should give an error because the penalty cannot be computed
   expect_error(
     goric(fit_lm, type = "goric",
           mix_weights = "none",
@@ -272,10 +282,10 @@ test_that("goric.lm met mix_weights = 'none'", {
 
 
 # =============================================================================
-# Grote dataset / meer parameters
+# Large data set / more parameters
 # =============================================================================
 
-test_that("goric.numeric met 5 parameters", {
+test_that("goric.numeric with 5 parameters", {
   est_5 <- c(p1 = 10, p2 = 8, p3 = 6, p4 = 4, p5 = 2)
   vcov_5 <- diag(5) * 0.1
   result <- goric(est_5, VCOV = vcov_5, type = "gorica",
@@ -287,16 +297,16 @@ test_that("goric.numeric met 5 parameters", {
 
 
 # =============================================================================
-# goric: output print en summary
+# goric: output of print and summary
 # =============================================================================
 
-test_that("goric summary methode werkt", {
+test_that("goric summary method works", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
   expect_output(summary(result), "gorica|GORICA|restriktor")
 })
 
-test_that("goric print methode werkt", {
+test_that("goric print method works", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
   expect_output(print(result), "gorica|GORICA|restriktor")
@@ -304,10 +314,10 @@ test_that("goric print methode werkt", {
 
 
 # =============================================================================
-# goric: type-consistentie (goric vs gorica op zelfde data)
+# goric: type consistency (goric vs gorica on the same data)
 # =============================================================================
 
-test_that("goric en gorica op zelfde lm: ordening van gewichten is consistent", {
+test_that("goric and gorica on the same lm: the ordering of the weights is consistent", {
   res_goric  <- goric(fit_lm, type = "goric",
                       hypotheses = list(H1 = "group1 > group2 > group3",
                                         H2 = "group3 > group2 > group1"))
@@ -317,7 +327,7 @@ test_that("goric en gorica op zelfde lm: ordening van gewichten is consistent", 
   wt_goric  <- grep("weights", names(res_goric$result),  value = TRUE)[1]
   wt_gorica <- grep("weights", names(res_gorica$result), value = TRUE)[1]
 
-  # Beide moeten H1 (correcte ordening) hoger wegen dan H2
+  # Both must give H1 (the correct ordering) a higher weight than H2
   w_goric  <- res_goric$result[[wt_goric]]
   w_gorica <- res_gorica$result[[wt_gorica]]
   names(w_goric)  <- res_goric$result$model
@@ -332,7 +342,7 @@ test_that("goric en gorica op zelfde lm: ordening van gewichten is consistent", 
 # Edge cases
 # =============================================================================
 
-test_that("goric met scalaire VCOV (1 parameter)", {
+test_that("goric with a scalar VCOV (1 parameter)", {
   est_1 <- c(mu = 5.0)
   vcov_1 <- matrix(0.1, 1, 1)
   result <- goric(est_1, VCOV = vcov_1, type = "gorica",
@@ -340,20 +350,20 @@ test_that("goric met scalaire VCOV (1 parameter)", {
   expect_s3_class(result, "con_goric")
 })
 
-test_that("goric met VCOV als scalar getal", {
+test_that("goric with VCOV as a scalar number", {
   est_1 <- c(mu = 5.0)
   result <- goric(est_1, VCOV = 0.1, type = "gorica",
                   hypotheses = list(H1 = "mu > 0"))
   expect_s3_class(result, "con_goric")
 })
 
-test_that("goric met restrictie die al voldaan is", {
-  # x1=5 > x2=3 > x3=1 al voldaan, geen projectie nodig
+test_that("goric with a restriction that is already satisfied", {
+  # x1=5 > x2=3 > x3=1 already satisfied, no projection needed
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   comparison = "none",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
   b <- coef(result)[1, ]
-  # Schattingen moeten ongewijzigd zijn (gebruik [[ ]] voor scalar extractie)
+  # The estimates must be unchanged (use [[ ]] to extract a scalar)
   expect_equal(b[["x1"]], 5.0, tolerance = 1e-6)
   expect_equal(b[["x2"]], 3.0, tolerance = 1e-6)
   expect_equal(b[["x3"]], 1.0, tolerance = 1e-6)

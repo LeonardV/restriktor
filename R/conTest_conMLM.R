@@ -18,12 +18,8 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
   if(!(type %in% c("A","B","global"))) {
     stop("restriktor ERROR: type must be \"A\", \"B\", or \"global\"")
   }
-  if(!(boot %in% c("no", "residual", "model.based", "parametric"))) {
-    stop("restriktor ERROR: boot method unknown.")
-  }
-  if (boot == "residual") {
-    boot <- "model.based"
-  }
+  # check boot method ("residual" is an alias for "model.based")
+  boot <- con_test_boot(boot)
   
   # original model
   model.org <- object$model.org
@@ -47,9 +43,13 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
   Amat <- object$constraints
   bvec <- object$rhs
   meq  <- object$neq
-  control <- c(object$control, control)
-  # remove duplicated elements from control list
-  control <- control[!duplicated(control)]
+  # entries of the user take precedence (matched by name)
+  control <- con_test_control(object$control, control)
+  # check neq.alt and the number of bootstrap draws
+  con_test_check_neq_alt(meq.alt, meq)
+  if (boot != "no") {
+    con_test_check_R(R)
+  }
   # get tolerance for control if exists
   tol <- ifelse(is.null(control$tol), sqrt(.Machine$double.eps), control$tol)
   
@@ -61,35 +61,14 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
   # check for intercept                                          
   intercept <- any(attr(terms(model.org), "intercept"))
   if (type == "global") {
-    # the parameter vector stacks the coefficients of the responses; build
-    # the global null per response (every response has its own intercept)
-    pk <- nrow(b.unrestr)
-    if (intercept) { 
-      AmatG1 <- cbind(rep(0, (pk - 1)), diag(rep(1, pk - 1)))
-    } else {
-      AmatG1 <- diag(1, pk)
-      for (i in 1:pk) {
-        AmatG1[i,i-1] <- -1
-      }
-      AmatG1 <- AmatG1[-1,,drop = FALSE]
-    }
-    AmatG <- kronecker(diag(ncol(b.unrestr)), AmatG1)
-    AmatX <- AmatG %*% (diag(rep(1, p)) - t(Amat) %*%            
-                          MASS::ginv(Amat %*% t(Amat)) %*% Amat)
-    
-    if (all(abs(AmatX) < tol)) { 
-      type <- "A"
-      attr(type, "type.org") <- "global"
-    } else {
-      # remove all rows with only zeros
-      AmatX  <- AmatX[!rowSums(abs(AmatX) < tol) == p,, drop = FALSE]
-      rAmatX <- GaussianElimination(t(AmatX), tol = tol)
-      AmatX  <- AmatX[rAmatX$pivot,, drop = FALSE]
-    }
-    AmatG <- rbind(AmatX, Amat)
-    bvecG <- c(rep(0, nrow(AmatX)), bvec)
-    attr(Amat, "Amat.global") <- AmatG
-    attr(bvec, "bvec.global") <- bvecG
+    con.global <- con_test_global(Amat, bvec, p = p, intercept = intercept, 
+                                  tol = tol,
+                                  nresp = ncol(b.unrestr))
+    type  <- con.global$type
+    Amat  <- con.global$Amat
+    bvec  <- con.global$bvec
+    AmatG <- con.global$AmatG
+    bvecG <- con.global$bvecG
   }
   
   if (type == "global") {  
@@ -102,7 +81,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                                   control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     b.eqrestr <- matrix(b.eqrestr, ncol = ncol(y))
       colnames(b.eqrestr) <- cnames
       rownames(b.eqrestr) <- rnames
@@ -124,7 +103,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                                   control$absval),
                                maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                   control$maxit))$qp$solution
-    b.eqrestr[abs(b.eqrestr) < tol] <- 0L
+    b.eqrestr <- con_zap_small(b.eqrestr, vcov(model.org), control$tol)
     b.eqrestr <- matrix(b.eqrestr, ncol = ncol(y))
       colnames(b.eqrestr) <- cnames
       rownames(b.eqrestr) <- rnames
@@ -163,7 +142,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                                         control$absval),
                                      maxit     = ifelse(is.null(control$maxit), 1e04, 
                                                         control$maxit))$qp$solution
-        b.restr.alt[abs(b.restr.alt) < tol] <- 0L
+        b.restr.alt <- con_zap_small(b.restr.alt, vcov(model.org), control$tol)
         b.restr.alt <- matrix(b.restr.alt, ncol = ncol(y))
           colnames(b.restr.alt) <- cnames
           rownames(b.restr.alt) <- rnames
@@ -226,6 +205,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                          R        = R, 
                                          p.distr  = p.distr,
                                          seed     = seed, 
+                                         control  = control,
                                          verbose  = verbose)
   } else if (boot == "model.based") {
     pvalue <- con_pvalue_boot_model_based(object, 
@@ -235,6 +215,7 @@ conTestLRT.conMLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 
                                           meq.alt  = meq.alt,
                                           R        = R, 
                                           seed     = seed, 
+                                          control  = control,
                                           verbose  = verbose)
   } else {
     pvalue <- as.numeric(NA)

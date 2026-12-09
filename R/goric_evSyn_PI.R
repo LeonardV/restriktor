@@ -59,10 +59,22 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
          "(i.e., output from the evSyn() function).", call. = FALSE)
   }
   type <- match.arg(type)
-  if (!is.numeric(level) || length(level) != 1L || level <= 0 || level >= 1) {
+  if (!is.numeric(level) || length(level) != 1L || is.na(level) || level <= 0 || level >= 1) {
     stop("\nrestriktor ERROR: The argument 'level' should be a single number in between 0 and 1.",
          call. = FALSE)
   }
+  .evSyn_check_count(B, "B", min = 2L, what = "the number of bootstrap draws")
+  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || is.na(seed))) {
+    stop("\nrestriktor ERROR: The argument 'seed' should be a single number (or NULL).", call. = FALSE)
+  }
+  if (!is.null(n_new) && (!is.numeric(n_new) || length(n_new) != 1L || is.na(n_new) || n_new <= 0)) {
+    stop("\nrestriktor ERROR: The argument 'n_new' should be a single positive number (or NULL).", 
+         call. = FALSE)
+  }
+  # The state of the random number generator of the user is restored on exit 
+  # (also when 'seed' is used), see con_rng_state().
+  old_rng <- con_rng_state()
+  on.exit(con_rng_restore(old_rng), add = TRUE)
   type_ev <- object$type_ev
   models  <- colnames(object$LL_m)
   if (is.null(models)) models <- colnames(object$Cumulative_GORICA_weights)
@@ -118,7 +130,7 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
       bound <- .evSyn_PI_bound(same, d, tol)
       # a hypothesis and its complement (without equalities) are not nested:
       # no bound, even if all analyses happen to lie on one side
-      if (!.evSyn_PI_can_be_bounded(object, models[b], models[k])) {
+      if (!.evSyn_PI_can_be_bounded(object, models[b], models[k], models)) {
         bound$side <- NA_character_; same[] <- FALSE
       }
       # truncate only if at least one analysis is at the ceiling (otherwise
@@ -159,9 +171,7 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
   S <- length(goric_list)   # number of studies (also with clusters of studies)
   if (!is.null(seed)) set.seed(seed)
   # the stored LL_m / PT_m follow the (possibly re-)ordered studies; the goric
-  # objects are stored in the input order
-  ord <- object$order_studies
-  if (is.null(ord) || length(ord) != S) ord <- seq_len(S)
+  # objects are stored in the input order (and these are used below)
   LL_in <- t(vapply(goric_list, function(g) g$result$loglik, numeric(M)))
   PT_in <- t(vapply(goric_list, function(g) g$result$penalty, numeric(M)))
 
@@ -188,7 +198,6 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
     unname(goric_CI_boot(goric_list[[s]], models_g[[s]], B = B, penalty_factor = pf))
   })
 
-  tq <- stats::qt(probs, df = S - 2)
   het <- vector("list", length(kk_all))
   n_med <- if (per_obs) stats::median(n_s) else 1   # median sample size (for I^2 and tau on the ratio scale)
   for (i in seq_along(kk_all)) {
@@ -204,7 +213,7 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
     bound <- .evSyn_PI_bound(same, dB, tol)
     # a hypothesis and its complement (without equalities) are not nested:
     # no bound (and no ceiling), even if all studies lie well inside one of them
-    if (!.evSyn_PI_can_be_bounded(object, models[b], models[k])) {
+    if (!.evSyn_PI_can_be_bounded(object, models[b], models[k], models)) {
       bound$side <- NA_character_; same[] <- FALSE
     }
     n_u <- n_s
@@ -314,7 +323,12 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
               heterogeneity_sd = tryCatch(
                 .evSyn_signed_distance_het(goric_list, best = models[b], models = models, n_s = n_s,
                                            per_obs = per_obs, cl_info = cl_info, B = B, pf = pf, tol = tol),
-                error = function(e) NULL))
+                error = function(e) {
+                  message("\nrestriktor Message: The heterogeneity measures based on the signed distance ",
+                          "of the estimates to ", sQuote(models[b]), " could not be computed (", 
+                          trimws(conditionMessage(e)), "); these are left out ($heterogeneity_sd is NULL).")
+                  NULL
+                }))
   class(out) <- "evSyn_PI"
   out
 }
@@ -328,7 +342,11 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
 # the complement is the unconstrained hypothesis, in which the hypothesis is
 # nested. All other pairs (e.g., versus the unconstrained hypothesis, or with
 # Heq) are left to the empirical check in .evSyn_PI_bound().
-.evSyn_PI_can_be_bounded <- function(object, m1, m2) {
+# The hypotheses can be specified per study (and can thus differ between the 
+# studies, e.g., in the names of the parameters or in their constraints), so 
+# the number of equalities is determined per study: a structural bound is 
+# only possible when the hypothesis contains an equality in every study.
+.evSyn_PI_can_be_bounded <- function(object, m1, m2, models = NULL) {
   is_compl <- function(m) grepl("^complement$", m, ignore.case = TRUE)
   if (is_compl(m1) == is_compl(m2)) return(TRUE)
   h <- if (is_compl(m1)) m2 else m1
@@ -336,12 +354,19 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
   # equality restrictions in the hypothesis (from the goric objects, if any)
   g <- object$goric_studies
   if (!is.null(g) && length(g) > 0L) {
-    neq <- g[[1]]$neq
-    if (!is.null(neq)) {
+    pos <- if (is.null(models)) NA_integer_ else match(h, models)
+    has_eq <- vapply(g, function(g_s) {
+      neq <- g_s$neq
+      if (is.null(neq)) return(FALSE)
+      # the name of the hypothesis in this study (the hypotheses of the 
+      # studies are combined per position; their names can differ)
+      h_s <- if (!is.na(pos)) as.character(g_s$result$model)[pos] else h
       n_h <- if (!is.null(names(neq)) && h %in% names(neq)) neq[[h]] else
-        neq[[setdiff(seq_along(neq), match("Heq", names(neq)))[1]]]
-      if (isTRUE(n_h > 0)) return(TRUE)
-    }
+        if (!is.null(names(neq)) && !is.na(h_s) && h_s %in% names(neq)) neq[[h_s]] else
+          neq[[setdiff(seq_along(neq), match("Heq", names(neq)))[1]]]
+      isTRUE(n_h > 0)
+    }, logical(1))
+    if (all(has_eq)) return(TRUE)
   }
   FALSE
 }
@@ -376,22 +401,37 @@ evSyn_PI <- function(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
 .evSyn_signed_distance_het <- function(goric_list, best, models, n_s, per_obs, cl_info = NULL,
                                        B = 1000L, pf = 2, tol = 1e-8) {
   S <- length(goric_list)
-  hyps <- goric_list[[1]]$hypotheses_usr
-  sgn <- 1
-  hb <- hyps[[best]]
-  if (is.null(hb)) {
+  # The best hypothesis as specified in study s. The hypotheses can be 
+  # specified per study (e.g., with other names of the parameters, or other 
+  # constraints, reflecting the same theory), so the hypothesis of each study 
+  # itself is used (not that of the first study for all studies). The 
+  # hypotheses of the studies are combined per position (see evSyn()), so the 
+  # best hypothesis is found via its position in the set ('models'); the 
+  # names of the hypotheses in the goric objects can differ from 'models'.
+  pos_best <- match(best, models)
+  best_hypo_study <- function(g) {
+    hyps <- g$hypotheses_usr
+    mods <- as.character(g$result$model)
+    name_s <- if (!is.na(pos_best) && pos_best <= length(mods)) mods[pos_best] else best
+    hb <- if (!is.null(names(hyps)) && name_s %in% names(hyps)) hyps[[name_s]] else 
+      if (!is.null(names(hyps)) && best %in% names(hyps)) hyps[[best]] else NULL
+    if (!is.null(hb)) return(list(hb = hb, sgn = 1))
     # best hypothesis is a failsafe hypothesis
-    if (tolower(best) == "complement" && length(hyps) == 1L) {
-      hb <- hyps[[1]]; sgn <- -1          # distance to the complement = minus that to H1
-    } else {
-      return(NULL)                        # unconstrained: no informative hypothesis
+    if (tolower(name_s) == "complement" && length(hyps) == 1L) {
+      return(list(hb = hyps[[1]], sgn = -1))   # distance to the complement = minus that to H1
     }
+    NULL                                      # unconstrained: no informative hypothesis
+  }
+  hb_list <- lapply(goric_list, best_hypo_study)
+  if (any(vapply(hb_list, is.null, logical(1)))) {
+    return(NULL)
   }
   sd_s <- s_obs <- numeric(S)
   for (s in seq_len(S)) {
     g <- goric_list[[s]]
+    hb <- hb_list[[s]]$hb; sgn <- hb_list[[s]]$sgn
     gc <- suppressMessages(suppressWarnings(
-      goric(g$b.unrestr, VCOV = g$VCOV, hypotheses = list(Hb = hb), comparison = "complement",
+      goric_keep_rng(g$b.unrestr, VCOV = g$VCOV, hypotheses = list(Hb = hb), comparison = "complement",
             type = "gorica", penalty_factor = pf, posthoc = FALSE)))
     LL <- gc$result$loglik; PT <- gc$result$penalty
     D  <- LL[1] - LL[2]

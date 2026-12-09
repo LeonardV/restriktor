@@ -1,16 +1,8 @@
 # =============================================================================
-# Tests: print() en summary() methoden voor alle klassen
+# Tests: print() and summary() methods for all classes
 # =============================================================================
-# Zorg dat vereiste imports beschikbaar zijn in het huidige library-pad
-# for (pkg in c("lavaan", "mvtnorm", "tmvtnorm", "quadprog", "norm")) {
-#   if (!requireNamespace(pkg, quietly = TRUE)) install.packages(pkg)
-# }
 
-# # Laad het restriktor package vanuit broncode
-# setwd("/Workspace/Users/l.vanbrabant@ggdwestbrabant.nl/restriktor")
-# devtools::load_all(".")
-
-# --- Gedeelde testdata ---
+# --- Shared test data ---
 
 set.seed(123)
 n <- 60
@@ -27,36 +19,36 @@ VCOV_3 <- diag(c(0.04, 0.04, 0.04))
 # print.con_goric / summary.con_goric
 # =============================================================================
 
-test_that("print.con_goric: werkt voor gorica", {
+test_that("print.con_goric: works for gorica", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
   expect_output(print(result), "restriktor")
 })
 
-test_that("print.con_goric: werkt voor goric met lm", {
+test_that("print.con_goric: works for goric with lm", {
   result <- goric(fit_lm, type = "goric",
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   expect_output(print(result), "restriktor")
 })
 
-test_that("summary.con_goric: werkt voor gorica", {
+test_that("summary.con_goric: works for gorica", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
   expect_output(summary(result), "restriktor")
 })
 
-test_that("summary.con_goric: werkt voor goric met meerdere hypothesen", {
+test_that("summary.con_goric: works for goric with several hypotheses", {
   result <- goric(fit_lm, type = "goric",
                   hypotheses = list(H1 = "group1 > group2 > group3",
                                     H2 = "group1 > group2 = group3"))
   expect_output(summary(result), "restriktor")
 })
 
-test_that("summary.con_goric: toont ratio-tabel", {
+test_that("summary.con_goric: shows the ratio table", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   hypotheses = list(H1 = "x1 > x2 > x3",
                                     H2 = "x3 > x2 > x1"))
-  # Summary moet ratio informatie bevatten
+  # The summary must contain the ratio information
   out <- capture.output(summary(result))
   expect_true(any(grepl("ratio|weight|Ratio", out)))
 })
@@ -66,7 +58,7 @@ test_that("summary.con_goric: toont ratio-tabel", {
 # coef.con_goric
 # =============================================================================
 
-test_that("coef.con_goric: retourneert matrix met geschatte coëfficiënten", {
+test_that("coef.con_goric: returns a matrix with the estimated coefficients", {
   result <- goric(est_3, VCOV = VCOV_3, type = "gorica",
                   hypotheses = list(H1 = "x1 > x2 > x3"))
 
@@ -80,12 +72,12 @@ test_that("coef.con_goric: retourneert matrix met geschatte coëfficiënten", {
 # print.restriktor / summary.restriktor
 # =============================================================================
 
-test_that("print.restriktor: werkt voor conLM", {
+test_that("print.restriktor: works for conLM", {
   fit_con <- restriktor(fit_lm, constraints = "group1 > group2 > group3")
   expect_output(print(fit_con), "restriktor|Constraints")
 })
 
-test_that("summary.restriktor: toont coëfficiënten", {
+test_that("summary.restriktor: shows the coefficients", {
   fit_con <- restriktor(fit_lm, constraints = "group1 > group2 > group3")
   out <- capture.output(summary(fit_con))
   expect_true(any(grepl("group1|group2|group3|Coefficients|coef", out)))
@@ -96,7 +88,7 @@ test_that("summary.restriktor: toont coëfficiënten", {
 # coef.restriktor / logLik.restriktor / model.matrix.restriktor
 # =============================================================================
 
-test_that("coef.restriktor: retourneert benoemde vector", {
+test_that("coef.restriktor: returns a named vector", {
   fit_con <- restriktor(fit_lm, constraints = "group1 > group2 > group3")
   b <- coef(fit_con)
   expect_true(is.numeric(b))
@@ -104,14 +96,14 @@ test_that("coef.restriktor: retourneert benoemde vector", {
   expect_true("group1" %in% names(b))
 })
 
-test_that("logLik.restriktor: retourneert numerieke loglikelihood", {
+test_that("logLik.restriktor: returns a numeric log-likelihood", {
   fit_con <- restriktor(fit_lm, constraints = "group1 > group2 > group3")
   ll <- logLik(fit_con)
   expect_true(is.numeric(ll))
   expect_true(is.finite(ll))
 })
 
-test_that("model.matrix.restriktor: retourneert designmatrix", {
+test_that("model.matrix.restriktor: returns the design matrix", {
   fit_con <- restriktor(fit_lm, constraints = "group1 > group2 > group3")
   mm <- model.matrix(fit_con)
   expect_true(is.matrix(mm))
@@ -123,7 +115,7 @@ test_that("model.matrix.restriktor: retourneert designmatrix", {
 # print.conTest
 # =============================================================================
 
-test_that("print.conTest: werkt voor conTestF", {
+test_that("print.conTest: works for conTestF", {
   fit_con <- restriktor(fit_lm, constraints = "group1 > group2 > group3")
   ct <- conTest(fit_con)
   expect_output(print(ct), "Type A|Type B|F-bar|p-value")
@@ -134,7 +126,7 @@ test_that("print.conTest: werkt voor conTestF", {
 # print.evSyn / summary.evSyn
 # =============================================================================
 
-test_that("print.evSyn: werkt", {
+test_that("print.evSyn: works", {
   est1 <- c(x1 = 5, x2 = 3)
   est2 <- c(x1 = 4, x2 = 2)
   VCOV1 <- diag(c(0.1, 0.1))
@@ -154,7 +146,7 @@ test_that("print.evSyn: werkt", {
 # print.benchmark
 # =============================================================================
 
-test_that("print.benchmark: werkt voor benchmark object", {
+test_that("print.benchmark: works for a benchmark object", {
   result <- goric(fit_lm, type = "goric",
                   hypotheses = list(H1 = "group1 > group2 > group3"))
   bm <- benchmark(result, model_type = "means", iter = 10)
@@ -166,7 +158,7 @@ test_that("print.benchmark: werkt voor benchmark object", {
 # print.goric_ICw
 # =============================================================================
 
-test_that("print.goric_ICw: werkt", {
+test_that("print.goric_ICw: works", {
   ic_vals <- c(model1 = 10, model2 = 12)
   result <- calculate_IC_weights(ic_vals)
   expect_output(print(result), "weight|Weight")

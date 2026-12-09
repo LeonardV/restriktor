@@ -3,6 +3,8 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
   if (!(inherits(x, "conTest"))) {
     stop("x must be of class \"conTest\"")
   }
+  # the object is returned invisibly
+  x.org <- x
   
   if (length(x) > 5) {
     type <- x$type  
@@ -23,12 +25,29 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
   #cat("\nRestriktor: restricted hypothesis tests (", rdf, "residual degrees of freedom ):\n")
   cat("\nRestriktor: restricted hypothesis tests: \n")
   
-  if (!("C" %in% names(x))) {
-    if (boot %in% c("parametric", "model.based")) {
-      cat("( Number of successful bootstrap draws:", R,")\n")
+  # the tests are based on a mixture of F-distributions or on the bootstrap
+  boot.used <- !is.null(boot) && boot %in% c("parametric", "model.based")
+  if (boot.used) {
+    # (the type C test is not bootstrapped; the number of draws is stored
+    #  with the p-value of the other tests)
+    if (is.null(R)) {
+      for (i in seq_along(x)) {
+        if (is.list(x[[i]]) && !is.null(attr(x[[i]]$pvalue, "R"))) {
+          R <- attr(x[[i]]$pvalue, "R")
+          break
+        }
+      }
     }
-  } else {
+    cat("( Number of successful bootstrap draws:", R,")\n")
+  }
+  if ("C" %in% names(x)) {
     cat("\n")
+  }
+  dist.txt <- if (boot.used) {
+    paste0("the ", if (boot == "parametric") "parametric" else "model-based", 
+           " bootstrap")
+  } else {
+    "a mixture of F-distributions"
   }
   
   if (!inherits(model.org, "glm")) {
@@ -79,7 +98,7 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     if (!is.null(x$global)) {
       cat("\nGlobal test: H0: all parameters are restricted to be equal (==)\n", 
           "        vs. HA: at least one inequality restriction is strictly true (>)\n")
-      cat("       Test statistic: ", sprintf("%.4f", x$global$Ts), ",   p-value: ", 
+      cat("       Test statistic: ", con_fmt_Ts(x$global$Ts), ",   p-value: ", 
           if (!is.na(x$global$pvalue) && x$global$pvalue < 1e-04) { 
             "<0.0001"
           } else if (!is.na(x$global$pvalue)) { 
@@ -92,7 +111,7 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     if (!is.null(x$A)) {
       cat("Type A test: H0: all restrictions are equalities (==)", "\n", 
           "        vs. HA: at least one inequality restriction is strictly true (>)\n")
-      cat("       Test statistic: ", sprintf("%.4f", x$A$Ts), ",   p-value: ", 
+      cat("       Test statistic: ", con_fmt_Ts(x$A$Ts), ",   p-value: ", 
           if (!is.na(x$A$pvalue) && x$A$pvalue < 1e-04) { 
             "<0.0001"
           } else if (!is.na(x$A$pvalue)) { 
@@ -111,7 +130,7 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
             "        vs. HA: at least one restriction is violated (<),", 
             "\n                  some equality restrictions are maintained\n")
       }
-      cat("       Test statistic: ", sprintf("%.4f", x$B$Ts), ",   p-value: ", 
+      cat("       Test statistic: ", con_fmt_Ts(x$B$Ts), ",   p-value: ", 
           if (!is.na(x$B$pvalue) && x$B$pvalue < 1e-04) { 
             "<0.0001"
           } else if (!is.na(x$B$pvalue)) { 
@@ -124,8 +143,8 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     if (!is.null(x$joint)) {
       cat("Joint Type A and Type B test (Wolak, 1989, Theorem 1):\n",
           "        joint tail probability under H0: Rb = r (least favorable null)\n")
-      cat("       Pr[Type B >= ", sprintf("%.4f", x$joint$Ts.B),
-          ", Type A >= ", sprintf("%.4f", x$joint$Ts.A), "]:   p-value: ",
+      cat("       Pr[Type B >= ", con_fmt_Ts(x$joint$Ts.B),
+          ", Type A >= ", con_fmt_Ts(x$joint$Ts.A), "]:   p-value: ",
           if (!is.na(x$joint$pvalue) && x$joint$pvalue < 1e-04) {
             "<0.0001"
           } else if (!is.na(x$joint$pvalue)) {
@@ -138,7 +157,7 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     if (!is.null(x$C)) {
       cat("Type C test: H0: at least one restriction is false or active (==)",
           "\n", "        vs. HA: all restrictions are strictly true (>)\n")
-      cat("       Test statistic: ", sprintf("%.4f", x$C$Ts), ",   p-value: ", 
+      cat("       Test statistic: ", con_fmt_Ts(x$C$Ts), ",   p-value: ", 
           if (!is.na(x$C$pvalue) && x$C$pvalue < 1e-04) { 
             "<0.0001"
           } else if (!is.na(x$C$pvalue)) { 
@@ -147,13 +166,13 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
             as.numeric(NA)
           }, "\n\n", sep = "")
       cat("Note: Type C test is based on a t-distribution (one-sided),", 
-          "\n      all other tests are based on a mixture of F-distributions.\n\n")
+          paste0("\n      all other tests are based on ", dist.txt, ".\n\n"))
     } else {
       if (inherits(x[[1]]$model.org, "mlm")) {
-        cat("Note: All tests are based on a mixture of F-distributions", 
+        cat("Note: All tests are based on", dist.txt, 
             "\n      (Type C test is not (yet) available for object of class mlm.)\n\n")  
       } else {
-        cat("Note: All tests are based on a mixture of F-distributions", 
+        cat("Note: All tests are based on", dist.txt, 
             "\n      (Type C test is not applicable because of equality restrictions.)\n\n")
       }
     }
@@ -168,11 +187,11 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     df.bar <- attr(x$pvalue, "df.bar")
     
     if (!is.na(x$pvalue)) {
-      out.test <- c(sprintf("%.4f", x$Ts), 
+      out.test <- c(con_fmt_Ts(x$Ts), 
                     if (x$pvalue < 1e-04) { "<0.0001" } 
                     else { sprintf("%.4f", x$pvalue) })  
     } else {
-      out.test <- c(sprintf("%.4f", x$Ts), as.numeric(NA)) 
+      out.test <- c(con_fmt_Ts(x$Ts), as.numeric(NA)) 
     }
     names(out.test)[1] <- sprintf(" %s%s", x$test,"-test statistic")
     names(out.test)[2] <- sprintf("%s", "p-value")
@@ -269,6 +288,17 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
                     print.gap = 2, quote = FALSE)
     }
   }
+  
+  invisible(x.org)
+}
+
+
+# format a test statistic with 4 decimals; a statistic that is zero up to
+# rounding error (e.g., -1e-14) is not printed as "-0.0000".
+con_fmt_Ts <- function(Ts) {
+  out <- sprintf("%.4f", Ts)
+  out[out == "-0.0000"] <- "0.0000"
+  out
 }
 
 

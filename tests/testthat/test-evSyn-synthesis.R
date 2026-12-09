@@ -126,6 +126,7 @@ test_that("escalc-type data: a single-outcome study after a multi-outcome study 
 # leave1studyout()
 # -----------------------------------------------------------------------------
 test_that("leave1studyout() equals re-running evSyn() without that study", {
+  skip_on_cran()   # takes more than a second
   for (tev in c("added", "equal", "average")) {
     r <- fit_ev(type_ev = tev, study_weights = sw_ev, order_studies = "descending")
     l1 <- leave1studyout(r)
@@ -181,6 +182,7 @@ test_that("variability: geometric mean, ER, and SR", {
 })
 
 test_that("conclusion: two steps with a failsafe; assumption text without a failsafe", {
+  skip_on_cran()   # takes more than a second
   # by default (variability = FALSE), no variability section in print and summary
   expect_false(any(grepl("^Conclusion \\(incl. variability", capture.output(print(summary(fit_ev()))))))
   expect_false(any(grepl("^Variability over", capture.output(print(fit_ev())))))
@@ -243,6 +245,7 @@ test_that("evSyn(..., CI = TRUE) adds CIs and leaves the random number generator
 })
 
 test_that("CIs for goric objects as input", {
+  skip_on_cran()   # takes about half a second or more
   set.seed(42)
   fits <- lapply(1:3, function(i) {
     n <- 60; g <- factor(rep(1:3, each = n / 3)); y <- c(0, .3, .6)[g] + rnorm(n)
@@ -286,6 +289,7 @@ test_that("evSyn_forest() returns a ggplot with the study-specific and final rat
 # Centered bootstrap, scientific notation, prior weights
 # -----------------------------------------------------------------------------
 test_that("evSyn_CI(): boot_type 'auto' uses the centered bootstrap from 5 studies onwards", {
+  skip_on_cran()   # takes about half a second or more
   r5 <- fit_ev()                                   # 5 studies
   ci5 <- evSyn_CI(r5, B = 100, seed = 1)
   expect_identical(ci5$boot_type, "centered")
@@ -364,6 +368,7 @@ test_that("priorICweights_study = TRUE gives the earlier behaviour (prior in the
 # Prediction interval, average-approach CIs, dependent studies
 # -----------------------------------------------------------------------------
 test_that("evSyn_PI() gives a prediction interval (per observation, ceiling, average)", {
+  skip_on_cran()   # takes more than a second
   r <- fit_ev(study_sample_nobs = rep(100, S_ev))
   pi <- evSyn_PI(r, B = 200, seed = 1)
   expect_s3_class(pi, "evSyn_PI")
@@ -407,6 +412,7 @@ test_that("evSyn_CI() for the average approach: rho, between-analysis SDs", {
 })
 
 test_that("dependent studies: two-level synthesis (cluster) and RVE", {
+  skip_on_cran()   # takes more than a second
   cl <- c(1, 1, 2, 3, 3)
   r  <- fit_ev()
   rc <- suppressMessages(fit_ev(cluster = cl))
@@ -434,6 +440,7 @@ test_that("dependent studies: two-level synthesis (cluster) and RVE", {
 })
 
 test_that("multiple imputation (MI = TRUE): average results, Rubin's rules for the CIs", {
+  skip_on_cran()   # takes about half a second or more
   ra  <- fit_ev(type_ev = "average")
   rmi <- suppressMessages(fit_ev(type_ev = "average", MI = TRUE, CI = TRUE))
   expect_true(isTRUE(rmi$MI))
@@ -450,6 +457,7 @@ test_that("multiple imputation (MI = TRUE): average results, Rubin's rules for t
 })
 
 test_that("evSyn_PI(): heterogeneity measures (tau, I2, Q) on the per-observation scale", {
+  skip_on_cran()   # takes about half a second or more
   r <- fit_ev(study_sample_nobs = c(50, 100, 100, 200, 400))
   pi <- evSyn_PI(r, B = 200, seed = 1)
   h <- pi$heterogeneity
@@ -463,6 +471,7 @@ test_that("evSyn_PI(): heterogeneity measures (tau, I2, Q) on the per-observatio
 })
 
 test_that("evSyn_PI(): heterogeneity based on the signed distance uses all studies", {
+  skip_on_cran()   # takes about half a second or more
   r <- fit_ev(study_sample_nobs = rep(100, S_ev))
   pi <- evSyn_PI(r, B = 200, seed = 1)
   hs <- pi$heterogeneity_sd
@@ -520,6 +529,7 @@ test_that("evSyn_PI: no truncation for a hypothesis versus its complement", {
 })
 
 test_that("evSyn_forest(): two-level synthesis shows one row per cluster with its studies", {
+  skip_on_cran()   # takes more than a second
   skip_if_not_installed("ggplot2")
   set.seed(7)
   S <- 6
@@ -539,4 +549,43 @@ test_that("evSyn_forest(): two-level synthesis shows one row per cluster with it
   # the cluster ratio equals the ratio of the cluster-level weights in the two-level synthesis
   lr <- ev$LL_m[, "H1"] - ev$LL_m[, ncol(ev$LL_m)] - (ev$PT_m[, "H1"] - ev$PT_m[, ncol(ev$PT_m)])
   expect_equal(unname(cl$ratio), unname(exp(lr)))
+})
+
+
+# --- tests moved here from the former fix-round test files -------------------
+
+# --- evSyn_CI(): joint case bootstrap (type_ev = "average") --------------------------
+
+test_that("evSyn_CI(): joint case bootstrap with data and fit_fun", {
+  set.seed(10)
+  n <- 120
+  dat <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n))
+  dat$y <- .4 * dat$x1 + .2 * dat$x2 + .1 * dat$x3 + rnorm(n)
+  fit_fun <- function(d) {
+    m1 <- lm(y ~ x1 + x2, data = d)
+    m2 <- lm(y ~ x1 + x2 + x3, data = d)
+    lapply(list(m1, m2), function(m)
+      list(est = coef(m)[c("x1", "x2")], VCOV = vcov(m)[c("x1", "x2"), c("x1", "x2")]))
+  }
+  fits <- fit_fun(dat)
+  ev <- suppressMessages(evSyn(lapply(fits, `[[`, "est"), VCOV = lapply(fits, `[[`, "VCOV"),
+                               hypotheses = list(H1 = "x1 > x2 > 0"), type_ev = "average"))
+  ci <- evSyn_CI(ev, data = dat, fit_fun = fit_fun, B = 50, seed = 1)
+  expect_true(ci$joint)
+  expect_identical(ci$n_failed, 0L)
+  expect_true(all(ci$weights$lower <= ci$weights[[2]] + 1e-12))
+  expect_true(all(ci$weights$upper >= ci$weights[[2]] - 1e-12))
+  expect_output(print(ci), "joint case bootstrap")
+  # the final values equal those of evSyn
+  expect_equal(unname(ci$IC[[2]]), unname(ev$Cumulative_GORICA["Final", ]), tolerance = 1e-8)
+  # checks
+  expect_error(evSyn_CI(ev, data = dat), "both 'data'")
+  ev_add <- suppressMessages(evSyn(lapply(fits, `[[`, "est"), VCOV = lapply(fits, `[[`, "VCOV"),
+                                   hypotheses = list(H1 = "x1 > x2 > 0")))
+  expect_error(evSyn_CI(ev_add, data = dat, fit_fun = fit_fun), "type_ev = 'average'")
+  bad_fun <- function(d) fit_fun(d)[1]
+  expect_error(evSyn_CI(ev, data = dat, fit_fun = bad_fun, B = 5), "one element per analysis")
+  # fit_fun that does not reproduce the estimates: warning
+  other_fun <- function(d) lapply(fit_fun(d), function(f) { f$est <- f$est + 1; f })
+  expect_warning(evSyn_CI(ev, data = dat, fit_fun = other_fun, B = 5, seed = 1), "does not render")
 })

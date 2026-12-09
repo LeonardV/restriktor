@@ -204,13 +204,24 @@ goric_add_complement <- function(ans, add_Hc, hypotheses, objectnames,
   )
   complement_run <- do.call(goric.default, complement_args)
 
-  compl_row <- complement_run$result[complement_run$result$model == "complement", , drop = FALSE]
+  # The row of the complement is selected by its name (not by position). It 
+  # is called 'unconstrained' when the reference hypothesis contains at least 
+  # one equality constraint: its complement is then the unconstrained 
+  # hypothesis (see goric.default()).
+  compl_label <- intersect(c("complement", "unconstrained"), 
+                           as.character(complement_run$result$model))[1L]
+  if (is.na(compl_label)) {
+    stop("\nrestriktor ERROR: the complement of ", sQuote(ref_name), 
+         " (add_Hc) could not be determined.", call. = FALSE)
+  }
+  compl_row <- complement_run$result[complement_run$result$model == compl_label, , drop = FALSE]
   nameCompl <- paste0("Complement of ", ref_name)
   compl_row$model <- nameCompl
 
   # drop any implicit safeguard row (unconstrained) and keep just the
   # num_hypotheses user-specified rows, then append the complement row
-  main_rows <- ans$result[seq_len(num_hypotheses), c("model", "loglik", "penalty", type)]
+  main_rows <- ans$result[match(objectnames, as.character(ans$result$model)), 
+                          c("model", "loglik", "penalty", type)]
   compl_row <- compl_row[, c("model", "loglik", "penalty", type)]
   names(compl_row) <- names(main_rows)
   df <- rbind(main_rows, compl_row)
@@ -247,9 +258,7 @@ goric_add_complement <- function(ans, add_Hc, hypotheses, objectnames,
 
   df$loglik.weights  <- model_comparison_metrics$loglik_weights
   df$penalty.weights <- model_comparison_metrics$penalty_weights
-  df$goric.weights   <- model_comparison_metrics$goric_weights
-  names(df)[4] <- type
-  names(df)[7] <- paste0(type, ".weights")
+  df[[paste0(type, ".weights")]] <- model_comparison_metrics$goric_weights
   rownames(df) <- NULL
 
   ans$result   <- df
@@ -267,7 +276,7 @@ goric_add_complement <- function(ans, add_Hc, hypotheses, objectnames,
 
   # append the complement's restricted-coefficient row (already computed
   # by the complement sub-call, including any def.function() columns)
-  compl_coef_row <- complement_run$ormle$b.restr["complement", , drop = FALSE]
+  compl_coef_row <- complement_run$ormle$b.restr[compl_label, , drop = FALSE]
   main_coefs <- ans$ormle$b.restr[objectnames, , drop = FALSE]
   all_cols <- union(colnames(main_coefs), colnames(compl_coef_row))
   pad <- function(m) {

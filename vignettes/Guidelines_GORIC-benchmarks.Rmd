@@ -45,18 +45,19 @@ options(width = 120) # width console output
 #library(pak) 
 #pak::pak("LeonardV/restriktor")
 ##pak::pkg_install("LeonardV/restriktor")
-#
-# The benchmark() function described here is that of restriktor version 0.7, 
-# which is currently available from GitHub (branch 'Branch_Rebec') and will in the near future be on CRAN:
-#pak::pak("LeonardV/restriktor@Branch_Rebec") # TO DO delete when newest version on CRAN
 library(restriktor) # for goric function
-```
 
-<!-- Done: number of iterations (see 'Number of iterations'); default null for model_type = "asymp" is now 'No inequalities' (restricted least squares, i.e., Johnston & DiNardo formula); for model_type = "means" it is still 'No effect' (ES = 0). -->
+# ggplot2 is a suggested package (needed for the plots of the benchmarks):
+# the plots are only made when it is installed
+has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
+# remark in the text when a plot cannot be shown
+no_plot_note <- if (has_ggplot2) "" else 
+  "*Note: the R package ggplot2 is not installed. Therefore, the code for the plot is shown but not run, and the plot is not available.*"
+```
 
 
 # Introduction
-To aid qualifying or labeling the height/size of support for the preferred hypothesis, one can inspect case-specific benchmarks for i) the GORIC(A) weights and ii)  the ratio of GORIC(A) weights of the preferred hypothesis versus the other hypotheses in the set. This is especially helpful when you found support for one hypothesis, as opposed to support for the overlap or a boundary/border of two or more hypotheses (see 'Guidelines_output_GORIC'). These GORIC(A) weights benchmarks can also help in noticing support for overlap (if you forgot to check the fit values), since the benchmarks will show that there is maximum/bounded support; as will be exemplified below in Example 2.
+To aid qualifying or labeling the height/size of support for the preferred hypothesis, one can inspect case-specific benchmarks for i) the GORIC(A) weights and ii)  the ratio of GORIC(A) weights of the preferred hypothesis versus the other hypotheses in the set. This is especially helpful when you found support for one hypothesis, as opposed to support for the overlap or a boundary/border of two or more hypotheses (see the vignette 'Guidelines_GORIC_output'). These GORIC(A) weights benchmarks can also help in noticing support for overlap (if you forgot to check the fit values), since the benchmarks will show that there is maximum/bounded support; as will be exemplified below in Example 2.
 
 The benchmarks are based on (user-specified) sets of population parameter values (as is also used in a power analysis when performing a null hypothesis test). For an ANOVA, the set of population parameter values can be obtained by specifying a population effect size (i.e., Cohen's $f$) and a specific ratio of population means (which by default is the ratio of sample means, that is, the ratio of means found in the data). For all types of statistical models (including ANOVA), one can specify the set of population parameter values themselves.  
 We advise on using a null as a reference population, that is, assuming that one or more equalities (instead of the hypothesized inequalities) hold true in the population. Then, you obtain insight in how (un)likely your results are when one or more equalities are true. The extremer your finding, the more support for your informative, theory-based, inequality-constrained hypothesis.  
@@ -81,17 +82,6 @@ If the benchmarks show a maximum/bounded support (see below in Example 2), then 
 ### Labelling
 
 We are not in favor of cut-off points (or 'surrounding anchors'), but we need them when we want to label the height of support via the benchmarks, we propose the following:
-
-<!-- Small, medium, and large feedback effects were operationally defined as the 25th, 50th, and 75th percentiles of the empirical distribution, and benchmark values were defined as surrounding anchors (Bosco et al., 2015; Orth et al., 2022), rather than cut-off values (i.e., lower bounds). -->
-
-<!-- Ik heb even het 2022 artikel opgezocht van Orth et al (bijlage), zij hebben heel specifiek benchmarks voor (random intercept) cross lagged panel models gedefinieerd. -->
-<!-- Maar ze stellen ook: -->
-<!-- "We operationalized small, medium, and large effects as the 25th, 50th, and 75th percentile of the distribution of effect sizes, following the procedures used in prior studies on empirical benchmarks for effect sizes (e.g., Brydges, 2019; Gignac & Szodorai, 2016; Kinney et al., 2020; Lovakov & Agadullina, 2021). Moreover, we conceptualized these benchmarks as surrounding anchors (Bosco et al., 2015), not as cutoff values (i.e., minimum values)." -->
-
-<!-- Ze halen dus nog andere bronnen aan dan Bosco et al (2015).  -->
-<!-- Misschien zijn dan inderdaad die 3 percentielen de waardes voor een benchmark? -->
-
-
 
 |Benchmark (percentile)  |Height support                  |
 |:-----------------------|:-------------------------------|
@@ -135,8 +125,7 @@ One can overrule this by using the `pop_es` or `pop_est` argument, respectively;
 
 
 ### Number of iterations
-<!-- TO DO delete this remark when the newest version of restriktor is on CRAN -->
-*Note: What is described here holds for restriktor version 0.7, which is currently available from GitHub (branch 'Branch_Rebec'; see the R code at the top of this file) and will be on CRAN in the near future. In earlier versions, the default number of iterations was fixed at 1000.*  
+*Note: What is described here holds from restriktor version 0.7 on. In earlier versions, the default number of iterations was fixed at 1000.*  
 
 The benchmarks are based on drawing data (more specifically, estimates) from each of the specified populations, and calculating the GORIC(A) (weights, loglik weights, ratios, etc.) for each draw. The number of draws (iterations) per population is set by `iter`:
 
@@ -207,7 +196,7 @@ The printed benchmark output (by default, `output_type = "rgw"`) consists of the
 - *Percentiles distributions*: per population, the sample value (i.e., the value based on your data) and the percentiles of the benchmark distribution (by default, the 5th, 35th, 50th, 65th, and 95th; these can be changed when running the benchmarks via `quant`, or afterwards when printing or plotting via `percentiles`).  
 
 - *Percentile & overlap comparisons*: per population,  
-  * the percentile of the sample value within that population's benchmark distribution (e.g., 100 means that the sample value is larger than all benchmark values for that population);  
+  * the percentile of the sample value within that population's benchmark distribution (i.e., the percentage of benchmark values that are smaller than or equal to the sample value; e.g., 100 means that the sample value is at least as large as all benchmark values for that population);  
   * the percentile of the median of the reference population ('Observed', if present) within that population's benchmark distribution. This shows how much the distributions differ (in terms of location);  
   * the overlap coefficient of that population's benchmark distribution with that of the reference population, ranging from 0 (no overlap at all) to 1 (fully overlapping). For ratios of weights, it is computed on the log scale (since the ratios can span many orders of magnitude), as is denoted in the column header;  
   * the hypothesis rate (only for ratios of GORIC(A) weights, `output_type = "rgw"`): how often the preferred hypothesis is supported (i.e., its ratio of GORIC(A) weights is larger than a threshold, by default 1) if this population were true, with this sample size. This can be seen as the power to support the preferred hypothesis (see Example 1). It is not printed for the null population ('No effect' or 'No inequalities').  
@@ -226,14 +215,12 @@ We will look at
 - an ANOVA example where we evaluate two overlapping hypotheses, namely $H_1: \mu_1 > \mu_2 > \mu_3$ and $H_2: \mu_1 > \mu_2, \ \mu_3$, together with the unconstrained, and $H_1$ is true (and thus the others are as well, but they are not the most parsimonious one).
 
 
-<!-- - a SEM example. -->
-<!-- TO DO pas aan als wel SEM example! -->
 Later on (in another section), we will also discuss the following example:  
 
 - an ANOVA example where we evaluate $H_1: \mu_1 > \mu_2 > \mu_3$ versus its complement, and the border $\mu_1 = \mu_2 > \mu_3$ is true. Notably, here, both hypotheses are true, $H_1$ is the most parsimonious one, and we want to conclude that the border is true. 
 
 
-For a description of interpreting GORIC(A) output, see 'Guidelines_output_GORIC' (https://github.com/rebeccakuiper/Tutorials).
+For a description of interpreting GORIC(A) output, see the vignette 'Guidelines_GORIC_output' (to open it, run `vignette("Guidelines_GORIC_output", package = "restriktor")`; see also https://github.com/rebeccakuiper/Tutorials).
 
 
 ### Example 1 (ANOVA): $H_1$ vs its complement
@@ -244,13 +231,9 @@ n.coef <- 3 # Number of dummy variables (model without intercept)
 mu <- rep(0, n.coef)
 intercept <- 0
 
-f <- .25 #c(0, .1, .25, .4) # According to Cohen 1992
-#f2 = r2 / (1-r2) -> r2 = f2 - f2*r2 -> (1-f2)*r2 = f2
-#r2 <- f^2 / (1-f^2)
-# NB correspondeert niet met: 0, .02, .15, .35
-# Voor nu zo laten, lijken wel goede voorbeelden
+f <- .25 # population effect size (Cohen's f): medium, according to Cohen (1992)
 
-samplesize <- 3*40 # c(40, 40, 40) - geeft fout in restr, data ms dan gek? # 40 - geeft nu ineens 40 in totaal 
+samplesize <- 3*40 # total sample size: 40 observations per group
 b.ratios <- c(3,2,1)
 
 sample <- NULL
@@ -303,10 +286,10 @@ results_1c <- goric(fit, hypotheses = list(H1))
 results_1c
 ```
 So, we find that $H_1: \mu_1 > \mu_2 > \mu_3$ is 
-`r round(results_1c$result[1,7], 2)` $/$ `r round(results_1c$result[2,7], 2)` 
+`r round(results_1c$result$goric.weights[1], 3)` $/$ `r round(results_1c$result$goric.weights[2], 3)` 
 $\approx$ 
-`r round(results_1c$result[1,7] / results_1c$result[2,7], 2)` 
-times more supported than its complement. But how much is that? How can we label that amount of relative support (for this study)?
+`r round(results_1c$result$goric.weights[1] / results_1c$result$goric.weights[2], 2)` 
+times more supported than its complement (where the ratio is based on the unrounded weights). But how much is that? How can we label that amount of relative support (for this study)?
 
 We can use benchmarks to label the amount of relative support found. The benchmark function will give (by default) the distribution of the relative support for our hypothesis assuming a population as in our data set ('Observed'). The distribution is depicted in a plot, and the percentiles of that distribution are shown in a table. This provides more insight into the (un)certainty in the amount of relative support. Additionally, we can compare this distribution to other ones, assuming other populations. The default is to compare it to a null distribution, here (since we use the default `model_type = "asymp"`) the 'No inequalities' distribution, assuming that the inequalities in $H_1$ are equalities, that is, that the three means are the same (so, assuming a null population).
 This is demonstrated and explained next.
@@ -320,26 +303,21 @@ benchmarks_1c <- benchmark(results_1c) # default number of iterations (iter = NU
 ```{r, message = TRUE, warning = FALSE}
 #benchmarks_1c # use in R file
 print(benchmarks_1c, color = FALSE) # use in Rmd file, since Rmd cannot deal with colored text
+```
+```{r, message = TRUE, warning = FALSE, eval = has_ggplot2}
 plot(benchmarks_1c) 
 ```
-Note that the benchmark function shows a message regarding the number of iterations; see the 'Number of iterations' subsection above.
-<!-- TO DO RMK loglik lijken close, maar loglik.weights niet... Kan dus ws heel misleidend zijn... -->
-<!-- TO DO RMK: om eens naar te kijken: -->
-<!-- Als n = 40 ipv 3*40=120: -->
-<!-- TO DO hier is plot niet zo convincing als dat cut-offs zeggen.... -->
-<!-- TO DO nu liggen loglik dichtbij elkaar!!! -->
-<!-- Is dat al de reden voor de plot? Dan dus extra indicatie... check andere vb'n hieronder ook. -->
-<!-- TO DO end  --> 
+`r no_plot_note`
 
-<!-- NB ALS means = T dan wordt gorica gebruikt en dan wijkt (vooralsnog) de sample value net af, doordat die dan net ook verschillen door verschil gebruik delen door N vs N-1 in de cov mx! -->
+Note that the benchmark function shows a message regarding the number of iterations; see the 'Number of iterations' subsection above.
 
 
 From the `goric` output, you can conclude i) that there is support for $H_1: \mu_1 > \mu_2 > \mu_3$ and ii) that $H_1$ is 
-`r round(results_1c$result[1,7], 2)` $/$ `r round(results_1c$result[2,7], 2)` 
+`r round(results_1c$result$goric.weights[1], 3)` $/$ `r round(results_1c$result$goric.weights[2], 3)` 
 $\approx$ 
-`r round(results_1c$result[1,7] / results_1c$result[2,7], 2)` 
-times more supported than its complement. The probability that $H_1$ is not the best is 
-`r round(100*benchmarks_1c$error_prob_pref_hypo, 2)`% (namely, the goric.weight for the complement of $H_1$, which is also given in the benchmark output by `$error_prob_pref_hypo`, that is, the `Error probability Preferred Hypothesis vs. complement`). This already gives insight into the (un)certainty and, therefore, helps in qualifying the results. Additionally, the benchmarks can help:
+`r round(results_1c$result$goric.weights[1] / results_1c$result$goric.weights[2], 2)` 
+times more supported than its complement (where the ratio is based on the unrounded weights). The probability that $H_1$ is not the best is 
+`r round(100*results_1c$result$goric.weights[2], 2)`% (namely, the goric.weight for the complement of $H_1$). This error probability is also given in the benchmark output (by `$error_prob_pref_hypo`, that is, the `Error probability Preferred Hypothesis vs. Complement`). There, it is `r round(100*benchmarks_1c$error_prob_pref_hypo, 2)`%, which differs somewhat from the value in the `goric` output, since the benchmarks are based on the GORICA and not the GORIC (see also the footnote in the next paragraph). This already gives insight into the (un)certainty and, therefore, helps in qualifying the results. Additionally, the benchmarks can help:
 
 Based on the benchmarks, you can check how plausible your finding is (given the assumed population parameters and given the sample size).
 If you want to compare your results with the situation in which one or more equalities hold true, use a null population (here, the 'No inequalities' population, in which the three means are equal). Then, you obtain insight into how (un)likely / how extreme your finding (based on inequalities) is.^[Note that the benchmarks are based on the GORICA, not GORIC. Therefore, in case you used the GORIC, the reported sample value in the benchmark output may differ somewhat from your finding (in the goric output). For those interested: The GORIC uses the log-likelihood of the model, in which the residual variance is re-estimated under each hypothesis; while the GORICA uses a normal approximation of it, based on the estimates and their (fixed) covariance matrix.]
@@ -370,10 +348,11 @@ hypo_rate_2$hypothesis_rate[[2]]
   
   
 Notably, the gray line in the plot denotes a ratio of GORIC(A) weights of 1, which means that the support for both hypotheses is equal. In that case, you would be indecisive. The reason to plot this line is to remember that a ratio of GORIC(A) weights ranges from 0 to infinity, where 0 to 1 denotes the same support as 1 to infinity for the opposite comparison (e.g., a support of 0.2 for $H_1$ versus $H_c$ is the same as a support of 1/0.2=5 for $H_c$ versus $H_1$).  
-One can, for visibility, apply a log10 transformation to the x-axis, by using `log_scale = TRUE':
-```{r, message = TRUE, warning = FALSE}
+One can, for visibility, apply a log10 transformation to the x-axis, by using `log_scale = TRUE`:
+```{r, message = TRUE, warning = FALSE, eval = has_ggplot2}
 plot(benchmarks_1c, log_scale = TRUE)  
 ```
+`r no_plot_note`
 
 Notably, the x-axis is transformed, not the ratio values themselves.
 In this way, the distribution of the ratios is probably less skewed, since ratios of 0 to 1 have the same space on the x-axis as 1 to infinity does.
@@ -389,10 +368,6 @@ For now, we assume that the loglik values are not close.
 In the data generation, we used a ratio of population means of 3:2:1; implying that $H_1$ is correct. More specifically, we used population mean values of approximately 0.92, 0.61, and 0.31. This implies that Cohen's $f$ is .25; thus, there is a medium population effect size (which are in the same order as hypothesized). We then sampled 40 observations for each of the three groups, ran an ANOVA (with three groups), and applied the GORIC. Note that Cohen (1992) suggests that a minimum group size of 52 is needed to find a medium effect when doing null hypothesis testing.  
 Notably, the sample/observed effect size is .411 (with sample means of 1.12, 0.51, and 0.25), which can be seen as a high effect size. This also explains why we, despite the medium population effect size, find tremendous support for our hypothesis.  
 When we would sample more observations, the GORIC(A) weight for $H_1$ converges to 1 (denoting full support for $H_1$). Note that the benchmarks for the GORIC(A) weight for $H_1$ will remain the same for a null population and will go to 1 for a non-null population. Note that the error probability then goes to 0, and that the ratio of GORIC(A) weights of $H_1$ versus its complement then goes to infinity.
-<!-- Done: 'power' is now given by the hypothesis rate (and the overlap coefficient); see above. -->
-
-
-#### Footnote {#footnote}
 
 
 ### Example 2 (ANOVA): Overlapping hypotheses
@@ -444,7 +419,7 @@ print(benchmarks_12u, color = FALSE) # Rmd file
 #plot(benchmarks_12u, output_type = "rgw", log_scale = TRUE)
 ```
 
-```{r, echo=FALSE, message=FALSE, warning=FALSE, fig.width=12, fig.height=10, dpi=200, out.width="100%"}
+```{r, echo=FALSE, message=FALSE, warning=FALSE, fig.width=12, fig.height=10, dpi=200, out.width="100%", eval = has_ggplot2}
 bp <- plot(benchmarks_12u, output_type = "rgw", log_scale = TRUE)
 
 bp$plots <- lapply(bp$plots, function(g) {
@@ -464,8 +439,8 @@ bp$plots <- lapply(bp$plots, function(g) {
 bp
 
 ```
-<!-- Done (via the theme adjustments in the chunk above): title no longer runs through the legend. -->
-<!-- Done: plot_out <- plot(benchmarks_12u) does not display the plots anymore (only when printing plot_out). -->
+`r no_plot_note`
+
 
 From the GORIC output, we can see that both hypotheses are not weak and that $H_1$ is the best. Additionally, we can see that the log-likelihood values are exactly the same, and thus there is support for the overlap of the hypotheses which is $H_1$ here (since $H_1$ is a subset of $H_2$).  
 
@@ -556,7 +531,7 @@ fit_border <- lm(y ~ 0 + D, data=sample)
 
 
 ```{r, message = TRUE, warning = FALSE}
-# H1 vs complement (default) - border (nl., mu1 = mu2 > mu3) is true
+# H1 vs complement (default) - border (namely, mu1 = mu2 > mu3) is true
 H1 <- "D1 > D2 > D3" # mu1 > mu2 > mu3
 
 # Apply GORIC #
@@ -579,17 +554,26 @@ benchmarks_1c_border <- benchmark(results_1c_border, model_type = "means", iter 
 # loglik diff
 #print(benchmarks_1c_border, output_type = "ld") # in R file
 print(benchmarks_1c_border, output_type = "ld", color = FALSE) # in Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 plot(benchmarks_1c_border, output_type = "ld")
+```
+`r no_plot_note`
+
+```{r, message = F, warning = FALSE}
 # ratio loglik weights
 #print(benchmarks_1c_border, output_type = "rlw") # in R file
 print(benchmarks_1c_border, output_type = "rlw", color = FALSE) # in Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 #plot(benchmarks_1c_border, output_type = "rlw", x_lim = c(0, 2.5))
 plot(benchmarks_1c_border, output_type = "rlw", log_scale = TRUE)
 ```
+`r no_plot_note`
+
 
 Notably, `'log_scale = TRUE'` can be helpful when looking at ratios of weights (either GORICA or log-likelihood weights). In that case, the x-axis is transformed (not the ratio values themselves).
 In this way, the distribution of the ratios is probably less skewed, since ratios of 0 to 1 have the same space on the x-axis as 1 to infinity does.
-<!-- ms de optie om meerdere output types tegelijkertijd op te geven en die geef je dan steeds apart weer; dus hier dan bijv: c("ld", "rlw"). Dus: plot(benchmarks_1c_border, output_type = c("ld", "rlw")). Is blijkbaar niet makkelijk om te doen, dus doen we niet. -->
 
 However, we feel it is more informative to inspect multiple null populations (based on setting some to all inequalities to equalities) and a population based on the sample:
 ```{r, results = "hide", message = FALSE, warning = FALSE}
@@ -612,20 +596,28 @@ set.seed(123)
 benchmarks_1c_border_allpos <- benchmark(results_1c_border, pop_est = pop_est, iter = 200)
 ```
 ```{r, message = F, warning = FALSE}
-#
 # loglik difference
 #print(benchmarks_1c_border_allpos, output_type = "ld") # R file
 print(benchmarks_1c_border_allpos, output_type = "ld", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 plot(benchmarks_1c_border_allpos, output_type = "ld")
 #plot(benchmarks_1c_border_allpos, output_type = "ld", x_lim = c(-.25,.25))
-#
+```
+`r no_plot_note`
+
+```{r, message = F, warning = FALSE}
 # ratio of loglik weights
 #print(benchmarks_1c_border_allpos, output_type = "rlw") # R file
 print(benchmarks_1c_border_allpos, output_type = "rlw", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 #plot(benchmarks_1c_border_allpos, output_type = "rlw")
 #plot(benchmarks_1c_border_allpos, output_type = "rlw", x_lim = c(0.950, 1.025))
 plot(benchmarks_1c_border_allpos, output_type = "rlw", log_scale = TRUE)
 ```
+`r no_plot_note`
+
 
 In this example -- as can be seen from both the tables and the plots -- the difference in log-likelihood values and the ratio of log-likelihood weights lies between the 5th and the 95th percentile of the corresponding benchmarks (for all null populations, except 'PE_13eq'; in that population, the means of groups 1 and 3 are equal, which is not a boundary of $H_1$).
 Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are close (i.e., their loglik weights ratio is close to 1 and their difference is close to 0). Possibly, one can also conclude that there is a bit more support for a boundary hypothesis in which either the first two or the last two means are the same (because the sample value is less extreme for those orderings, that is, the sample value is the closest to the 50th percentile of those null distributions).
@@ -693,7 +685,7 @@ samplesize <- samplesize_orig
 ```{r, message = TRUE, warning = FALSE}
 # Now, group size is 200 (instead of 40)
 
-# H1 vs complement (default) - border (nl., mu1 = mu2 > mu3) is true
+# H1 vs complement (default) - border (namely, mu1 = mu2 > mu3) is true
 H1 <- "D1 > D2 > D3" # mu1 > mu2 > mu3
 
 # Apply GORIC #
@@ -723,18 +715,26 @@ set.seed(123)
 benchmarks_1c_border_allpos_200 <- benchmark(results_1c_border_200, pop_est = pop_est, iter = 200)
 ```
 ```{r, message = F, warning = FALSE}
-#
 # loglik difference
 #print(benchmarks_1c_border_allpos_200, output_type = "ld") # R file
 print(benchmarks_1c_border_allpos_200, output_type = "ld", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 plot(benchmarks_1c_border_allpos_200, output_type = "ld") # x_lim = c(<min>, <max>)
-#
+```
+`r no_plot_note`
+
+```{r, message = F, warning = FALSE}
 # ratio of loglik weights
 #print(benchmarks_1c_border_allpos_200, output_type = "rlw") # R file
 print(benchmarks_1c_border_allpos_200, output_type = "rlw", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 #plot(benchmarks_1c_border_allpos_200, output_type = "rlw") # x_lim = c(<min>, <max>)
 plot(benchmarks_1c_border_allpos_200, output_type = "rlw", log_scale = T)
 ```
+`r no_plot_note`
+
 
 Also in this example, with a much higher sample size, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights lies between the 5th and the 95th percentiles of the corresponding benchmarks (for all null populations, except 'PE_13eq'). Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are close (i.e., their loglik weights ratio is close to 1 and their loglik difference is close to 0).   Additionally, the sample value is closest to the 50th percentile of the null distributions in which group means 1 and 2 ('PE_12eq') or group means 2 and 3 ('PE_23eq') are the same. Here, these two cannot really be distinguished based on the benchmarks; the sample means (`r paste(sprintf('%.3f', coef(fit_border_200)), collapse = ', ')`) suggest that it is more likely that group means 1 and 2 are the same.
 
@@ -766,18 +766,26 @@ set.seed(123)
 benchmarks_1c_allpos <- benchmark(results_1c, pop_est = pop_est, iter = 200)
 ```
 ```{r, message = F, warning = FALSE}
-#
 # loglik difference
 #print(benchmarks_1c_allpos, output_type = "ld") # R file
 print(benchmarks_1c_allpos, output_type = "ld", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 plot(benchmarks_1c_allpos, output_type = "ld") # x_lim = c(<min>, <max>)
-#
+```
+`r no_plot_note`
+
+```{r, message = F, warning = FALSE}
 # ratio of loglik weights
 #print(benchmarks_1c_allpos, output_type = "rlw") # R file
 print(benchmarks_1c_allpos, output_type = "rlw", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 #plot(benchmarks_1c_allpos, output_type = "rlw") # x_lim = c(<min>, <max>)
 plot(benchmarks_1c_allpos, output_type = "rlw", log_scale = T)
 ```
+`r no_plot_note`
+
 
 In this example, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights are larger than the 95th percentile of the benchmarks for the null distributions 'PE_123eq' and 'PE_13eq' (see the benchmarks output table). For the other two null distributions -- 'PE_12eq' and 'PE_23eq', where the means of groups 1 and 2 and that of 2 and 3, respectively, are set equal -- the sample value is in between the 65th and 95th percentile. When looking at the distributions, the sample value seems more plausible to come from the non-null population ('Observed'). Nevertheless, it could also fit in the null distributions  'PE_12eq' and 'PE_23eq'. Hence, we cannot rule out that the log-likelihood values are close, indicating support for the means of groups 1 and 2 or that of 2 and 3 being the same.
 
@@ -870,26 +878,30 @@ set.seed(123)
 benchmarks_1c_allpos_200 <- benchmark(results_1c_200, pop_est = pop_est, iter = 200)
 ```
 ```{r, message = F, warning = FALSE}
-#
 # loglik difference
 #print(benchmarks_1c_allpos, output_type = "ld") # R file
 print(benchmarks_1c_allpos_200, output_type = "ld", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 plot(benchmarks_1c_allpos_200, output_type = "ld") # x_lim = c(<min>, <max>)
-#
+```
+`r no_plot_note`
+
+```{r, message = F, warning = FALSE}
 # ratio of loglik weights
 #print(benchmarks_1c_allpos_200, output_type = "rlw") # R file
 print(benchmarks_1c_allpos_200, output_type = "rlw", color = FALSE) # Rmd file
+```
+```{r, message = F, warning = FALSE, eval = has_ggplot2}
 #plot(benchmarks_1c_allpos_200, output_type = "rlw") # x_lim = c(<min>, <max>)
 plot(benchmarks_1c_allpos_200, output_type = "rlw", log_scale = TRUE)
 ```
+`r no_plot_note`
+
 
 In this example with a higher sample size, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights are higher than the 95th percentile of the corresponding benchmarks (for all null populations; see the benchmarks output table).
 Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are not close. Thus, there is no support for a boundary hypothesis, only for $H_1$. In that case, we can inspect the height of the support via the GORIC(A) benchmarks (as was done in a previous section).
 
-
-<!-- # Example 4 (SEM) -->
-<!-- TO DO RMK -->
-<!-- gebruik data van' SEM artikel en dan ws kijken naar twee regr coeff en de twee groepen? -->
 
 
 
@@ -897,15 +909,3 @@ Based on this, we conclude that the log-likelihood values of $H_1$ and its compl
 Cohen, J. (1992). A power primer. *Psychological Bulletin, 112*(1), 155--159. https://doi.org/10.1037/0033-2909.112.1.155  
 
 Preacher, K. J., & Merkle, E. C. (2012). The problem of model selection uncertainty in structural equation modeling. *Psychological Methods, 17*(1), 1--14. https://doi.org/10.1037/a0026804  
-
-
-```{js, echo=FALSE}
-$(document).ready(function() {
-  $('.footnotes ol').appendTo('#footnote');
-  $('.footnotes').remove();
-});
-```
-
-
-[//]: #The following line is needed to prevent R Markdown from including a lot of white space below the last content.
-<div class="tocify-extend-page" data-unique="tocify-extend-page" style="height: 0;"></div>

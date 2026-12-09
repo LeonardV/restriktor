@@ -50,14 +50,20 @@ and is called by the \code{conTest} function if all restrictions are equalities.
     }
   }
   
-  \item{boot}{if \code{"parametric"}, the p-value is computed based on the 
-  parametric bootstrap. See \code{p.distr} for available distributions.
-  If \code{"model.based"}, a model-based bootstrap method is used. 
-  Model-based bootstrapping is not supported for the \code{conGLM} object yet.
+  \item{boot}{if \code{"no"} (default), the p-value is based on the 
+  F- or chi-square distribution, see details. If \code{"parametric"}, the 
+  p-value is computed based on the parametric bootstrap. See \code{p.distr} 
+  for available distributions. If \code{"model.based"} (or its alias 
+  \code{"residual"}), a model-based bootstrap method is used. 
+  Model-based bootstrapping is not supported for the \code{conGLM} object yet, 
+  and no bootstrap is available for the \code{conMLM} object. Any other value 
+  gives an error.
   }
   
   \item{R}{integer; number of bootstrap draws for \code{boot}. 
-  The default value is set to 9999.}
+  The default value is set to 9999. The bootstrap p-value is the proportion 
+  of the (successful) bootstrap draws with a test statistic at least as large 
+  as the observed one.}
   
   \item{p.distr}{random generation distribution for the parametric bootstrap. For
   all available distributions see \code{?distributions}. For example,
@@ -67,12 +73,30 @@ and is called by the \code{conTest} function if all restrictions are equalities.
   distribution. The distributional parameters will be passed in via \ldots.}
   
   
-  \item{seed}{seed value. The default value is set to 1234.}
+  \item{seed}{seed value for the bootstrap (draw \code{b} uses 
+  \code{seed + b}). The default value is set to 1234. The random number state 
+  of the user is restored afterwards.}
   
   \item{verbose}{logical; if TRUE, information is shown at each 
   bootstrap draw.}
   
   \item{\dots}{additional arguments to be passed to the p.distr function.}
+}
+
+\details{
+The null-distribution of the (robust) F-test statistic is an F-distribution; 
+the (robust) Wald-, the LR- and the (robust) score-test statistics are 
+based on chi-square distributions.
+
+Weights: \code{conTest_ceq.conLM} does not support a weighted linear model 
+(yet); an error is given if the model was fitted with weights. For a robust 
+linear model (rlm), the prior weights enter the robust test statistics in the 
+same way as in \code{rlm} (\code{wt.method = "inv.var"} or \code{"case"}).
+
+For a generalized linear model with a non-gaussian family, the parametric 
+bootstrap needs a \code{p.distr} that generates valid responses for that 
+family (e.g., \code{p.distr = rpois, lambda = 1}); the default \code{rnorm} 
+gives an error.
 }
 
 
@@ -92,14 +116,22 @@ and is called by the \code{conTest} function if all restrictions are equalities.
   \item{Amat}{constraints matrix.}
   \item{bvec}{vector of right-hand side elements.}
   \item{meq}{number of equality constraints.}
-  \item{test}{same as input.}
+  \item{test}{the test statistic that is computed.}
   \item{Ts}{test-statistic value.}
-  \item{df.residual}{the residual degrees of freedom.}
+  \item{df}{the degrees of freedom of the test (the number of non-redundant 
+  equality constraints).}
+  \item{df.residual}{the residual degrees of freedom (F-test only).}
   \item{pvalue}{tail probability for \code{Ts}.}
-  \item{b_unrestr}{unrestricted regression coefficients.}
-  \item{b_restr}{restricted regression coefficients.}
-  \item{R2_org}{unrestricted R-squared.}
-  \item{R2_reduced}{restricted R-squared.}
+  \item{b.restr}{restricted regression coefficients.}
+  \item{b.unrestr}{unrestricted regression coefficients.}
+  \item{boot}{the bootstrap method that is used: \code{"no"}, 
+  \code{"parametric"} or \code{"model.based"} (the alias \code{"residual"} 
+  is returned as \code{"model.based"}).}
+  \item{R2.org}{unrestricted R-squared, not available for objects of class 
+  \code{conGLM}.}
+  \item{R2.reduced}{restricted R-squared, not available for objects of class 
+  \code{conGLM}.}
+  \item{model.org}{original model.}
 }
 
 \references{

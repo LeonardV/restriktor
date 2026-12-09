@@ -1,6 +1,5 @@
 \name{conTest_summary}
 \alias{conTest_summary}
-\alias{iht_summary}
 \alias{conTest_summary.restriktor}
 
 \title{function for computing all available hypothesis tests
@@ -44,36 +43,32 @@ bootstrap, \code{neq.alt = 0}, and \code{mix_weights} not \code{"none"}).
   }
   
   \item{\dots}{the same arguments as passed to the \code{\link{iht}} function,
-  except for \code{type}, of course.}
+  except for \code{type}, of course. Arguments that are not known are ignored 
+  with a warning.}
 }
 
 
 \value{
-  An object of class conTest, for which a print is available. 
-  More specifically, it is a list with the following items:
-  \item{CON}{a list with useful information about the constraints.}
-  \item{Amat}{constraints matrix.}
-  \item{bvec}{vector of right-hand side elements.}
-  \item{meq}{number of equality constraints.}
-  \item{meq.alt}{same as input neq.alt.}
-  \item{iact}{number of active constraints.}
-  \item{type}{same as input.}
-  \item{test}{same as input.}
-  \item{Ts}{test-statistic value.}
-  \item{df.residual}{the residual degrees of freedom.}
-  \item{pvalue}{tail probability for \code{Ts}.}
-  \item{b.eqrestr}{equality restricted regression coefficients. 
-  Only available for \code{type = "A"} and \code{type = "global"}, 
-  else \code{b.eqrestr = NULL}.}
-  \item{b.unrestr}{unrestricted regression coefficients.}
-  \item{b.restr}{restricted regression coefficients.}
-  \item{b.restr.alt}{restricted regression coefficients under HA 
-  if some equality constraints are maintained.}
-  \item{Sigma}{variance-covariance matrix of unrestricted model.}
-  \item{R2.org}{unrestricted R-squared.}
-  \item{R2.reduced}{restricted R-squared.}
-  \item{boot}{same as input.}
-  \item{model.org}{original model.}
+  An object of class conTest, for which a print is available. It is a list 
+  with one element per available hypothesis test:
+  \item{global}{the global test, see \code{\link{conTestF}} for the items 
+  of this list.}
+  \item{A}{hypothesis test type A.}
+  \item{B}{hypothesis test type B.}
+  \item{C}{hypothesis test type C, see \code{\link{conTestC}}. Only if there 
+  are no equality constraints, and not for objects of class \code{conMLM}.}
+  \item{joint}{the joint test of type A and type B, see description: a list 
+  with the items \code{pvalue} (the joint tail probability), \code{wt.bar} 
+  (the chi-bar-square weights that are used), \code{Ts.A}, \code{Ts.B} and 
+  \code{df.residual}. Only if available.}
+  
+  Each of the elements \code{global}, \code{A}, \code{B} and \code{C} is 
+  itself a list with the results of that test (\code{Ts}, \code{pvalue}, 
+  \code{df.residual}, \code{b.restr}, etc.), as returned by 
+  \code{iht(object, type = "A")}, for example. If not all restrictions can 
+  be active at the same time (e.g., range restrictions), the elements 
+  \code{global}, \code{A} and \code{joint} are not available and the object 
+  has the attribute \code{not.available}.
 }
 
 

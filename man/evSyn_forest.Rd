@@ -28,19 +28,22 @@ evSyn_forest(object, vs = NULL, best = NULL, level = 0.95,
   with (one panel per hypothesis); by default, all other hypotheses in the set.}
   \item{best}{the hypothesis in the numerator of the ratios; by default, the hypothesis
   with the highest final GORICA weight.}
-  \item{level}{the confidence level; by default, 0.95.}
+  \item{level}{the confidence level (a single number in between 0 and 1); by default, 0.95.}
   \item{method_study}{the method used for the study-specific CIs, see \code{\link{goric_CI}};
   by default, its recommended method \code{"invert"}.}
   \item{method_aggregated}{the method used for the CI of the aggregated (pooled) ratio, see
   \code{\link{evSyn_CI}}; by default, \code{"boot"}. When the evSyn object already contains
   CIs (\code{evSyn(..., CI = TRUE)}) with the same level and method, these are used.}
-  \item{B}{the number of bootstrap draws (per study).}
-  \item{seed}{optional seed for the random number generator.}
+  \item{B}{the number of bootstrap draws (per study; a whole number of at least 2).}
+  \item{seed}{optional seed for the random number generator. The state of the random number generator 
+  of the user is restored afterwards (with and without \code{seed}), so calling this function does not 
+  change the random numbers drawn after it.}
   \item{\dots}{not used.}
 }
 \details{
 The studies are shown in the same order and with the same labels as in the evSyn object
-(see \code{order_studies} and \code{study_names} in \code{\link{evSyn}}). The x-axis has a
+(see \code{order_studies} and \code{study_names} in \code{\link{evSyn}}). The study names should be 
+unique and differ from \code{"Aggregated (pooled)"}, the label of the aggregated result. The x-axis has a
 log scale, and a dashed line denotes a ratio of 1 (equal support). With unequal study weights,
 the size of the study points reflects the study weights. As the study-specific
 weights in \code{evSyn}, the study-specific ratios do not include the prior IC weights
@@ -53,8 +56,10 @@ hypothesis in the unconstrained hypothesis), the ratio is then at its bound (det
 difference in penalties): its maximum if the best hypothesis is contained in the other one, and
 its minimum otherwise; this bound also bounds the CI.
 
-For \code{type_ev = "average"}, the final ratio is shown without a CI, since the analyses
-(of the same data) are dependent (see \code{\link{evSyn_CI}}).
+For \code{type_ev = "average"}, the final ratio is shown without a CI in the plot, since the analyses
+(of the same data) are dependent. A CI for it, which rests on an assumption about that dependence (by 
+default, fully dependent analyses), can be obtained with \code{\link{evSyn_CI}} (or 
+\code{evSyn(..., CI = TRUE)}), see its argument \code{rho}.
 
 For a two-level evidence synthesis of dependent studies (\code{evSyn(..., cluster = )} with the 
 default \code{dependence = "cluster"}), the clusters are the units of the synthesis. Then, the plot 

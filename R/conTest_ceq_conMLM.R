@@ -18,6 +18,8 @@ conTest_ceq.conMLM <- function(object, test = "LRT", boot = "no",
     stop("restriktor ERROR: test ", sQuote(test), " unknown. Only LRT available for now.",
          call. = FALSE)
   }
+  # check boot method ("residual" is an alias for "model.based")
+  boot <- con_test_boot(boot)
   if (boot != "no") {
     stop("restriktor ERROR: bootstrap p-values are not available (yet) for ",
          "multivariate linear models (mlm).", call. = FALSE)

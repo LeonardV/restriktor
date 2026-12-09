@@ -97,6 +97,7 @@ test_that("combining functionally dependent parameters gives an informative erro
 })
 
 test_that("GORIC: log-likelihoods are the (order-restricted) maximum log-likelihoods", {
+  skip_on_cran()   # takes more than a second
   set.seed(5)
   y <- sim_ar1_me(250, 0.6, 0.7)
   fit <- arima(y, order = c(1, 0, 1), method = "ML")
@@ -132,7 +133,7 @@ test_that("arme(): AR(1) + ME equals the ARMA(1,1) fit; likelihood equals the Ga
 })
 
 test_that("arme(): VAR(1) + ME fit and goric()", {
-  skip_on_cran()
+  skip_on_cran()   # takes more than a second
   set.seed(10)
   sp <- restriktor:::arme_spec_var(2)
   th <- c(mu1 = 0, mu2 = 1, Phi11 = .5, Phi12 = .2, Phi21 = -.1, Phi22 = .4,
@@ -146,7 +147,7 @@ test_that("arme(): VAR(1) + ME fit and goric()", {
 })
 
 test_that("bootstrap covariance matrix and benchmark_tsme() run and are reproducible", {
-  skip_on_cran()
+  skip_on_cran()   # takes more than a second
   set.seed(8)
   y <- sim_ar1_me(200, 0.6, 0.7)
   fit <- arima(y, order = c(1, 0, 1), method = "ML")
@@ -160,6 +161,7 @@ test_that("bootstrap covariance matrix and benchmark_tsme() run and are reproduc
 })
 
 test_that("type: GORICA by default; GORIC on request (GORICA if the data are not found)", {
+  skip_on_cran()   # takes more than a second
   set.seed(9)
   y <- sim_ar1_me(200, 0.6, 0.7)
   fit <- arima(y, order = c(1, 0, 1), method = "ML")

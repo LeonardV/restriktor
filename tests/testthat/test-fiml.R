@@ -133,6 +133,7 @@ test_that("restriktor() with missing = fiml returns a valid object", {
 
 
 test_that("goric() with missing = fiml supports goric, goricc and gorica", {
+  skip_on_cran()   # takes more than a second
   df <- gen_fiml_data()
   fit <- lm(y ~ x1 + x2 + x3, data = df)
   N <- sum(rowSums(!is.na(df[, 1:4])) > 0)

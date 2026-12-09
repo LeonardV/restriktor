@@ -12,7 +12,14 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   if (!(class(object)[1] == "rlm")) {
     stop("restriktor ERROR: object must be of class rlm.")
   }
+  # a seed gives reproducible results, without changing the state of the
+  # random number generator of the user (see con_rng.R)
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
   # standard error methods
+  con_check_se(se)
   if (se == "default") {
     se <- "standard"
   } else if (se == "boot.residual") {
@@ -37,8 +44,6 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   call.org <- as.list(object$call)[-1L]
   # M or MM estimation?
   method <- call.org[["method"]]
-  # loss function
-  psi <- call.org[["psi"]]
   if (is.null(method)) { 
     object$call[["method"]] <- "M"
   }
@@ -66,8 +71,9 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   X  <- model.matrix(object)[ , ,drop = FALSE]
   # model summary
   so <- summary(object)
-  # weights
-  weights <- weights(object)
+  # weights (object$weights; weights(object) is padded with NAs in case of
+  # na.action = na.exclude)
+  weights <- object$weights
   # unrestrikted coefficients
   b.unrestr <- coef(object)
   b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
@@ -76,7 +82,12 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   # vcov(object) incorrect! The rlm() function uses a robust sum of squares. 
   ## Yohai (1987, p. 648). Eq. 4.2, 4.3 and 4.4.
   # (for homoscedastic regression)
-  cc <- ifelse(is.null(call.org$c), 4.685061, call.org$c)
+  # The additional arguments of the rlm() call (e.g., maxit, acc, c): their
+  # values, evaluated in the environment of the model (in the call they are
+  # unevaluated expressions). Note: [["c"]] and not $c, which partially
+  # matches, e.g., 'contrasts'.
+  call.org <- con_rlm_call_args(object)
+  cc <- if (is.null(call.org[["c"]])) 4.685061 else call.org[["c"]]
   # prior weights. inverse-variance weights (default): rlm() fits sqrt(w) * y 
   # on sqrt(w) * X. case weights (wt.method = "case"): observation i counts 
   # w_i times. in both cases the information is based on sqrt(w) * X.
@@ -100,7 +111,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   # a scale estimate used for the standard errors
   stddev <- sqrt(tau2) #so$stddev
   # residuals
-  residuals <- residuals(object) # NOT working residual
+  residuals <- object$residuals # NOT working residual (and not padded with NAs)
   # sample size
   #n <- dim(X)[1]
   # number of parameters
@@ -226,7 +237,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
                 psi         = object$psi,
                 R2.org      = R2.org,
                 R2.reduced  = R2.org,
-                df.residual = so$df[2],
+                df.residual = con_rlm_df_residual(object),
                 loglik      = ll.unrestr, 
                 Sigma       = Sigma, 
                 constraints = Amat, 
@@ -239,12 +250,8 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
                 bootout     = NULL, 
                 control     = control)
   } else {
-    # collect all original model arguments and add constraints
-    call.org$formula <- call.org$subset <- call.org$na.action <- 
-      call.org$model <- call.org$x.ret <- call.org$y.ret <- 
-      call.org$contrasts <- call.org$data <- call.org$weights <- 
-      call.org$psi <- call.org$X <- call.org$y <- NULL
-    
+    # collect all original model arguments (see con_rlm_call_args() above) 
+    # and add constraints
     CALL <- c(call.org, list(x = X, y = y, weights = weights,
                              psi = psi.bisquare, 
                              Amat = Amat, bvec = bvec, meq = meq))
@@ -304,7 +311,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
                 stddev      = stddev,
                 R2.org      = R2.org,
                 R2.reduced  = R2.reduced,
-                df.residual = so$df[2], 
+                df.residual = con_rlm_df_residual(object), 
                 loglik      = ll.restr, 
                 Sigma       = Sigma, 
                 constraints = Amat, 
@@ -354,6 +361,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
         print(list(information = OUT$information))
       }
     } else if (se == "boot.model.based") { 
+      con_check_boot_intercept(object, Amat)
       OUT$bootout <- con_boot_lm(object      = object, 
                                  B           = B, 
                                  fixed       = TRUE, 
@@ -432,7 +440,8 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
   
   timing$mix_weights <- (proc.time()[3] - start.time)
   OUT$messages <- messages
-  OUT$timing$total <- (proc.time()[3] - start.time0)
+  timing$total <- (proc.time()[3] - start.time0)
+  OUT$timing <- timing
   
   class(OUT) <- c("restriktor", "conRLM", "conLM")
   
@@ -447,13 +456,81 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
 # sqw = sqrt(w) and cw = 1; for case weights (wt.method = "case"): sqw = 1 and
 # cw = w. without weights all are 1.
 con_rlm_weights <- function(object, n) {
-  w <- weights(object)
+  w <- object$weights
   if (is.null(w)) {
     w <- rep(1, n)
   }
-  wt.method <- object$call[["wt.method"]]
-  is.case <- !is.null(wt.method) && identical(as.character(wt.method), "case")
+  is.case <- con_rlm_wt_method(object) == "case"
   list(w   = w,
        sqw = if (is.case) rep(1, n) else sqrt(w),
        cw  = if (is.case) w else rep(1, n))
+}
+
+
+
+# The weighting method of an rlm object: "inv.var" (default) or "case". The
+# argument wt.method of the rlm() call is evaluated in the environment of the
+# model formula and matched as rlm() does, so that wt.method = "case" is also
+# recognised when it is specified via a variable (wt.method = wm) or 
+# abbreviated (wt.method = "c"). (summary.rlm() compares the unevaluated 
+# call with "case" and then uses n - p residual degrees of freedom.)
+con_rlm_wt_method <- function(object) {
+  wt.method <- object$call[["wt.method"]]
+  if (is.null(wt.method)) {
+    return("inv.var")
+  }
+  if (!is.character(wt.method)) {
+    env <- tryCatch(environment(formula(object)), error = function(e) NULL)
+    if (is.null(env)) {
+      env <- globalenv()
+    }
+    wt.method <- tryCatch(eval(wt.method, env), error = function(e) NULL)
+  }
+  if (!is.character(wt.method) || length(wt.method) == 0L) {
+    return("inv.var")
+  }
+  # (the default of rlm() is the vector c("inv.var", "case"): the first)
+  out <- c("inv.var", "case")[pmatch(wt.method[1L], c("inv.var", "case"))]
+  if (is.na(out)) "inv.var" else out
+}
+
+
+# residual degrees of freedom of an rlm object: n - p, and sum(w) - p for 
+# case weights (as for the fit on the replicated rows); see 
+# con_rlm_wt_method().
+con_rlm_df_residual <- function(object) {
+  p <- sum(!is.na(coef(object)))
+  w <- object$weights
+  if (!is.null(w) && con_rlm_wt_method(object) == "case") {
+    sum(w) - p
+  } else {
+    length(object$residuals) - p
+  }
+}
+
+
+# The additional arguments of an rlm() call (those that are not replaced by
+# conRLM.rlm(): e.g., method, maxit, acc, init, scale.est, k2, wt.method, c),
+# evaluated in the environment of the model formula. In the call they are
+# unevaluated expressions (e.g., maxit = B); evaluated inside restriktor, a
+# variable would not be found or be confused with a variable of restriktor.
+con_rlm_call_args <- function(object) {
+  args <- as.list(object$call)[-1L]
+  drop <- c("formula", "data", "subset", "na.action", "model", "x.ret", 
+            "y.ret", "contrasts", "weights", "psi", "X", "x", "y")
+  args <- args[!(names(args) %in% drop) & names(args) != ""]
+  env <- tryCatch(environment(formula(object)), error = function(e) NULL)
+  if (is.null(env)) {
+    env <- globalenv()
+  }
+  for (nm in names(args)) {
+    # (a value, e.g., after con_freeze_call(), evaluates to itself)
+    val <- tryCatch(eval(args[[nm]], env), error = function(e) {
+      stop("\nrestriktor ERROR: the argument ", sQuote(nm), " of the rlm() call (",
+           paste(deparse(args[[nm]]), collapse = " "), ") could not be evaluated: ",
+           conditionMessage(e), call. = FALSE)
+    })
+    args[nm] <- list(val)
+  }
+  args[!vapply(args, is.null, logical(1))]
 }

@@ -37,7 +37,7 @@
   \method{print}{benchmark}(x, output_type = c("rgw", "gw", "lw", "rlw", "ld",
                                                "rgw_log", "rlw_log", "all"),
                             hypo_rate_threshold = NULL, threshold_rlw = NULL,
-                            color = TRUE, percentiles = NULL, ...)
+                            color = NULL, percentiles = NULL, ...)
   
   \method{plot}{benchmark}(x, output_type = c("rgw", "rlw", "gw", "ld"), 
                            percentiles = NULL, x_lim = c(), log_scale = FALSE,
@@ -53,9 +53,19 @@
   parameters (see \code{\link{group_means}}). See details for more information.}
   \item{x}{An object of class \code{benchmark} (i.e., of class
   \code{benchmark_means} or \code{benchmark_asymp}).}
-  \item{pop_es}{A scalar or a vector of population Cohen's f (effect-size) values.
+  \item{pop_es}{A scalar or a vector of population Cohen's f (effect-size) values
+  (non-negative numbers; no missing values).
   By default, it benchmarks ES = 0 (labelled \code{"No effect"} in the output,
-  since Cohen's f = 0 is a true absence of effect) and the observed Cohen's f.}
+  since Cohen's f = 0 is a true absence of effect) and the observed Cohen's f.
+  The values are used in increasing order (their names, if any, are kept): the
+  populations in the output are sorted by effect size, whatever the order in which
+  they were specified. Consequently, if none of the populations is named 
+  \code{"Observed"}, the reference population for the overlap and for the
+  \dQuote{Pctl. median ref. pop.} column is the one with the largest effect size
+  (see \code{overlap$reference}). 
+  \code{pop_es} is only used for \code{model_type = "means"}; for 
+  \code{model_type = "asymp"}, use \code{pop_est} (specifying \code{pop_es} 
+  there gives an error).}
   \item{pop_est}{A 1 x k vector or an n x k matrix (or data frame) of population
   estimates to benchmark; the row names are the names of the populations 
   (duplicated names are made unique). By default, estimates are determined based on replacing
@@ -63,7 +73,8 @@
   \code{"No inequalities"} in the output -- not \code{"No effect"}, since setting
   the inequality constraints to equalities is not the same as a true absence of
   effect: the equality-constrained point can still represent a real, nonzero
-  effect) and the observed estimates from the sample are used. Constants 
+  effect) and the observed estimates from the sample are used. It should contain
+  at least one population and no missing or infinite values. Constants 
   (cut-offs) are kept: e.g., \code{b1 - b2 > 0.1} becomes \code{b1 - b2 = 0.1}.
   A range restriction becomes an equality at the middle of the range: e.g., 
   \code{-0.2 < b1 < 0.5} becomes \code{b1 = 0.15}. Equalities that are 
@@ -118,10 +129,15 @@
   safeguard rows \code{"unconstrained"} and \code{"complement"} (or
   \code{"Complement of <add_Hc>"} for a \code{goric(..., add_Hc = ...)}
   object). By default (\code{NULL}), the best-supported hypothesis overall is
-  used, exactly as before this argument existed. Setting \code{Href}
-  explicitly also determines the \code{"No inequalities"}/\code{"No effect"}
-  baseline population (see \code{pop_est}/\code{pop_es}), unless overridden by
-  \code{H_NE} (\code{benchmark_asymp} only; see below). Wherever the benchmark
+  used, exactly as before this argument existed. In \code{benchmark_asymp}
+  (\code{model_type = "asymp"}), setting \code{Href} explicitly also determines
+  the default \code{"No inequalities"} baseline population (see \code{pop_est}),
+  unless overridden by \code{H_NE} (see below). In \code{benchmark_means}
+  (\code{model_type = "means"}), \code{Href} does not affect the populations:
+  the \code{"No effect"} baseline population (see \code{pop_es}) always has
+  effect size 0, that is, equal group means, whatever the hypotheses are; there,
+  \code{Href} only determines the hypothesis the output is computed relative to.
+  Wherever the benchmark
   output would otherwise say \dQuote{Preferred Hypothesis}, it says
   \dQuote{Reference Hypothesis} instead whenever \code{Href} was set to a
   hypothesis other than the best-supported one -- and in that case
@@ -143,7 +159,9 @@
   from a different one. By default (\code{NULL}), the baseline follows
   \code{Href} (or, if that is also \code{NULL}, the best-supported hypothesis
   overall), exactly as before \code{Href}/\code{H_NE} existed.}
-  \item{quant}{Quantiles for benchmarking results. Defaults 5\%, 35\%, 50\%, 65\%, 95\%.}
+  \item{quant}{Quantiles for benchmarking results: a numeric vector of proportions 
+  between 0 and 1 (e.g., \code{c(0.05, 0.50, 0.95)}; not percentages). 
+  Defaults 5\%, 35\%, 50\%, 65\%, 95\%.}
   \item{iter}{The number of iterations (draws) for benchmarking. By default
   (\code{NULL}), the number of draws is set automatically: the benchmark starts with
   \code{iter_min} draws and adds \code{iter_step} draws at a time (keeping the earlier
@@ -172,25 +190,30 @@
   lies at the median of the benchmark distribution of the \code{"Observed"} population
   (returned as \code{median_bias_check_gw} and \code{median_bias_check_lw}). It is not
   used to decide on the number of draws. Defaults to \code{c(0.495, 0.505)}.}
-  \item{hypo_rate_threshold}{A numeric value specifying the threshold for the 
+  \item{hypo_rate_threshold}{A numeric value (one number >= 0) specifying the threshold for the 
   hypothesis rate. The function calculates the proportion of ratio-of-goric-weights 
   that exceeds this threshold. Defaults to 1 in \code{benchmark_means} and
   \code{benchmark_asymp}. In \code{print}, the default (\code{NULL}) uses the threshold
   stored in the object; another value recomputes the rate for that print call only,
   without rerunning the benchmark. See the note on the hypothesis rate.}
-  \item{threshold_rlw}{A numeric value specifying the threshold for the rlw rate: the
+  \item{threshold_rlw}{A numeric value (one number >= 0) specifying the threshold for the rlw rate: the
   proportion of ratio-of-log-likelihood-weights that exceeds this threshold. Defaults
   to 1 in \code{benchmark_means} and \code{benchmark_asymp}. In \code{print}, the
   default (\code{NULL}) uses the threshold stored in the object; another value
   recomputes the rate for that print call only. See the note on the hypothesis rate.}
   \item{control}{A list of control parameters. For more information, see details \link{goric}.}
-  \item{ncpus}{Number of CPUs to use for parallel processing. Defaults to \code{1}.
+  \item{ncpus}{Number of CPUs to use for parallel processing (a single whole number 
+  >= 1). Defaults to \code{1}.
   To determine the number of cores of your machine, one can use
   \code{parallel::detectCores()}; then use (at most) that number minus one or two, 
   e.g., \code{ncpus = max(1, parallel::detectCores() - 2)} (the \code{max(1, ...)} 
   ensures at least one CPU on machines with only one or two cores).
   See details for more information.}
-  \item{seed}{A seed for random number generation.}
+  \item{seed}{A seed for random number generation, to make the benchmark 
+  reproducible. If a seed is given, the state of the random number generator of the 
+  R session is restored when the function is done, so the random numbers drawn 
+  afterwards are not affected by the benchmark. Without a seed (\code{NULL}), the 
+  draws come from (and advance) the random number stream of the session.}
   \item{priorICweights}{Optional prior model probabilities used in the re-calculated and simulated 
   GORIC(A) values (and thus in the benchmark GORIC(A) weights and ratios of weights). 
   By default (\code{NULL}), the ones of \code{object} are used (i.e., \code{object$priorICweights}, 
@@ -207,23 +230,40 @@
   respectively; print only), and \code{"all"} (all of these; print only). Defaults to
   \code{"rgw"} for both print and plot. In \code{plot}, only one output type is plotted
   at a time; use \code{log_scale = TRUE} to plot the ratios on a log10 scale.}
-  \item{color}{If TRUE, the output will include ANSI color coding. Set \code{color = FALSE} 
-  when using this function in R Markdown documents to avoid rendering issues with color codes.}
+  \item{color}{Should the printed output be coloured (ANSI colour codes)? By default 
+  (\code{NULL}), colours are only used when the output goes to a console that is 
+  expected to show them: in an interactive session, not within R Markdown / knitr, 
+  not when the output is captured or diverted (\code{capture.output()}, 
+  \code{sink()}), not in the Windows R GUI or a \code{"dumb"} terminal, and not 
+  when the environment variable \code{NO_COLOR} is set. \code{color = TRUE} or 
+  \code{color = FALSE} switches the colours on or off regardless; the default can 
+  also be set with \code{options(restriktor.color = TRUE)} (or \code{FALSE}). 
+  (Via the dots, \code{print} also accepts \code{output_format}: 
+  \code{"console"} (default), \code{"html"} or \code{"latex"}, for the type of 
+  colour markup; for \code{"html"} and \code{"latex"} the markup is used unless 
+  \code{color = FALSE}.)}
   \item{opacity}{The opacity of the density curves in \code{plot}. Values range from 0
   to 1, with lower values corresponding to more transparent colors. Defaults to
   \code{0.50}. (This argument used to be called \code{alpha}; \code{alpha} still works
   for now, with a deprecation warning, but may be removed in a future version.)}
-  \item{nrow_grid}{An integer value representing the number of rows in the grid layout.}
-  \item{ncol_grid}{An integer value representing the number of columns in the grid layout.}
+  \item{nrow_grid}{An integer value (>= 1) representing the number of rows in the grid 
+  layout in which the plots are drawn; by default (\code{NULL}) it follows from the 
+  number of plots and \code{ncol_grid}.}
+  \item{ncol_grid}{An integer value (>= 1) representing the number of columns in the grid 
+  layout (default 1). \code{nrow_grid * ncol_grid} should be at least the number of 
+  plots (one per comparison of hypotheses).}
   \item{distr_grid}{If TRUE, the facet_grid function is used to create a grid of separate plots for each effect-size (estimates).}
   \item{percentiles}{A numeric vector specifying the percentiles to be shown (by
-  \code{print} and \code{plot}). By default (\code{NULL}) the percentiles are inherited
+  \code{print} and \code{plot}), as proportions between 0 and 1 (e.g., 
+  \code{c(0.05, 0.95)}). By default (\code{NULL}) the percentiles are inherited
   from the quantiles used for benchmarking, see \code{quant}; other values are
   recomputed from the stored draws, without rerunning the benchmark.}
   \item{x_lim}{A numeric vector of length 2 specifying the x-axis limits. Defaults to \code{c()}.}
   \item{log_scale}{logical, If TRUE, The x-axis is transformed using a base-10 logarithmic scale.
         This transformation adjusts the way the data is visualized on the x-axis, but does not 
-        alter the underlying data values themselves.}
+        alter the underlying data values themselves. Not available for 
+        \code{output_type = "ld"} (an error is given): the differences in 
+        log-likelihood values can be negative or zero.}
   \item{\ldots}{See \link{goric}.}
 }
 
@@ -278,7 +318,10 @@
   on Windows, \code{multisession}, which creates separate R sessions for each 
   parallel task; on Unix-like systems (such as Linux and macOS), \code{multicore}, 
   which uses forked R processes to avoid the overhead of setting up separate R 
-  sessions. 
+  sessions. Where forked processes are not supported (as reported by 
+  \code{future::supportsMulticore()}; e.g., within RStudio), \code{multisession} 
+  is used as well. If the plan cannot be set up, the original plan is restored 
+  before the error is given.
   
   Alternatively, the user can specify a plan before running the benchmark 
   function, e.g., \code{future::plan(future::multisession, workers = 4)}; such a 
@@ -291,6 +334,21 @@
   sequentially (with a warning if \code{ncpus > 1}); without \pkg{progressr}
   there is no progress bar. Install them with, e.g.,
   \code{install.packages(c("future.apply", "progressr", "ggplot2"))}.
+
+  The benchmarks compare the preferred (or reference) hypothesis with the other 
+  hypotheses in the GORIC(A) object. Therefore, the object should contain at least 
+  two hypotheses (rows in its result): for one hypothesis with 
+  \code{comparison = "none"}, an error is given.
+
+  If the weights of two hypotheses are both numerically zero (their GORIC(A) 
+  values are both far above that of the best hypothesis, which can happen for a 
+  poorly supported reference hypothesis \code{Href} with a lot of evidence against 
+  it), the ratio of these weights is determined on the log scale, from the 
+  difference in GORIC(A) values (or in log-likelihood values).
+
+  While the benchmarks are computed, the progress is reported per population with a 
+  message (\dQuote{Calculating benchmark for ...}); like the other messages, these 
+  can be suppressed with \code{suppressMessages()}.
 
   The number of draws (iterations) per population is set by \code{iter}. By default
   (\code{iter = NULL}), it is determined automatically: starting with \code{iter_min}
@@ -405,13 +463,21 @@
   (which needs no such label, since that table is already on the log scale).
 
   \code{print.benchmark} prints formatted benchmark analysis results to the
-  console and invisibly returns the object, with the rates (including
-  \code{hypothesis_rate_band} and \code{rate_rlw_band}) recomputed at the
-  thresholds used in that print call.
+  console and invisibly returns the benchmark object itself (so it can be 
+  printed or plotted again), in which only the rates (\code{hypothesis_rate}, 
+  \code{rate_rlw}, \code{hypothesis_rate_band} and \code{rate_rlw_band}; for all 
+  populations) are recomputed at the thresholds used in that print call, and 
+  \code{hypo_rate_threshold} and \code{threshold_rlw} are set to these thresholds. 
+  With the default thresholds, the returned object is identical to \code{x}.
   
-  \code{plot.benchmark} returns a gtable object that can be displayed or further 
-  customized using various functions from the gridExtra and grid packages. This 
-  allows for flexible and detailed adjustments to the appearance and layout of the plot.
+  \code{plot.benchmark} returns an object of class \code{benchmark_plot}: a list
+  with the elements \code{plots} (a named list with one \pkg{ggplot2} plot per 
+  comparison of hypotheses; one plot for \code{output_type = "gw"}), \code{ncol} 
+  and \code{nrow} (the grid layout: \code{ncol_grid} and \code{nrow_grid}). 
+  Printing this object (which happens automatically at the console) draws the 
+  plots in a grid. Each plot is an ordinary ggplot object, so it can be 
+  customized or saved separately, e.g., 
+  \code{p <- plot(x); p$plots[[1]] + ggplot2::theme_minimal()}.
 }
 
 \author{Leonard Vanbrabant and Rebecca Kuiper}

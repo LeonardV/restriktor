@@ -24,6 +24,13 @@
 # small sample (AICc-type) penalty for f free parameters, d nuisance
 # parameters, and q responses (q > 1: multivariate regression, mlm)
 small_sample_PT <- function(f, N, n_nuis = 1, n_resp = 1L) {
+  # The sample size is needed (without it, the penalty would silently be 0)
+  if (is.null(N) || !is.numeric(N) || length(N) != 1L || is.na(N)) {
+    stop("\nrestriktor ERROR: the sample size is needed for the small-sample ",
+         "correction (type = 'goricc' or 'goricac'), but it is not available. ",
+         "Please provide it (as a single number) via the argument 'sample_nobs'.", 
+         call. = FALSE)
+  }
   # The correction is only defined when its denominator is positive (for a
   # univariate regression: N - f - 2 > 0); otherwise, the penalty would be
   # infinite or negative (and the weights NaN or meaningless).
@@ -59,7 +66,9 @@ nuisance_info_restriktor <- function(z) {
     q <- NCOL(residuals(z$model.org))
     list(n_nuis = q * (q + 1) / 2, n_resp = q)
   } else if (inherits(z, "conGLM")) {
-    has_disp <- z$model.org$family$family %in% c("gaussian", "Gamma", "inverse.gaussian")
+    # (the quasi families have a dispersion parameter as well)
+    has_disp <- z$model.org$family$family %in% c("gaussian", "Gamma", "inverse.gaussian",
+                                                 "quasi", "quasibinomial", "quasipoisson")
     list(n_nuis = as.numeric(has_disp), n_resp = 1L)
   } else {
     list(n_nuis = 1, n_resp = 1L)
@@ -117,41 +126,9 @@ penalty_goric <- function(Amat, meq, LP, correction = FALSE,
            }
            return(compute_PT(lPT_values))
          },
-         stop("Unknown method specified in LP attribute.")
+         stop("\nrestriktor ERROR: Unknown method specified in LP attribute.", call. = FALSE)
   )
   
-  # if (correction) {
-  #   N <- sample.nobs
-  #   # unconstrained case
-  #   if (all(c(Amat) == 0)) {
-  #     lPT <- ncol(Amat)
-  #     PT  <- ( (N * (lPT + 1) / (N - lPT - 2)) )
-  #   } else {
-  #     if (attr(LP, "method") == "boot") {
-  #       lPT <- 0 : ncol(Amat)
-  #       PT  <- sum( ( (N * (lPT + 1) / (N - lPT - 2) ) ) * LP)
-  #     } else if (attr(LP, "method") == "pmvnorm") {
-  #       min.col <- ncol(Amat) - nrow(Amat) # p - q1 - q2
-  #       max.col <- ncol(Amat) - meq        # p - q2
-  #       lPT     <- min.col : max.col
-  #       PT      <- sum( ( (N * (lPT + 1) / (N - lPT - 2) ) ) * LP)
-  #     }
-  #   }
-  # } else {
-  #   if (all(c(Amat) == 0)) {
-  #     PT <- 1 + ncol(Amat)
-  #   } else {
-  #     if (attr(LP, "method") == "boot") {
-  #       PT <- 1 + sum(0 : ncol(Amat) * LP)
-  #     } else if (attr(LP, "method") == "pmvnorm") {
-  #       min.col <- ncol(Amat) - nrow(Amat) # p - q1 - q2
-  #       max.col <- ncol(Amat) - meq        # p - q2
-  #       PT <- 1 + sum(min.col : max.col * LP)
-  #     }
-  #   }
-  # }
-
-  #return(PT)
 }
 
 
@@ -173,7 +150,7 @@ penalty_complement_goric <- function(Amat, meq, type, wt.bar,
   if (isTRUE(has_equality)) {
     if (type %in% c("goricc", "goricac")) {
       if (is.null(sample.nobs)) {
-        stop("restriktor ERROR: the argument sample.nobs is not found.")
+        stop("\nrestriktor ERROR: the argument sample.nobs is not found.", call. = FALSE)
       }
       PTc <- small_sample_PT(p, sample.nobs, n_nuis, n_resp)
     } else {
@@ -192,7 +169,7 @@ penalty_complement_goric <- function(Amat, meq, type, wt.bar,
   } else if (attr(wt.bar, "method") == "pmvnorm") {
     w_c <- wt.bar[idx]
   } else {
-    stop("restriktor ERROR: no level probabilities (chi-bar-square weights) found.")
+    stop("\nrestriktor ERROR: no level probabilities (chi-bar-square weights) found.", call. = FALSE)
   }
   
   # compute penalty term value PTc (of the GORIC(C))
@@ -200,7 +177,7 @@ penalty_complement_goric <- function(Amat, meq, type, wt.bar,
     PTc <- as.numeric(n_nuis + p - w_c * lq1)
   } else if (type %in% c("goricc", "goricac")) {
     if (is.null(sample.nobs)) {
-      stop("restriktor ERROR: the argument sample.nobs is not found.")
+      stop("\nrestriktor ERROR: the argument sample.nobs is not found.", call. = FALSE)
     }
     N <- sample.nobs
     # small sample correction: mixture of the penalty with p - lq1 and with

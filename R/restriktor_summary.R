@@ -12,8 +12,12 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
     stop("object of class ", sQuote(class(z)), " is not supported.")
   }
   
+  if (!is.character(goric) || length(goric) != 1L || 
+      !(tolower(goric) %in% c("goric", "goricc", "gorica", "goricac", "none"))) {
+    stop("\nrestriktor ERROR: 'goric' must be one of \"goric\", \"goricc\", ",
+         "\"gorica\", \"goricac\" or \"none\".", call. = FALSE)
+  }
   goric <- tolower(goric)
-  stopifnot(goric %in% c("goric", "goricc", "gorica", "goricac", "none"))
   
   # bty = "stud" needs bootstrap variances
   if (bootCIs && !(bty %in% c("norm", "basic", "perc", "bca"))) {
@@ -74,10 +78,24 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
     }
     ans$V <- V
     tval <- ifelse(se != 0, b.restr/se, 0L)
-    ans$coefficients <- cbind(b.restr, se, tval, 2 * pt(abs(tval), 
-                                                    rdf, lower.tail = FALSE))
+    # a glm with a fixed dispersion (binomial, poisson): z-tests (standard 
+    # normal), as in summary.glm(); otherwise t-tests
+    use.z <- inherits(z, "conGLM") && 
+      z$family$family %in% c("poisson", "binomial")
+    pfun <- function(tval) {
+      if (use.z) {
+        2 * pnorm(abs(tval), lower.tail = FALSE)
+      } else {
+        2 * pt(abs(tval), rdf, lower.tail = FALSE)
+      }
+    }
+    ans$coefficients <- cbind(b.restr, se, tval, pfun(tval))
     dimnames(ans$coefficients) <- list(names(b.restr),
-                                       c("Estimate", "Std. Error", "t value", "Pr(>|t|)"))
+                                       if (use.z) {
+                                         c("Estimate", "Std. Error", "z value", "Pr(>|z|)")
+                                       } else {
+                                         c("Estimate", "Std. Error", "t value", "Pr(>|t|)")
+                                       })
     # add new defined parameters 
     if (any(z$parTable$op == ":=")) {
       b.def <- z$CON$def.function(b.restr)
@@ -88,28 +106,17 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
       se.def <- sqrt(diag.def.cov)
       tval.def <- ifelse(se.def != 0, b.def / se.def, 0)
       ans$coefficients <- rbind(ans$coefficients, cbind(b.def, se.def, tval.def, 
-                                                        2 * pt(abs(tval.def), 
-                                                               rdf, lower.tail = FALSE)))
+                                                        pfun(tval.def)))
     }
   } else if (bootCIs && (ans$se.type %in% c("boot.model.based", "boot.standard"))) {
       cis <- matrix(0, length(z$b.restr), 2)
       colnames(cis) <- c("lower", "upper")
       for (i in seq_len(length(z$b.restr))) {
-        if (!bty %in% c("norm", "perc")) { # basic and adjusted percentile
-          # (L: see con_boot_L(); NULL for an ordinary boot object)
-          cis[i, ] <- boot.ci(z$bootout, conf = level,
-                              type = bty, index = i,
-                              L = if (bty == "bca") con_boot_L(z$bootout, index = i))[[bty]][4:5]
-        } else if (bty == "perc") { # percentile method 
-          #bty name "perc" is different from name in list "percent"
-          cis[i, ] <- boot.ci(z$bootout, conf = level,
-                              type = bty, index = i)[["percent"]][4:5] 
-        } else if (bty == "norm") { # normal approximation
-          cis[i, ] <- boot.ci(z$bootout, conf = level,
-                              type = bty, index = i)[["normal"]][2:3]
-        }  
+        # (see con_boot_ci() below)
+        cis[i, ] <- con_boot_ci(z$bootout, level = level, bty = bty, index = i)
       }
-      se <- apply(z$bootout$t, 2, sd)
+      # (na.rm: bootstrap samples in which the model could not be fitted)
+      se <- apply(z$bootout$t, 2, sd, na.rm = TRUE)
       ans$coefficients <- cbind(b.restr, se, cis)
       colnames(ans$coefficients) <- c("Estimate", "Std. Error", "Lower", "Upper")
       # bootstrapped standard errors for newly defined parameters
@@ -120,34 +127,26 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
         # definitions with a constant and for non-linear definitions)
         bootout.def <- matrix(apply(z$bootout$t, 1, function(x) z$CON$def.function(x)), 
                               nrow(JAC))
-        se.def <- apply(bootout.def, 1, function(x) sd(x))
+        se.def <- apply(bootout.def, 1, function(x) sd(x, na.rm = TRUE))
         cis.def <- matrix(0, length(b.def), 2)
-        colnames(cis) <- c("lower", "upper")
+        colnames(cis.def) <- c("lower", "upper")
         for (i in seq_len(length(b.def))) {
-          if (!bty %in% c("norm", "perc")) { 
-            cis.def[i, ] <- boot.ci(z$bootout, conf = level, type = bty, 
-                                    t0 = b.def[i], t = bootout.def[i,],
-                                    L = if (bty == "bca") con_boot_L(z$bootout, t = bootout.def[i, ]))[[bty]][4:5]
-          } else if (bty == "perc") { 
-            cis.def[i, ] <- boot.ci(z$bootout, conf = level, type = bty, 
-                                    t0 = b.def[i], t = bootout.def[i,])[["percent"]][4:5] 
-          } else if (bty == "norm") { 
-            cis.def[i, ] <- boot.ci(z$bootout, conf = level, type = bty, 
-                                    t0 = b.def[i], t = bootout.def[i,])[["normal"]][2:3]
-          }  
+          cis.def[i, ] <- con_boot_ci(z$bootout, level = level, bty = bty,
+                                      t0 = b.def[i], t = bootout.def[i, ])
         } 
         ans$coefficients <- rbind(ans$coefficients, cbind(b.def, se.def, cis.def))
       }
   } else if (!bootCIs && (ans$se.type %in% c("boot.model.based", "boot.standard"))) {
       # bootstrapped standard errors without confidence intervals
-      se <- apply(z$bootout$t, 2, sd)
+      # (na.rm: bootstrap samples in which the model could not be fitted)
+      se <- apply(z$bootout$t, 2, sd, na.rm = TRUE)
       ans$coefficients <- cbind(b.restr, se)
       if (any(z$parTable$op == ":=")) {
         b.def <- z$CON$def.function(b.restr)
         bootout.def <- matrix(apply(z$bootout$t, 1, function(x) z$CON$def.function(x)), 
                               length(b.def))
         ans$coefficients <- rbind(ans$coefficients, 
-                                  cbind(b.def, apply(bootout.def, 1, sd)))
+                                  cbind(b.def, apply(bootout.def, 1, sd, na.rm = TRUE)))
       }
       colnames(ans$coefficients) <- c("Estimate", "Std. Error")
   } else if (is.null(z$bootout) && se.type == "none" && !any(z$parTable$op == ":=")) {
@@ -309,4 +308,63 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
   }
     
   ans
+}
+
+
+# Bootstrap confidence interval (lower, upper) of one parameter, with t0 its
+# estimate and t its bootstrap draws.
+# - When all bootstrap draws are equal (e.g., a parameter that is on the 
+#   boundary of its restriction in every bootstrap sample), boot.ci() prints a
+#   message and returns NULL: the interval is then that single value.
+# - L: the empirical influence values for the BCa interval of a boot object 
+#   made under a parallel plan, see con_boot_L(); NULL for an ordinary boot 
+#   object.
+con_boot_ci <- function(bootout, level, bty, index = NULL, t0 = NULL, t = NULL) {
+  tt <- if (is.null(t)) bootout$t[, index] else t
+  tf <- tt[is.finite(tt)]
+  if (length(tf) == 0L) {
+    return(c(NA_real_, NA_real_))
+  }
+  if (diff(range(tf)) == 0) {
+    return(c(tf[1L], tf[1L]))
+  }
+  # (capture.output: boot.ci() prints its message about equal values)
+  utils::capture.output(
+    ci <- tryCatch({
+      if (is.null(t)) {
+        boot.ci(bootout, conf = level, type = bty, index = index,
+                L = if (bty == "bca") con_boot_L(bootout, index = index))
+      } else {
+        boot.ci(bootout, conf = level, type = bty, t0 = unname(t0), t = t,
+                L = if (bty == "bca") con_boot_L(bootout, t = t))
+      }
+    }, error = function(e) {
+      # The BCa interval needs the acceleration constant, which boot.ci() 
+      # estimates by a regression of the bootstrap draws on the resampling 
+      # frequencies of the n observations: with fewer (successful) bootstrap
+      # draws than observations it is not estimable, and boot.ci() stops 
+      # with "estimated adjustment 'a' is NA".
+      if (bty == "bca" && grepl("adjustment 'a' is NA", conditionMessage(e), 
+                                fixed = TRUE)) {
+        stop("\nrestriktor ERROR: the BCa confidence intervals (bty = \"bca\") ",
+             "cannot be computed with ", length(tf), " bootstrap draws for ", 
+             NROW(bootout$data), " observations: the acceleration constant ",
+             "is not estimable when the number of bootstrap draws is smaller ",
+             "than the number of observations. Increase the number of ",
+             "bootstrap draws (argument 'B' of restriktor(); for BCa intervals ",
+             "at least 1000 draws are advisable), or use another type of ",
+             "interval, e.g., bty = \"perc\".", call. = FALSE)
+      }
+      stop(e)
+    })
+  )
+  if (is.null(ci)) {
+    # all values are equal up to the tolerance of boot.ci()
+    return(rep(mean(tf), 2L))
+  }
+  # the names in the list differ from the names of the types
+  switch(bty,
+         perc = ci[["percent"]][4:5],
+         norm = ci[["normal"]][2:3],
+         ci[[bty]][4:5])
 }

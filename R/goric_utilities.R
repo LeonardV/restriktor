@@ -90,22 +90,37 @@ check_sample_nobs <- function(sample_nobs, ...)  {
   return(sample_nobs)
 }
 
+# Sample size for the penalties (type = 'goricc' or 'goricac') of a fitted 
+# model whose estimates are the input (e.g., lavaan, lme4, rma): the 
+# specified 'sample_nobs', if any (group sizes are summed; see 
+# check_sample_nobs()), and otherwise the sample size N derived from the 
+# fitted model. So, a specified sample_nobs takes precedence, as for lm 
+# objects (see VCOV.unbiased()); the covariance matrix of the estimates is 
+# always that of the fitted model.
 check_N_with_sample_nobs <- function(N, sample_nobs, ...)  {
-  # Check on N
-  if (!is.null(sample_nobs) && sample_nobs != N) {
+  if (is.null(sample_nobs)) {
+    return(N)
+  }
+  if (!is.numeric(sample_nobs) || length(sample_nobs) == 0L || anyNA(sample_nobs)) {
+    stop("\nrestriktor ERROR: the argument 'sample_nobs' should be a number (the ",
+         "total sample size) or a vector of group sizes.", call. = FALSE)
+  }
+  sample_nobs <- check_sample_nobs(sample_nobs) # take sum in case of group sizes
+  if (length(N) == 1L && !is.na(N) && sample_nobs != N) {
     message(paste0(
     "\nrestriktor Message: The (specified) 'sample_nobs' (or its sum = ", sample_nobs, 
     ") differs from the sample size derived from the fitted model (", N, "). ",
-    "The model-based value is used instead."
+    "The specified value is used for the penalties (type = 'goricc' or 'goricac'); ",
+    "the covariance matrix of the estimates is based on the fitted model."
     ))
   }
-  return(N)
+  return(sample_nobs)
 }
 
 VCOV.unbiased <- function(model.org, sample_nobs = NULL, ...)  {
   sample_nobs <- check_sample_nobs(sample_nobs)
   N <- NULL 
-  if (!is.na(model.org$df.residual) && !is.null(model.org$df.residual) && !is.null(model.org$rank)) {
+  if (!is.null(model.org$df.residual) && !is.na(model.org$df.residual) && !is.null(model.org$rank)) {
     # Use cov.mx based on N not N-k, such that output goric and gorica are the same
     # Btw if est & VCOV are used instead of fitted object, then their gorica results differ...
     N_min_k <- model.org$df.residual
@@ -221,22 +236,35 @@ message.VCOVvb <- function(...)  {
   )
 }
 
+# The argument 'type' of goric(): one of "goric", "goricc", "gorica", or 
+# "goricac" (not case sensitive, e.g., 'GORICAC' is 'goricac'). Any other 
+# value (e.g., a typo like "goricca") gives an error.
+check_goric_type <- function(type) {
+  valid <- c("goric", "goricc", "gorica", "goricac")
+  if (!is.character(type) || length(type) != 1L || is.na(type) || 
+      !(tolower(type) %in% valid)) {
+    stop("\nrestriktor ERROR: the argument 'type' should be one of ",
+         paste0("\"", valid, "\"", collapse = ", "), ". Now, it is: ", 
+         paste(deparse(type), collapse = " "), ".", call. = FALSE)
+  }
+  tolower(type)
+}
+
+# Input other than a fitted lm-type model (e.g., estimates, lavaan, lme4, rma):
+# only the GORICA(C) is available, so type = "goric" becomes "gorica" and
+# type = "goricc" becomes "goricac" (with a message). An invalid type gives 
+# an error (see check_goric_type()).
 check.type <- function(type, class, ...)  {
-  # not case sensitive (e.g., 'GORICAC' is 'goricac')
-  if (is.character(type) && length(type) == 1L) type <- tolower(type)
+  type <- check_goric_type(type)
   if (type == "goric") {
-    message("\nrestriktor Message: object of class ", class, " is only supported for",
-            "type = 'gorica(c)'. The GORICA will be used, not the the GORIC.")
-    type = "gorica"
+    message("\nrestriktor Message: object of class ", class, " is only supported for ",
+            "type = 'gorica(c)'. The GORICA will be used, not the GORIC.")
+    type <- "gorica"
   } else if (type == "goricc") {
-    message("\nrestriktor Message: object of class ", class, " is only supported for", 
-            "type = 'gorica(c)'. The GORICAC will be used, not the the GORICC.")
-    type = "goricac"
-  } else if (!c(type %in% c("gorica", "goricac"))) {
-    message("\nrestriktor Message: object of class ", class, " is only supported for",
-            "type = 'gorica(c)'. The GORICA will be used.")
-    type = "gorica"
-  } 
+    message("\nrestriktor Message: object of class ", class, " is only supported for ", 
+            "type = 'gorica(c)'. The GORICAC will be used, not the GORICC.")
+    type <- "goricac"
+  }
   return(type)
 }
 
@@ -292,10 +320,14 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
   diag(penalty_rw) = 1
   
   ## goric
-  delta_goric = x$goric - min(x$goric)
+  # The column with the IC values is called after the type ('goric', 
+  # 'goricc', 'gorica', or 'goricac'); it is selected by its exact name 
+  # (x$goric would rely on partial matching for the other types).
+  ic_name <- intersect(c("goric", "goricc", "gorica", "goricac"), names(x))[1L]
+  IC <- x[[ic_name]]
   # On the log scale (see ic_weights_log()): a prior of 0 gives a weight of 0 
   # (not NaN), also when the differences in IC values are very large.
-  goric_weights = ic_weights_log(x$goric, priorICweights)
+  goric_weights = ic_weights_log(IC, priorICweights)
   goric_rw = goric_weights %*% t(1/goric_weights)
   diag(goric_rw) = 1
   
@@ -306,18 +338,16 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
   mn_unc_idx <- which(modelnames == "unconstrained")
   if (length(modelnames) > 2 && length(mn_unc_idx) > 0 && 
       which.max(goric_weights) != mn_unc_idx) {
-    delta_goric = x$goric[-mn_unc_idx] - min(x$goric[-mn_unc_idx])
     priorICweights_adj <- priorICweights[-mn_unc_idx] / sum(priorICweights[-mn_unc_idx])
-    goric_weights_without_unc = ic_weights_log(x$goric[-mn_unc_idx], priorICweights_adj)
+    goric_weights_without_unc = ic_weights_log(IC[-mn_unc_idx], priorICweights_adj)
     goric_weights_without_unc <- c(goric_weights_without_unc, NA)
   } else { goric_weights_without_unc <- NULL }
   
   mn_heq_idx <- which(modelnames == "Heq")
   if (length(modelnames) > 2 && length(mn_heq_idx) > 0 && 
       which.max(goric_weights) != mn_heq_idx) {
-    delta_goric = x$goric[-mn_heq_idx] - min(x$goric[-mn_heq_idx])
     priorICweights_adj <- priorICweights[-mn_heq_idx] / sum(priorICweights[-mn_heq_idx])
-    goric_weights_without_heq = ic_weights_log(x$goric[-mn_heq_idx], priorICweights_adj)
+    goric_weights_without_heq = ic_weights_log(IC[-mn_heq_idx], priorICweights_adj)
     goric_weights_without_heq <- c(NA, goric_weights_without_heq)
   } else { goric_weights_without_heq <- NULL }
   
@@ -342,26 +372,6 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
 }
 
 # compute penalty term, where range restrictions are treated as ceq.
-# PT_Amat_meq <- function(Amat, meq) {
-#   PT_meq  <- meq
-#   # check for linear dependence
-#   RREF <- GaussianElimination(t(Amat)) # qr(Amat)$rank
-#   # remove linear dependent rows
-#   PT_Amat <- Amat[RREF$pivot, , drop = FALSE] 
-#   
-#   if (nrow(Amat) > 1) {
-#     # check for range restrictions, e.g., -1 < beta < 1
-#     idx_range_restrictions <- detect_range_restrictions(Amat)
-#     # range restrictions are treated as equalities for computing PT (goric)
-#     n_range_restrictions <- nrow(idx_range_restrictions)
-#     PT_meq <- meq + n_range_restrictions
-#     # reorder PT_Amat: ceq first, ciq second, needed for QP.solve()
-#     meq_order_idx <- RREF$pivot %in% c(idx_range_restrictions)
-#     PT_Amat <- rbind(PT_Amat[meq_order_idx, ], PT_Amat[!meq_order_idx, ])
-#   }
-#   
-#   return(list(PT_meq = PT_meq, PT_Amat = PT_Amat, RREF = RREF))
-# }
 PT_Amat_meq <- function(Amat, meq) {
   # check for linear dependence
   RREF <- GaussianElimination(t(Amat)) # qr(Amat)$rank
@@ -496,97 +506,6 @@ calculate_weight_bar <- function(Amat, meq, VCOV, mix_weights, seed, control,
 
 
 
-# Functie om rijen te filteren uit de parameter tabel
-# extract_constraints <- function(parameter_table, hypotheses) {
-#   # 1. Verwijder alle spaties in hypotheses
-#   clean_hypotheses <- gsub("\\s+", "", hypotheses)
-#   
-#   # 2. Definieer de model- en constraint-operators
-#   model_operators <- c("=~", "<~", "~*~", "~~", "~", "\\|", "%")
-#   constraint_operators <- c("<", ">", "=", "==", ":=")
-#   
-#   # 3. Splits de hypotheses in afzonderlijke constraints
-#   subconstraints <- unlist(strsplit(clean_hypotheses, ",|;|&|\\n"))
-#   
-#   # Functie om model-onderdelen te parseren
-#   parse_model <- function(expression) {
-#     for (op in model_operators) {
-#       if (grepl(op, expression, fixed = TRUE)) {
-#         parts <- unlist(strsplit(expression, op, fixed = TRUE))
-#         if (length(parts) == 2) {
-#           return(list(lhs = parts[1], op = op, rhs = parts[2]))
-#         }
-#       }
-#     }
-#     return(NULL)
-#   }
-#   
-#   # Parse alle subconstraints
-#   parsed_constraints <- lapply(subconstraints, function(constraint) {
-#     for (c_op in constraint_operators) {
-#       if (grepl(c_op, constraint, fixed = TRUE)) {
-#         terms <- unlist(strsplit(constraint, c_op, fixed = TRUE))
-#         if (length(terms) == 2) {
-#           return(list(lhs = parse_model(terms[1]), 
-#                       c_op = c_op, 
-#                       rhs = parse_model(terms[2])))
-#         }
-#       }
-#     }
-#     return(list(lhs = parse_model(constraint), c_op = NULL, rhs = NULL))
-#   })
-#   
-#   # Filter parameter_table voor elke constraint
-#   results <- lapply(parsed_constraints, function(pc) {
-#     if (!is.null(pc$lhs) && !is.null(pc$rhs)) {
-#       # Filter met beide zijden van de constraint
-#       parameter_table[
-#         (parameter_table$lhs == pc$lhs$lhs & parameter_table$op == pc$lhs$op & parameter_table$rhs == pc$lhs$rhs) |
-#           (parameter_table$lhs == pc$rhs$lhs & parameter_table$op == pc$rhs$op & parameter_table$rhs == pc$rhs$rhs), ]
-#     } else if (!is.null(pc$lhs)) {
-#       # Filter alleen met lhs (indien rhs ontbreekt)
-#       parameter_table[
-#         parameter_table$lhs == pc$lhs$lhs & parameter_table$op == pc$lhs$op & parameter_table$rhs == pc$lhs$rhs, ]
-#     } else {
-#       NULL
-#     }
-#   })
-#   
-#   # Combineer alle resultaten
-#   result <- do.call(rbind, results)
-#   
-#   return(result)
-# }
-# 
-# 
-# # Voorbeeldgebruik
-# hypotheses <- "dem60=~y2>dem65=~y6, dem60=~y3>dem65=~y7,dem60=~y4>dem65=~y8"
-# 
-# model1 <- '
-#     A =~ Ab + Al + Af + An + Ar + Ac 
-#     B =~ Bb + Bl + Bf + Bn + Br + Bc 
-# '
-# # Use the lavaan sem function to execute the confirmatory factor analysis
-# fit1 <- sem(model1, data = sesamesim, std.lv = TRUE)
-# 
-# parameter_table <- parameterTable(fit1)
-# hypotheses1 <-
-#   " A=~Ab > .6 & A=~Al > .6 & A=~Af > .6 & A=~An > .6 & A=~Ar > .6 & A=~Ac >.6 & 
-# B=~Bb > .6 & B=~Bl > .6 & B=~Bf > .6 & B=~Bn > .6 & B=~Br > .6 & B=~Bc >.6"
-# 
-# 
-# model2 <- '
-#     A  =~ Ab + Al + Af + An + Ar + Ac 
-#     B =~ Bb + Bl + Bf + Bn + Br + Bc
-# 
-#     A ~ B + age + peabody
-# '
-# fit2 <- sem(model2, data = sesamesim, std.lv = TRUE)
-# hypotheses2 <- "A~B > A~peabody = A~age = 0; 
-#                A~B > A~peabody > A~age = 0; 
-# A~B > A~peabody > A~age > 0"
-# parameter_table <- parameterTable(fit2)
-# extract_constraints(parameter_table, hypotheses2)
 
 
 # Numerically stable (prior-weighted) IC weights:

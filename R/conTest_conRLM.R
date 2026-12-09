@@ -20,23 +20,23 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
   if(!(type %in% c("A","B","global"))) {
     stop("restriktor ERROR: type must be \"A\", \"B\", or \"global\"")
   }
-  if(!(boot %in% c("no", "residual", "model.based", "parametric"))) {
-    stop("restriktor ERROR: boot method unknown.")
-  }
-  if (boot == "residual") {
-    boot <- "model.based"
-  }
+  # check boot method ("residual" is an alias for "model.based")
+  boot <- con_test_boot(boot)
   
   # original model
   model.org <- object$model.org
-  # orignal model call
-  call.org <- as.list(model.org$call)
+  # original model call: the arguments that are passed on to conRLM_fit(),
+  # evaluated in the environment of the model formula
+  call.org <- con_rlm_test_call_args(model.org)
   # model matrix
   X <- model.matrix(model.org)[,,drop=FALSE]
   # response variable
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
   # weights
   weights <- model.org$weights
+  # the robust test statistics are computed on the weighted data (inverse-
+  # variance weights) or with case weights (wt.method = "case")
+  rw <- con_rlm_test_weights(X, y, weights, call.org$wt.method)
   # unconstrained df
   df.residual <- object$df.residual
   # unconstrained scale
@@ -54,9 +54,13 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
   Amat <- object$constraints
   bvec <- object$rhs
   meq  <- object$neq
-  control <- c(object$control, control)
-  # remove duplicated elements from control list
-  control <- control[!duplicated(control)]
+  # entries of the user take precedence (matched by name)
+  control <- con_test_control(object$control, control)
+  # check neq.alt and the number of bootstrap draws
+  con_test_check_neq_alt(meq.alt, meq)
+  if (boot != "no") {
+    con_test_check_R(R)
+  }
   # get tolerance for control if exists
   tol <- ifelse(is.null(control$tol), sqrt(.Machine$double.eps), control$tol)
   
@@ -65,39 +69,16 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
     stop("restriktor ERROR: test not applicable for object with equality restriktions only.")
   }
   
-  call.org$formula <- call.org$data <- call.org$weights <- 
-    call.org$subset <- call.org$na.action <- call.org$model <- 
-    call.org$x.ret <- call.org$y.ret <- call.org$contrasts <- 
-    call.org$X <- call.org$y <- NULL
-    
   # check for intercept                                          
   intercept <- any(attr(terms(model.org), "intercept"))
   if (type == "global") {
-    if (intercept) { 
-      AmatG <- cbind(rep(0, (p - 1)), diag(rep(1, p - 1))) 
-    } else {
-      AmatG <- diag(1, p)
-      for (i in 1:p) {
-        AmatG[i,i-1] <- -1
-      }
-      AmatG <- AmatG[-1,]
-    }
-    AmatX <- AmatG %*% (diag(rep(1, p)) - t(Amat) %*%            
-                          MASS::ginv(Amat %*% t(Amat)) %*% Amat)
-    
-    if (all(abs(AmatX) < tol)) { 
-      type <- "A"
-        attr(type, "type.org") <- "global"
-    } else {
-      # remove all rows with only zeros
-      AmatX  <- AmatX[!rowSums(abs(AmatX) < tol) == p,, drop = FALSE]
-      rAmatX <- GaussianElimination(t(AmatX), tol = tol)
-      AmatX  <- AmatX[rAmatX$pivot,, drop = FALSE]
-    }
-    AmatG <- rbind(AmatX, Amat)
-    bvecG <- c(rep(0, nrow(AmatX)), bvec)
-    attr(Amat, "Amat.global") <- AmatG
-    attr(bvec, "bvec.global") <- bvecG
+    con.global <- con_test_global(Amat, bvec, p = p, intercept = intercept, 
+                                  tol = tol)
+    type  <- con.global$type
+    Amat  <- con.global$Amat
+    bvec  <- con.global$bvec
+    AmatG <- con.global$AmatG
+    bvecG <- con.global$bvecG
   }
   
   if (type == "global") {
@@ -109,13 +90,14 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
     b.eqrestr <- rfit$coefficients
     b.eqrestr[abs(b.eqrestr) < tol] <- 0L
     names(b.eqrestr) <- vnames
-    Ts <- robustFm(x         = X, 
-                   y         = y, 
+    Ts <- robustFm(x         = rw$x, 
+                   y         = rw$y,
+                   w         = rw$w, 
                    b.unrestr = b.unrestr,
                    b.eqrestr = b.eqrestr, 
                    b.restr   = b.restr, 
                    scale     = scale, 
-                   cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                   cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
   } else if (type == "A") {
     CALL <- c(call.org, list(x = X, y = y, weights = weights,
                              Amat = Amat, bvec = bvec, 
@@ -125,22 +107,24 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
     b.eqrestr <- rfit$coefficients
     b.eqrestr[abs(b.eqrestr) < tol] <- 0L
     names(b.eqrestr) <- vnames
-    Ts <- robustFm(x         = X, 
-                   y         = y, 
+    Ts <- robustFm(x         = rw$x, 
+                   y         = rw$y,
+                   w         = rw$w, 
                    b.unrestr = b.unrestr,
                    b.eqrestr = b.eqrestr, 
                    b.restr   = b.restr, 
                    scale     = scale, 
-                   cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                   cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
   } else if (type == "B") {
     if (meq.alt == 0L) {
-      Ts <- robustFm(x         = X, 
-                     y         = y, 
+      Ts <- robustFm(x         = rw$x, 
+                     y         = rw$y,
+                     w         = rw$w, 
                      b.unrestr = b.unrestr,
                      b.eqrestr = b.restr, 
                      b.restr   = b.unrestr, 
                      scale     = scale, 
-                     cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                     cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
     } else {
       # some equality may be preserved in the alternative hypothesis.
       if (meq.alt > 0L && meq.alt <= meq) {
@@ -153,13 +137,14 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
         b.restr.alt <- rfit$coefficients
         b.restr.alt[abs(b.restr.alt) < tol] <- 0L
         names(b.restr.alt) <- vnames
-        Ts <- robustFm(x         = X, 
-                       y         = y, 
+        Ts <- robustFm(x         = rw$x, 
+                       y         = rw$y,
+                       w         = rw$w, 
                        b.unrestr = b.unrestr,
                        b.eqrestr = b.restr, 
                        b.restr   = b.restr.alt, 
                        scale     = scale, 
-                       cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                       cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
       } else {
         stop("restriktor ERROR: neq.alt must not be larger than neq.")
       }
@@ -209,6 +194,7 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
                                          R        = R, 
                                          p.distr  = p.distr,
                                          seed     = seed, 
+                                         control  = control,
                                          verbose  = verbose)
   } else if (boot == "model.based") {
     pvalue <- con_pvalue_boot_model_based(object, 
@@ -218,6 +204,7 @@ conTestF.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 99
                                           meq.alt  = meq.alt,
                                           R        = R, 
                                           seed     = seed, 
+                                          control  = control,
                                           verbose  = verbose)
   } else {
     pvalue <- as.numeric(NA)
@@ -278,23 +265,23 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
   if(!(type %in% c("A","B","global"))) {
     stop("restriktor ERROR: type must be \"A\", \"B\", or \"global\"")
   }
-  if(!(boot %in% c("no", "residual", "model.based", "parametric"))) {
-    stop("restriktor ERROR: boot method unknown.")
-  }
-  if (boot == "residual") {
-    boot <- "model.based"
-  }
+  # check boot method ("residual" is an alias for "model.based")
+  boot <- con_test_boot(boot)
   
   # original model
   model.org <- object$model.org
-  # origianl model call
-  call.org <- as.list(model.org$call)
+  # original model call: the arguments that are passed on to conRLM_fit(),
+  # evaluated in the environment of the model formula
+  call.org <- con_rlm_test_call_args(model.org)
   # model matrix
   X <- model.matrix(model.org)[,,drop=FALSE]
   # response variable
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
   # weights
   weights <- model.org$weights
+  # the robust test statistics are computed on the weighted data (inverse-
+  # variance weights) or with case weights (wt.method = "case")
+  rw <- con_rlm_test_weights(X, y, weights, call.org$wt.method)
   # unconstrained df
   df.residual <- object$df.residual
   # unconstrained scale
@@ -312,9 +299,13 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
   Amat <- object$constraints
   bvec <- object$rhs
   meq  <- object$neq
-  control <- c(object$control, control)
-  # remove duplicated elements from control list
-  control <- control[!duplicated(control)]
+  # entries of the user take precedence (matched by name)
+  control <- con_test_control(object$control, control)
+  # check neq.alt and the number of bootstrap draws
+  con_test_check_neq_alt(meq.alt, meq)
+  if (boot != "no") {
+    con_test_check_R(R)
+  }
   # get tolerance for control if exists
   tol <- ifelse(is.null(control$tol), sqrt(.Machine$double.eps), control$tol)
   
@@ -323,39 +314,16 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
     stop("restriktor ERROR: test not applicable for object with equality restriktions only.")
   }
   
-  call.org$formula <- call.org$data <- call.org$weights <- 
-    call.org$subset <- call.org$na.action <- call.org$model <- 
-    call.org$x.ret <- call.org$y.ret <- call.org$contrasts <- 
-    call.org$X <- call.org$y <- NULL
-  
   # check for intercept                                          
   intercept <- any(attr(terms(model.org), "intercept"))
   if (type == "global") {
-    if (intercept) { 
-      AmatG <- cbind(rep(0, (p - 1)), diag(rep(1, p - 1))) 
-    } else {
-      AmatG <- diag(1, p)
-      for (i in 1:p) {
-        AmatG[i,i-1] <- -1
-      }
-      AmatG <- AmatG[-1,]
-    }
-    AmatX <- AmatG %*% (diag(rep(1, p)) - t(Amat) %*%            
-                          MASS::ginv(Amat %*% t(Amat)) %*% Amat)
-    
-    if (all(abs(AmatX) < tol)) { 
-      type <- "A"
-        attr(type, "type.org") <- "global"
-    } else {
-      # remove all rows with only zeros
-      AmatX  <- AmatX[!rowSums(abs(AmatX) < tol) == p,, drop = FALSE]
-      rAmatX <- GaussianElimination(t(AmatX), tol = tol)
-      AmatX  <- AmatX[rAmatX$pivot,, drop = FALSE]
-    }
-    AmatG <- rbind(AmatX, Amat)
-    bvecG <- c(rep(0, nrow(AmatX)), bvec)
-    attr(Amat, "Amat.global") <- AmatG
-    attr(bvec, "bvec.global") <- bvecG
+    con.global <- con_test_global(Amat, bvec, p = p, intercept = intercept, 
+                                  tol = tol)
+    type  <- con.global$type
+    Amat  <- con.global$Amat
+    bvec  <- con.global$bvec
+    AmatG <- con.global$AmatG
+    bvecG <- con.global$bvecG
   }
   
   if (type == "global") {
@@ -367,14 +335,15 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
     b.eqrestr <- rfit$coefficients
     b.eqrestr[abs(b.eqrestr) < tol] <- 0L
     names(b.eqrestr) <- vnames
-    Ts <- robustWald(x         = X,
-                     y         = y,
+    Ts <- robustWald(x         = rw$x,
+                     y         = rw$y,
+                     w         = rw$w,
                      b.eqrestr = b.eqrestr, 
                      b.restr   = b.restr, 
                      b.unrestr = b.unrestr,
                      Amat      = AmatG,
                      scale     = scale,
-                     cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                     cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
     
   } else if (type == "A") {
     CALL <- c(call.org, list(x = X, y = y, weights = weights,
@@ -385,24 +354,26 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
     b.eqrestr <- rfit$coefficients
     b.eqrestr[abs(b.eqrestr) < tol] <- 0L
     names(b.eqrestr) <- vnames
-    Ts <- robustWald(x         = X,
-                     y         = y,
+    Ts <- robustWald(x         = rw$x,
+                     y         = rw$y,
+                     w         = rw$w,
                      b.eqrestr = b.eqrestr, 
                      b.restr   = b.restr, 
                      b.unrestr = b.unrestr, 
                      Amat      = Amat,
                      scale     = scale,
-                     cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                     cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
   } else if (type == "B") {
     if (meq.alt == 0L) {
-      Ts <- robustWald(x         = X,
-                       y         = y,
+      Ts <- robustWald(x         = rw$x,
+                       y         = rw$y,
+                       w         = rw$w,
                        b.eqrestr = b.restr, 
                        b.restr   = b.unrestr, 
                        b.unrestr = b.unrestr, 
                        Amat      = Amat,
                        scale     = scale,
-                       cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                       cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
     } else {
       # some equality may be preserved in the alternative hypothesis.
       if (meq.alt > 0L && meq.alt <= meq) {
@@ -415,14 +386,15 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
         b.restr.alt <- rfit$coefficients
         b.restr.alt[abs(b.restr.alt) < tol] <- 0L
         names(b.restr.alt) <- vnames
-        Ts <- robustWald(x         = X,
-                         y         = y,
+        Ts <- robustWald(x         = rw$x,
+                         y         = rw$y,
+                         w         = rw$w,
                          b.eqrestr = b.restr, 
                          b.restr   = b.restr.alt, 
                          b.unrestr = b.restr.alt,
                          Amat      = Amat,
                          scale     = scale,
-                         cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))$Ts
+                         cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))$Ts
       } else {
         stop("restriktor ERROR: neq.alt must not be larger than neq.")
       }
@@ -471,6 +443,7 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
                                          R        = R, 
                                          p.distr  = p.distr,
                                          seed     = seed, 
+                                         control  = control,
                                          verbose  = verbose)
   } else if (boot == "model.based") {
     pvalue <- con_pvalue_boot_model_based(object, 
@@ -480,6 +453,7 @@ conTestWald.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
                                           meq.alt  = meq.alt,
                                           R        = R, 
                                           seed     = seed, 
+                                          control  = control,
                                           verbose  = verbose)
   } else {
     pvalue <- as.numeric(NA)
@@ -538,23 +512,23 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
   if(!(type %in% c("A","B","global"))) {
     stop("restriktor ERROR: type must be \"A\", \"B\", or \"global\"")
   }  
-  if(!(boot %in% c("no", "residual", "model.based", "parametric"))) {
-    stop("restriktor ERROR: boot method unknown.")
-  }  
-  if (boot == "residual") {
-    boot <- "model.based"
-  }
+  # check boot method ("residual" is an alias for "model.based")
+  boot <- con_test_boot(boot)
   
   # original model
   model.org <- object$model.org
-  # original model call
-  call.org <- as.list(model.org$call)
+  # original model call: the arguments that are passed on to conRLM_fit(),
+  # evaluated in the environment of the model formula
+  call.org <- con_rlm_test_call_args(model.org)
   # model matrix
   X <- model.matrix(model.org)[,,drop=FALSE]
   # response variable
   y <- as.matrix(model.org$model[, attr(model.org$terms, "response")])
   # weights
   weights <- model.org$weights
+  # the robust test statistics are computed on the weighted data (inverse-
+  # variance weights) or with case weights (wt.method = "case")
+  rw <- con_rlm_test_weights(X, y, weights, call.org$wt.method)
   # unconstrained df
   df.residual <- object$df.residual
   # unconstrained scale
@@ -571,9 +545,13 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
   Amat <- object$constraints
   bvec <- object$rhs
   meq  <- object$neq
-  control <- c(object$control, control)
-  # remove duplicated elements from control list
-  control <- control[!duplicated(control)]
+  # entries of the user take precedence (matched by name)
+  control <- con_test_control(object$control, control)
+  # check neq.alt and the number of bootstrap draws
+  con_test_check_neq_alt(meq.alt, meq)
+  if (boot != "no") {
+    con_test_check_R(R)
+  }
   # get tolerance for control if exists
   tol <- ifelse(is.null(control$tol), sqrt(.Machine$double.eps), control$tol)
   
@@ -582,39 +560,16 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
     stop("restriktor ERROR: test not applicable for object with equality restriktions only.")
   }
   
-  call.org$formula <- call.org$data <- call.org$weights <- 
-    call.org$subset <- call.org$na.action <- call.org$model <- 
-    call.org$x.ret <- call.org$y.ret <- call.org$contrasts <- 
-    call.org$X <- call.org$y <- NULL
-  
   # check for intercept                                          
   intercept <- any(attr(terms(model.org), "intercept"))
   if (type == "global") {
-    if (intercept) { 
-      AmatG <- cbind(rep(0, (p - 1)), diag(rep(1, p - 1))) 
-    } else {
-      AmatG <- diag(1, p)
-      for (i in 1:p) {
-        AmatG[i,i-1] <- -1
-      }
-      AmatG <- AmatG[-1,]
-    }
-    AmatX <- AmatG %*% (diag(rep(1, p)) - t(Amat) %*%            
-                          MASS::ginv(Amat %*% t(Amat)) %*% Amat)
-    
-    if (all(abs(AmatX) < tol)) { 
-      type <- "A"
-        attr(type, "type.org") <- "global"
-    } else {
-      # remove all rows with only zeros
-      AmatX  <- AmatX[!rowSums(abs(AmatX) < tol) == p,, drop = FALSE]
-      rAmatX <- GaussianElimination(t(AmatX), tol = tol)
-      AmatX  <- AmatX[rAmatX$pivot,, drop = FALSE]
-    }
-    AmatG <- rbind(AmatX, Amat)
-    bvecG <- c(rep(0, nrow(AmatX)), bvec)
-    attr(Amat, "Amat.global") <- AmatG
-    attr(bvec, "bvec.global") <- bvecG
+    con.global <- con_test_global(Amat, bvec, p = p, intercept = intercept, 
+                                  tol = tol)
+    type  <- con.global$type
+    Amat  <- con.global$Amat
+    bvec  <- con.global$bvec
+    AmatG <- con.global$AmatG
+    bvecG <- con.global$bvecG
   }
   
   if (type == "global") {
@@ -626,15 +581,16 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
     b.eqrestr <- rfit$coefficients
     b.eqrestr[abs(b.eqrestr) < tol] <- 0L
     names(b.eqrestr) <- vnames
-    out0 <- robustScores(x         = X, 
-                         y         = y,  
+    out0 <- robustScores(x         = rw$x, 
+                         y         = rw$y,
+                         w         = rw$w,  
                          b.eqrestr = b.eqrestr, 
                          b.restr   = b.restr, 
                          b.unrestr = b.unrestr,
                          Amat      = AmatG,
                          scale     = scale, 
                          test      = "score", 
-                         cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))
+                         cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))
     Ts <- out0$Ts
     V <- out0$V
   } else if (type == "A") {
@@ -647,28 +603,30 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
     b.eqrestr[abs(b.eqrestr) < tol] <- 0L
     names(b.eqrestr) <- vnames
     
-    out1 <- robustScores(x         = X, 
-                         y         = y,
+    out1 <- robustScores(x         = rw$x, 
+                         y         = rw$y,
+                         w         = rw$w,
                          b.eqrestr = b.eqrestr, 
                          b.restr   = b.restr, 
                          b.unrestr = b.unrestr,
                          Amat      = Amat,
                          scale     = scale, 
                          test      = "score", 
-                         cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))
+                         cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))
     Ts <- out1$Ts
     V <- out1$V
   } else if (type == "B") {
     if (meq.alt == 0L) {
-      out2 <- robustScores(x         = X, 
-                           y         = y,  
+      out2 <- robustScores(x         = rw$x, 
+                           y         = rw$y,
+                           w         = rw$w,  
                            b.eqrestr = b.restr, 
                            b.restr   = b.unrestr,
                            b.unrestr = b.unrestr,
                            scale     = scale,
                            Amat      = Amat,
                            test      = "score", 
-                           cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))
+                           cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))
       Ts <- out2$Ts
       V <- out2$V
     } else {
@@ -683,15 +641,16 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
         b.restr.alt <- rfit$coefficients
         b.restr.alt[abs(b.restr.alt) < tol] <- 0L
         names(b.restr.alt) <- vnames
-        out3 <- robustScores(x         = X, 
-                             y         = y,  
+        out3 <- robustScores(x         = rw$x, 
+                             y         = rw$y,
+                             w         = rw$w,  
                              b.eqrestr = b.restr, 
                              b.restr   = b.restr.alt,
                              b.unrestr = b.restr.alt,
                              scale     = scale, 
                              Amat      = Amat,
                              test      = "score", 
-                             cc        = ifelse(is.null(call.org$c), 4.685061, call.org$c))
+                             cc        = ifelse(is.null(call.org[["c"]]), 4.685061, call.org[["c"]]))
         Ts <- out3$Ts
         V <- out3$V
       } else {
@@ -778,6 +737,7 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
                                          R        = R, 
                                          p.distr  = p.distr,
                                          seed     = seed, 
+                                         control  = control,
                                          verbose  = verbose)
   } else if (boot == "model.based") {
     pvalue <- con_pvalue_boot_model_based(object, 
@@ -787,6 +747,7 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
                                           meq.alt  = meq.alt,
                                           R        = R, 
                                           seed     = seed, 
+                                          control  = control,
                                           verbose  = verbose)
   } else {
     pvalue <- as.numeric(NA)
@@ -821,4 +782,59 @@ conTestScore.conRLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
   class(OUT) <- "conTest"
   
   OUT
+}
+
+
+## internal helpers ############################################################
+
+# The arguments of the original rlm() call that are passed on to conRLM_fit()
+# (e.g., method, maxit, c, wt.method). They are evaluated in the environment 
+# of the model formula (as con_freeze_call() does), so that the tests also 
+# work if the model was fitted inside a function with local variables, e.g., 
+# rlm(y ~ x, data = d, method = "MM", maxit = mymax).
+con_rlm_test_call_args <- function(model.org) {
+  call.org <- as.list(model.org$call)[-1L]
+  nms <- names(call.org)
+  if (is.null(nms)) {
+    nms <- rep("", length(call.org))
+  }
+  # arguments that are replaced by x, y and weights (and unnamed arguments)
+  drop <- nms %in% c("", "formula", "data", "weights", "subset", "na.action", 
+                     "model", "x.ret", "y.ret", "contrasts", "X", "y", "x")
+  call.org <- call.org[!drop]
+  env <- tryCatch(environment(formula(model.org)), error = function(e) NULL)
+  if (is.null(env)) {
+    env <- globalenv()
+  }
+  for (k in seq_along(call.org)) {
+    val <- tryCatch(list(eval(call.org[[k]], env)), error = function(e) NULL)
+    # (if the evaluation fails, the argument is left as is)
+    if (!is.null(val) && !is.null(val[[1L]])) {
+      call.org[[k]] <- val[[1L]]
+    }
+  }
+  call.org
+}
+
+
+# Prior weights of the rlm fit in the robust test statistics.
+# wt.method = "inv.var" (default): var(e_i) = scale^2 / w_i. As in rlm(), the 
+#   model is transformed to a homoscedastic model (x and y times sqrt(w)); the
+#   scale estimate of rlm() refers to the transformed residuals.
+# wt.method = "case": frequency weights; the sums over the observations in 
+#   the test statistics are weighted sums and the sample size is sum(w).
+con_rlm_test_weights <- function(X, y, weights = NULL, wt.method = NULL) {
+  if (is.null(weights)) {
+    return(list(x = X, y = y, w = NULL))
+  }
+  if (is.null(wt.method)) {
+    wt.method <- "inv.var"
+  }
+  wt.method <- match.arg(as.character(wt.method)[1L], c("inv.var", "case"))
+  if (wt.method == "case") {
+    list(x = X, y = y, w = as.vector(weights))
+  } else {
+    fac <- sqrt(as.vector(weights))
+    list(x = X * fac, y = y * fac, w = NULL)
+  }
 }

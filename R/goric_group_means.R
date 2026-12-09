@@ -24,6 +24,14 @@ group_means <- function(object, labels = c("number", "abbrev", "level"),
 
   labels <- match.arg(labels)
 
+  # digits: the number of decimals of the weights in the definitions
+  if (!is.numeric(digits) || length(digits) != 1L || is.na(digits) || 
+      !is.finite(digits) || digits < 0) {
+    stop("\nrestriktor ERROR: the argument 'digits' should be a single number >= 0 ",
+         "(the number of decimals of the weights in the definitions of the group means).", 
+         call. = FALSE)
+  }
+
   if (!inherits(object, "lm")) {
     stop("\nrestriktor ERROR: group_means() is currently only available for ",
          "objects of class lm (incl. mlm, aov and glm).", call. = FALSE)
@@ -269,7 +277,16 @@ expand_group_means_lm <- function(object, hypotheses, prefix = "mu") {
   is_chr <- vapply(hypotheses, is.character, logical(1))
   if (!any(is_chr)) return(hypotheses)
   txt <- paste(unlist(hypotheses[is_chr]), collapse = "\n")
-  if (!grepl(prefix, txt, fixed = TRUE)) return(hypotheses)
+  # Only if a name in the hypotheses can be a group-mean name, that is, 
+  # starts with the prefix and the separator (e.g., 'mu_1'; for an mlm, after
+  # the name of the response: 'y1.mu_1'). (Not: any name that contains 
+  # 'mu', like a predictor called 'immune'.)
+  tokens_all <- unique(regmatches(txt, gregexpr("[A-Za-z0-9._]+", txt))[[1]])
+  mu_start <- paste0(prefix, "_")
+  if (!any(startsWith(tokens_all, mu_start) | 
+           grepl(paste0(".", mu_start), tokens_all, fixed = TRUE))) {
+    return(hypotheses)
+  }
   syn_list <- list()
   for (lab in c("number", "abbrev", "level")) {
     # (warnings, e.g., on factors coded by hand, are shown once: for the

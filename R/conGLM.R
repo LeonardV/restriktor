@@ -11,7 +11,14 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   if (!(class(object)[1] == "glm")) {
     stop("restriktor ERROR: object must be of class glm.")
   }
+  # a seed gives reproducible results, without changing the state of the
+  # random number generator of the user (see con_rng.R)
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+  }
   # standard error methods
+  con_check_se(se)
   if (se == "default") {
     se <- "standard"
   } else if (se == "boot.residual") {
@@ -68,10 +75,11 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   so <- summary(object)
   # dispersion
   dispersion <- so$dispersion
-  # prior weigths
-  prior.weights <- weights(object, "prior")
+  # prior weigths (taken from the object; weights(object) is padded with NAs
+  # in case of na.action = na.exclude)
+  prior.weights <- object$prior.weights
   # working weights
-  weights <- weights(object, "working")
+  weights <- object$weights
   # unconstrained estimates
   b.unrestr <- coef(object)
   b.unrestr <- con_zap_small(b.unrestr, vcov(object), control$tol)
@@ -167,7 +175,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
                 family            = object$family,
                 b.unrestr         = b.unrestr,
                 b.restr           = b.unrestr,
-                residuals         = residuals(object, "working"), # unweighted residuals
+                residuals         = object$residuals, # working residuals (not padded with NAs)
                 fitted            = object$fitted.values,
                 prior.weights     = prior.weights, #prior weights
                 weights           = weights, #working weights, weights final iteration
@@ -191,12 +199,16 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   } else {
     ## compute constrained estimates for glm()
     # collect all original model arguments and add constraints
-    call.org <- as.list(object$call)
+    # The values of 'control', 'etastart' and 'mustart' are taken from the
+    # fitted object (and not from its call, which holds unevaluated
+    # expressions: evaluated here, a variable would not be found, or - like a
+    # variable called 'control' - be confused with one of this function).
+    mf.org <- tryCatch(model.frame(object), error = function(e) NULL)
     
     CALL <- c(list(x = X, y = y, weights = prior.weights, 
-                   start = coef(object), etastart = call.org[["etastart"]],
-                   mustart = call.org[["mustart"]], offset = object$offset,
-                   family = fam, control = call.org[["control"]],
+                   start = coef(object), etastart = mf.org[["(etastart)"]],
+                   mustart = mf.org[["(mustart)"]], offset = object$offset,
+                   family = fam, control = object$control,
                    intercept = attr(object$terms, "intercept"),
                    Amat = Amat, bvec = bvec, meq = meq))
     
@@ -279,8 +291,8 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   OUT$se <- se
   # compute standard errors based on the augmented inverted information matrix or
   # based on the standard bootstrap or model.based bootstrap
-  W <- diag(weights) # working
-  OUT$information <- t(X) %*% W %*% X / dispersion
+  # X'WX, with W the working weights (without building the n x n matrix W)
+  OUT$information <- crossprod(sqrt(weights) * X) / dispersion
   
   if (se != "none") {
     is.augmented <- TRUE
@@ -320,10 +332,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
              "available for the gaussian family with identity link. ",
              "Use se = \"boot.standard\" instead.", call. = FALSE)
       }
-      if (attr(object$terms, "intercept") && any(Amat[,1] == 1)) {
-          stop(paste("restriktor ERROR: no restrictions on intercept possible",
-               "for 'se = boot.model.based' bootstrap method."))
-      }
+      con_check_boot_intercept(object, Amat)
       OUT$bootout <- con_boot_lm(object      = object, 
                                  B           = B, 
                                  fixed       = TRUE, 
@@ -403,7 +412,8 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
   
   timing$mix_weights <- (proc.time()[3] - start.time)
   OUT$messages <- messages
-  OUT$timing$total <- (proc.time()[3] - start.time0)
+  timing$total <- (proc.time()[3] - start.time0)
+  OUT$timing <- timing
   
   class(OUT) <- c("restriktor", "conGLM")
   

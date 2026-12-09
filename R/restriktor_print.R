@@ -68,7 +68,12 @@ print.restriktor <- function(x, digits = max(3, getOption("digits") - 2), ...) {
     cat("\n")
   }
   
-  message(x$messages$mix_weights)
+  # (the element name in full: '$mix_weights' relied on partial matching, and
+  # message(NULL) prints an empty line)
+  msg <- x$messages[["mix_weights_rank"]]
+  if (!is.null(msg)) {
+    message(msg)
+  }
   
   invisible(x)
 }

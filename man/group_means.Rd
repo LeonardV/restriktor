@@ -46,8 +46,8 @@ group_means(object, labels = c("number", "abbrev", "level"),
     from \code{group_means(<model>, labels = "level")}).}
   \item{prefix}{character; the name of the group means. Default \code{"mu"}.}
   \item{sep}{character; separator used in the names. Default \code{"_"}.}
-  \item{digits}{number of digits used to round the weights of the
-    coefficients.}
+  \item{digits}{number of decimals used to round the weights of the
+    coefficients (a single number >= 0).}
   \item{x}{an object of class \code{goric_group_means}.}
   \item{\dots}{not used.}
 }

@@ -1,17 +1,14 @@
-benchmark_means  <- function(object, ...) UseMethod("benchmark_means")
-benchmark_asymp  <- function(object, ...) UseMethod("benchmark_asymp")
-
-
-# benchmark <- function(object, ...) {
-#   benchmark_asymp(object, ...)
-# }
-
 benchmark <- function(object, model_type = c("asymp", "means"), ...) {
 
   model_type <- match.arg(model_type, c("asymp", "means"))
-  if (is.null(model_type)) {
-    stop("\nrestriktor ERROR: Please specify if you want to benchmark means or asymptotic result ",
-         "In case of model_type = means, no intercept is allowed.")
+
+  # 'pop_es' (population effect sizes) belongs to model_type = "means". Passed
+  # on to benchmark_asymp(), it would be taken for its argument 'pop_est' (by
+  # partial matching of argument names).
+  if (model_type == "asymp" && "pop_es" %in% names(list(...))) {
+    stop("\nrestriktor ERROR: The argument 'pop_es' (population effect sizes) is only used ",
+         "for model_type = \"means\". For model_type = \"asymp\" (the default), please use ",
+         "'pop_est' (population parameter values).", call. = FALSE)
   }
 
   if (model_type == "means") {
@@ -67,6 +64,36 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   check_benchmark_iter_args(iter_min, iter_step, iter_max, iter_stability_tol, iter_adequacy_band)
   user_iter <- iter
 
+  # Checks of the object and of the arguments (before anything is computed or
+  # changed): the class of the object, 'control', 'quant', 'ncpus', the
+  # thresholds, and that there is something to compare.
+  check_benchmark_common_args(object, control, quant, ncpus,
+                              hypo_rate_threshold, threshold_rlw)
+  # 'pop_est', 'sample_size', 'alt_sample_size' and 'H_NE' are arguments for
+  # model_type = "asymp"; here, the populations are given by 'pop_es' and the
+  # sizes by 'group_size' and 'alt_group_size'.
+  ldots_bm <- list(...)
+  asymp_args <- intersect(c("pop_est", "sample_size", "alt_sample_size", "H_NE"), names(ldots_bm))
+  if (length(asymp_args) > 0L) {
+    stop("\nrestriktor ERROR: The argument(s) ", paste0("'", asymp_args, "'", collapse = ", "),
+         " are only used for model_type = \"asymp\". For model_type = \"means\", please use ",
+         "'pop_es' (population effect sizes), and 'group_size' and 'alt_group_size' ",
+         "(group sizes).", call. = FALSE)
+  }
+  if (!is.null(pop_es) &&
+      (!is.numeric(pop_es) || length(pop_es) < 1L || anyNA(pop_es) ||
+       any(!is.finite(pop_es)) || any(pop_es < 0))) {
+    stop("\nrestriktor ERROR: The argument 'pop_es' should consist of non-negative number(s): ",
+         "the population effect size(s) (Cohen's f).", call. = FALSE)
+  }
+  if (!is.null(ratio_pop_means) &&
+      (!is.numeric(ratio_pop_means) || anyNA(ratio_pop_means) || any(!is.finite(ratio_pop_means)))) {
+    stop("\nrestriktor ERROR: The argument 'ratio_pop_means' should consist of numbers ",
+         "(one per group; no missing values).", call. = FALSE)
+  }
+  check_benchmark_size(group_size, "group_size")
+  check_benchmark_size(alt_group_size, "alt_group_size")
+
   # (an empty control list: use the control options of the goric object)
   if (length(control) == 0) {
     control <- object$objectList[[1]]$control
@@ -80,16 +107,15 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
     priorICweights <- object$priorICweights
   }
 
-  # Check:
-  if (!inherits(object, "con_goric")) {
-    stop(paste("\nrestriktor ERROR:",
-               "The object should be of class 'con_goric' (a goric(a) object from",
-               "the goric() function). However, it belongs to the following class(es):",
-               paste(class(object), collapse = ", ")
-    ), call. = FALSE)
+  # With a 'seed', the state of the random number generator of the user is
+  # restored on exit (see con_rng.R): the benchmark is then reproducible
+  # without changing the random numbers the user draws afterwards. Without a
+  # 'seed', the draws come from (and advance) the user's random number stream.
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+    set.seed(seed)
   }
-
-  if (!is.null(seed)) set.seed(seed)
   if (!exists(".Random.seed", envir = .GlobalEnv)) runif(1)
 
   # If ncpus > 1 but no parallel plan is active yet, set one up for the
@@ -160,7 +186,7 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
   #
   # (re-)calculate gorica(c)
   object <-
-    goric(
+    goric_keep_rng(
       est,
       CI = FALSE, # no CIs needed for the re-calculated object
       posthoc = FALSE, # no post-hoc analysis needed for the re-calculated object
@@ -208,10 +234,18 @@ benchmark_means <- function(object, pop_es = NULL, ratio_pop_means = NULL,
     pop_es <- c(0, cohens_f_pop_default)
     names(pop_es) <- c("No effect", "Observed")
   } else {
+    # The effect sizes are used in increasing order (the names are kept). So,
+    # without a population named "Observed", the reference population (see
+    # determine_overlap_reference()) is the one with the largest effect size.
     pop_es <- sort(pop_es)
   }
 
-  # Assign row names to pop_es if they are null or empty strings
+  # Assign names to pop_es if they are null or empty strings.
+  # Note: without any names, the populations are called "PES_1", "PES_2", ...;
+  # if only some of the names are missing, those populations are called
+  # "PE_1", "PE_2", ... (as for the rows of 'pop_est' in benchmark_asymp()).
+  # These two prefixes differ for historical reasons; they are kept, since the
+  # names are part of the output (names of the list elements).
   rnames <- names(pop_es)
   if (is.null(rnames)) {
     rnames <- paste0("PES_", seq_len(length(pop_es)))
@@ -490,6 +524,21 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
          "model_type = \"asymp\", please use 'sample_size' and 'alt_sample_size' ",
          "(the total sample size) instead.", call. = FALSE)
   }
+  # 'pop_es' (population effect sizes; model_type = "means") written in the
+  # call would be taken for 'pop_est' by partial matching of argument names.
+  if ("pop_es" %in% names(sys.call())) {
+    stop("\nrestriktor ERROR: The argument 'pop_es' (population effect sizes) is only used ",
+         "for model_type = \"means\". For model_type = \"asymp\", please use 'pop_est' ",
+         "(population parameter values).", call. = FALSE)
+  }
+
+  # Checks of the object and of the arguments (before anything is computed or
+  # changed): the class of the object, 'control', 'quant', 'ncpus', the
+  # thresholds, and that there is something to compare.
+  check_benchmark_common_args(object, control, quant, ncpus,
+                              hypo_rate_threshold, threshold_rlw)
+  check_benchmark_size(sample_size, "sample_size")
+  check_benchmark_size(alt_sample_size, "alt_sample_size")
     
   # (an empty control list: use the control options of the goric object)
   if (length(control) == 0) {
@@ -504,15 +553,13 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     priorICweights <- object$priorICweights
   }
   
-  # Check if object is of class con_goric
-  if (!inherits(object, "con_goric")) {
-    stop(paste("\nrestriktor ERROR:", 
-               "The object should be of class 'con_goric' (a goric(a) object from the goric() function).",
-               "However, it belongs to the following class(es):", 
-               paste(class(object), collapse = ", ")), call. = FALSE)
+  # With a 'seed', the state of the random number generator of the user is
+  # restored on exit (see benchmark_means()).
+  if (!is.null(seed)) {
+    old_rng <- con_rng_state()
+    on.exit(con_rng_restore(old_rng), add = TRUE)
+    set.seed(seed)
   }
- 
-  if (!is.null(seed)) set.seed(seed)
   if (!exists(".Random.seed", envir = .GlobalEnv)) runif(1)
   
   # If ncpus > 1 but no parallel plan is active yet, set one up for the
@@ -629,6 +676,15 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
     if (is.vector(pop_est)) {
       pop_est <- matrix(pop_est, nrow = 1, ncol = length(pop_est))
     }
+    if (length(dim(pop_est)) != 2L || nrow(pop_est) < 1L) {
+      stop("\nrestriktor ERROR: The argument 'pop_est' does not contain a population: it should ",
+           "be a vector, or a matrix or data frame with (at least) one population per row.",
+           call. = FALSE)
+    }
+    if (anyNA(pop_est) || any(!is.finite(pop_est))) {
+      stop("\nrestriktor ERROR: The argument 'pop_est' contains missing or infinite values.",
+           call. = FALSE)
+    }
   }
   
   if (ncol(pop_est) != length(est_sample)) {
@@ -728,7 +784,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
   } 
 
   # Herbereken met goric-functie
-  object <- goric(
+  object <- goric_keep_rng(
     est_sample,
     CI = FALSE, # no CIs needed for the re-calculated object
     posthoc = FALSE, # no post-hoc analysis needed for the re-calculated object
@@ -933,6 +989,7 @@ benchmark_asymp <- function(object, pop_est = NULL, sample_size = NULL,
 # suggested packages 'future' and 'future.apply' the benchmarks are computed
 # sequentially; with ncpus > 1 the user gets a warning about that.
 bm_setup_plan <- function(ncpus) {
+  check_benchmark_ncpus(ncpus)
   if (is.null(ncpus) || ncpus <= 1) {
     return(NULL)
   }
@@ -948,10 +1005,20 @@ bm_setup_plan <- function(ncpus) {
     return(NULL)
   }
   current_plan <- future::plan()
-  if (.Platform$OS.type == "windows") {
-    future::plan(future::multisession, workers = ncpus)
-  } else {
+  # If setting up the plan fails (e.g., the workers cannot be started), the
+  # plan of the user is restored before the error is passed on; otherwise a
+  # broken plan would stay in place for the rest of the session.
+  plan_ok <- FALSE
+  on.exit(if (!plan_ok) future::plan(current_plan), add = TRUE)
+  # Forked processes ('multicore') where these are supported; separate R
+  # sessions ('multisession') otherwise: on Windows, and where forking is not
+  # supported or unsafe (e.g., in RStudio, where a 'multicore' plan would
+  # silently run sequentially).
+  if (.Platform$OS.type != "windows" && isTRUE(future::supportsMulticore())) {
     future::plan(future::multicore, workers = ncpus)
+  } else {
+    future::plan(future::multisession, workers = ncpus)
   }
+  plan_ok <- TRUE
   function() future::plan(current_plan)
 }

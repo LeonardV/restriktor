@@ -31,8 +31,12 @@ evSyn_PI(object, vs = NULL, best = NULL, level = 0.95, n_new = NULL,
   \item{type}{\code{"observed"} (default): the interval for the ratio observed in a new study (which
   includes its sampling variability); \code{"true"}: the interval for the true (population) ratio in a
   new study.}
-  \item{B}{the number of bootstrap draws (per study) used for the study-specific standard errors.}
-  \item{seed}{optional seed for the random number generator.}
+  \item{B}{the number of bootstrap draws (per study) used for the study-specific standard errors 
+  (a whole number of at least 2).}
+  \item{seed}{optional seed for the random number generator. The state of the random number generator 
+  of the user is restored afterwards (with and without \code{seed}), so calling this function does not 
+  change the random numbers drawn after it; without \code{seed}, the draws depend on the current state 
+  (so, repeating the call from the same state gives the same result).}
   \item{tol}{tolerance used to determine whether two hypotheses have the same maximum
   order-restricted log likelihood in a study.}
   \item{x}{an object of class \code{evSyn_PI}.}
@@ -97,14 +101,18 @@ standardized margin per observation, on which the sample size cancels out. On th
 standard-error units), \eqn{I^2} (for a study of median sample size), and Cochran's \eqn{Q} are computed. 
 These regard how clearly the estimates lie inside (or outside) the best hypothesis, not the ratio of weights 
 versus a specific other hypothesis. They are not available when the best hypothesis is the unconstrained 
-hypothesis.
+hypothesis. When the hypotheses are specified per study (e.g., with other names of the parameters), the 
+best hypothesis as specified in each study is used for that study. If these measures cannot be computed, 
+a message is given and \code{heterogeneity_sd} is \code{NULL}.
 
 Also reported is the probability that a new study favours the best hypothesis (i.e., a ratio larger than
 1), which relates to the evidence rate (ER) of the measures of variability (see \code{evSyn_variability}
 in \code{\link{evSyn}}).
 
 As the study-specific weights in \code{\link{evSyn}}, the study-specific ratios (and thus the prediction
-interval) do not include the prior IC weights (\code{priorICweights}).
+interval) do not include the prior IC weights (\code{priorICweights}); unless 
+\code{priorICweights_study = TRUE} was used in \code{\link{evSyn}}: then, the (log) ratio of the prior IC 
+weights is part of the study-specific ratios, and thus of the prediction interval.
 
 For clusters of dependent studies (\code{cluster} in \code{\link{evSyn}}), the clusters are the units:
 the cluster-specific evidence is the (weighted) mean over its studies, which are treated as fully

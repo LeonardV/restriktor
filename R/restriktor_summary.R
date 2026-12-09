@@ -330,13 +330,33 @@ con_boot_ci <- function(bootout, level, bty, index = NULL, t0 = NULL, t = NULL) 
   }
   # (capture.output: boot.ci() prints its message about equal values)
   utils::capture.output(
-    ci <- if (is.null(t)) {
-      boot.ci(bootout, conf = level, type = bty, index = index,
-              L = if (bty == "bca") con_boot_L(bootout, index = index))
-    } else {
-      boot.ci(bootout, conf = level, type = bty, t0 = unname(t0), t = t,
-              L = if (bty == "bca") con_boot_L(bootout, t = t))
-    }
+    ci <- tryCatch({
+      if (is.null(t)) {
+        boot.ci(bootout, conf = level, type = bty, index = index,
+                L = if (bty == "bca") con_boot_L(bootout, index = index))
+      } else {
+        boot.ci(bootout, conf = level, type = bty, t0 = unname(t0), t = t,
+                L = if (bty == "bca") con_boot_L(bootout, t = t))
+      }
+    }, error = function(e) {
+      # The BCa interval needs the acceleration constant, which boot.ci() 
+      # estimates by a regression of the bootstrap draws on the resampling 
+      # frequencies of the n observations: with fewer (successful) bootstrap
+      # draws than observations it is not estimable, and boot.ci() stops 
+      # with "estimated adjustment 'a' is NA".
+      if (bty == "bca" && grepl("adjustment 'a' is NA", conditionMessage(e), 
+                                fixed = TRUE)) {
+        stop("\nrestriktor ERROR: the BCa confidence intervals (bty = \"bca\") ",
+             "cannot be computed with ", length(tf), " bootstrap draws for ", 
+             NROW(bootout$data), " observations: the acceleration constant ",
+             "is not estimable when the number of bootstrap draws is smaller ",
+             "than the number of observations. Increase the number of ",
+             "bootstrap draws (argument 'B' of restriktor(); for BCa intervals ",
+             "at least 1000 draws are advisable), or use another type of ",
+             "interval, e.g., bty = \"perc\".", call. = FALSE)
+      }
+      stop(e)
+    })
   )
   if (is.null(ci)) {
     # all values are equal up to the tolerance of boot.ci()

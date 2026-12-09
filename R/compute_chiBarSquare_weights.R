@@ -70,6 +70,10 @@ con_weights_boot <- function(VCOV, Amat, meq, R = 1e5L,
   if (!is.matrix(VCOV) || !is.numeric(VCOV) || nrow(VCOV) != ncol(VCOV)) {
     stop("restriktor ERROR: VCOV must be a square numeric matrix.", call. = FALSE)
   }
+  if (any(!is.finite(VCOV))) {
+    stop("\nrestriktor ERROR: VCOV contains missing (NA/NaN) or infinite values; ",
+         "the chi-bar-square weights cannot be computed.", call. = FALSE)
+  }
   if (max(abs(VCOV - t(VCOV))) > 1e-08 * max(abs(VCOV))) {
     stop("restriktor ERROR: VCOV must be symmetric.", call. = FALSE)
   }
@@ -77,6 +81,10 @@ con_weights_boot <- function(VCOV, Amat, meq, R = 1e5L,
   Amat <- rbind(Amat)          # allow a vector in case of one constraint
   if (!is.numeric(Amat) || ncol(Amat) != ncol(VCOV)) {
     stop("restriktor ERROR: ncol(Amat) must equal ncol(VCOV).", call. = FALSE)
+  }
+  if (any(!is.finite(Amat))) {
+    stop("\nrestriktor ERROR: Amat contains missing (NA/NaN) or infinite values; ",
+         "the chi-bar-square weights cannot be computed.", call. = FALSE)
   }
   if (!is.numeric(meq) || length(meq) != 1L || is.na(meq) ||
       meq < 0 || meq > nrow(Amat) || meq != round(meq)) {

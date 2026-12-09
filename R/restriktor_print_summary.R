@@ -26,8 +26,10 @@ print.summary.restriktor <- function(x, digits = max(3, getOption("digits") - 2)
     # residuals shown are the working residuals)
     cat("Working Residuals:\n")
   } else {
-    cat(if (!is.null(x$weights) && diff(range(x$weights))) 
-      "Weighted ", "Residuals:\n", sep = "")
+    # (the residuals shown are the unweighted residuals, y - X %*% b.restr,
+    # also for a weighted model; hence the label is not "Weighted Residuals",
+    # as in summary.lm(), which shows sqrt(w) * residuals)
+    cat("Residuals:\n")
   }
   if (rdf > 5L) {
     nam <- c("Min", "1Q", "Median", "3Q", "Max")

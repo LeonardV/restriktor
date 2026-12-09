@@ -39,7 +39,10 @@
   
   \item{bty}{a character string representing the type of interval
   required. The value should be any of the values \code{"norm",
-  "basic","perc","bca"}. The value \code{"stud"} is not supported.
+  "basic","perc","bca"}. The value \code{"stud"} is not supported. 
+  The \code{"bca"} interval needs at least as many (successful) bootstrap 
+  draws as observations (an error is given otherwise); at least 1000 draws 
+  are advisable.
   For more details see \code{\link[boot]{boot.ci}}.}
   
   \item{level}{the confidence level of the interval (default = 0.95).}
@@ -87,7 +90,11 @@
   For a \code{glm} with a fixed dispersion (binomial and poisson family) the
   coefficient table shows z-tests (standard normal), as \code{summary.glm} 
   does; otherwise t-tests. The residuals shown for a \code{glm} are the 
-  working residuals.
+  working residuals. For a weighted (robust) linear model the residuals 
+  shown under "Residuals:" are the unweighted residuals of the restricted 
+  model (response minus fitted values), not the weighted residuals 
+  (\eqn{\sqrt{w_i} e_i}{sqrt(w_i) * e_i}) that \code{summary.lm} shows 
+  under "Weighted Residuals:".
   
   \code{coef} returns the coefficients, followed by the defined parameters
   (\code{:=}), if any. For objects of class "mlm" it returns the (predictors 

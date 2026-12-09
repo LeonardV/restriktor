@@ -261,7 +261,9 @@
   \item{x_lim}{A numeric vector of length 2 specifying the x-axis limits. Defaults to \code{c()}.}
   \item{log_scale}{logical, If TRUE, The x-axis is transformed using a base-10 logarithmic scale.
         This transformation adjusts the way the data is visualized on the x-axis, but does not 
-        alter the underlying data values themselves.}
+        alter the underlying data values themselves. Not available for 
+        \code{output_type = "ld"} (an error is given): the differences in 
+        log-likelihood values can be negative or zero.}
   \item{\ldots}{See \link{goric}.}
 }
 

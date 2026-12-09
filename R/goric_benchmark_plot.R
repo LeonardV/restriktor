@@ -46,6 +46,24 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
     stop("\nrestriktor ERROR: The argument 'opacity' should be a single number between 0 and 1.",
          call. = FALSE)
   }
+  for (nm in c("log_scale", "distr_grid")) {
+    val <- get(nm)
+    if (!is.logical(val) || length(val) != 1L || is.na(val)) {
+      stop("\nrestriktor ERROR: The argument '", nm, "' should be TRUE or FALSE.",
+           call. = FALSE)
+    }
+  }
+  # The differences in log-likelihood values (output_type = "ld") can be
+  # negative or zero (zero means an equal fit), for which the logarithm is not
+  # defined: a log10 x-axis would drop these values and the reference line at
+  # zero (or fail in ggplot2 when no positive value is left).
+  if (log_scale && output_type == "ld") {
+    stop("\nrestriktor ERROR: log_scale = TRUE cannot be used with output_type = \"ld\": ",
+         "the differences in log-likelihood values can be negative or zero, for which ",
+         "the logarithm is not defined. Use log_scale = FALSE for output_type = \"ld\"; ",
+         "a log10 x-axis is available for the ratios (output_type = \"rgw\" or \"rlw\") ",
+         "and the weights (\"gw\").", call. = FALSE)
+  }
   if (!is.null(x_lim) && (!is.numeric(x_lim) || length(x_lim) != 2L || anyNA(x_lim))) {
     stop("\nrestriktor ERROR: The argument 'x_lim' should be NULL or a numeric vector of ",
          "length 2 (the lower and upper limit of the x-axis).", call. = FALSE)

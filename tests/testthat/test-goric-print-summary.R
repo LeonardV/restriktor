@@ -58,7 +58,9 @@ test_that("C10c: summary with Heq is about the hypothesis versus the complement 
   out <- gsub("\\s+", " ", out)
   expect_false(grepl("'Heq' has|‘Heq’ has", out))
   expect_match(out, "Heq\\) is the best in the set")
-  expect_match(out, paste0("H1. has ", sprintf("%.2f", g$ratio.gw[2, 3]), " times more support than the complement of .H1"))
+  # (here, the ratio is 1.00 when rounded: equal support, see C10a)
+  expect_equal(sprintf("%.2f", g$ratio.gw[2, 3]), "1.00")
+  expect_match(out, "H1. and the complement of .H1. have \\(rounded to 2 decimals\\) equal support")
   # without Heq: as before
   g0 <- goric(est_rf, VCOV = V_rf, hypotheses = list(H1 = "a > b > c"))
   out0 <- gsub("\\s+", " ", paste(suppressMessages(capture.output(summary(g0))), collapse = " "))
@@ -69,14 +71,15 @@ test_that("C10c: summary with Heq is about the hypothesis versus the complement 
 # --- B1: summary() for one hypothesis and comparison = "none" -------------------
 
 test_that("B1: summary() works for one hypothesis with comparison = 'none'", {
-  g <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf[1], comparison = "none")
+  expect_message(g <- goric(est_rf, VCOV = V_rf, hypotheses = H2_rf[1], comparison = "none"),
+                 "weight is then 1 by definition")
   expect_error(out <- capture.output(summary(g)), NA)
   expect_true(any(grepl("Ratio GORICA-weights", out)))
   expect_error(out2 <- capture.output(summary(g, brief = FALSE)), NA)
   expect_true(any(grepl("Order-restricted coefficients", out2)))
   expect_error(capture.output(print(g)), NA)
   # goric with a fitted model
-  g_lm <- goric(fit_lm_rf, hypotheses = list(H1 = "x1 > 0"), comparison = "none")
+  g_lm <- suppressMessages(goric(fit_lm_rf, hypotheses = list(H1 = "x1 > 0"), comparison = "none"))
   expect_error(capture.output(summary(g_lm, brief = FALSE)), NA)
 })
 
@@ -242,4 +245,14 @@ test_that("print(): hint to save the goric object when its name is unknown", {
   expect_match(txt, "cat(<name goric object>$run_messages", fixed = TRUE)
   txt2 <- restriktor:::run_output_info(x, "fit")
   expect_match(txt2, "To see it, use:\n  cat(fit$run_messages", fixed = TRUE)
+})
+
+
+test_that("C10a: equal support against the complement is reported as rounded", {
+  g <- goric(c(a = 0, b = 0), VCOV = diag(2), hypotheses = list(H1 = "a < b"))
+  out_p <- capture.output(print(g))
+  expect_true(any(grepl("rounded to 3", out_p)))
+  out_s <- paste(capture.output(summary(g)), collapse = " ")
+  expect_match(out_s, "have \\(rounded to 2 decimals\\) equal support")
+  expect_false(grepl("1.00 times more support", out_s))
 })

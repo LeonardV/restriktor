@@ -412,3 +412,18 @@ test_that("evSyn() with goric objects uses the names of the hypotheses of the fi
   g2 <- suppressMessages(evSyn(gl, hypo_names = c("A", "B", "C")))
   expect_identical(colnames(g2$GORICA_weight_m), c("A", "B", "C"))
 })
+
+
+test_that("C8: the argument 'type' of evSyn() is not case sensitive", {
+  est <- list(s1 = c(a = .1, b = .3), s2 = c(a = .2, b = .5))
+  V <- lapply(1:2, function(i) { v <- diag(2) * .01; dimnames(v) <- list(c("a", "b"), c("a", "b")); v })
+  r_up <- suppressMessages(evSyn(est, VCOV = V, hypotheses = list(H1 = "a < b"), type = "GORICA"))
+  r_lo <- suppressMessages(evSyn(est, VCOV = V, hypotheses = list(H1 = "a < b"), type = "gorica"))
+  expect_equal(r_up$Final_GORICA_weights, r_lo$Final_GORICA_weights)
+  expect_equal(r_up$type, "gorica")
+  LL <- list(c(H1 = -1, H2 = -2), c(H1 = -1.5, H2 = -1))
+  PT <- list(c(H1 = 1, H2 = 2), c(H1 = 1, H2 = 2))
+  r_ll <- suppressMessages(evSyn(LL, PT = PT, type = "GORICA"))
+  expect_equal(r_ll$Final_GORICA_weights, 
+               suppressMessages(evSyn(LL, PT = PT, type = "gorica"))$Final_GORICA_weights)
+})

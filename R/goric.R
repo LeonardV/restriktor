@@ -237,6 +237,16 @@ goric.default <- function(object, ..., hypotheses = NULL,
   
   comparison <- match.arg(comparison, c("unconstrained", "complement", "none"))
   
+  # one hypothesis without a failsafe: its weight is 1 by definition, so the
+  # result says nothing about the support for the hypothesis
+  if (comparison == "none" && num_hypotheses == 1L) {
+    message("\nrestriktor Message: Only one hypothesis is specified and comparison = ",
+            "'none'. Its weight is then 1 by definition, which says nothing about ",
+            "the support for this hypothesis. Specify at least one other ",
+            "hypothesis or a failsafe (comparison = 'complement' or ",
+            "'unconstrained').")
+  }
+  
     # complement met meerdere hypotheses => forceren naar unconstrained
   if (comparison == "complement" && num_hypotheses > 1L) {
     warning("\nrestriktor WARNING: More than one hypothesis provided. Therefore, 'comparison' set to 'unconstrained'.",

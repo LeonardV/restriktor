@@ -191,9 +191,15 @@ summary.con_goric <- function(object, brief = TRUE,
     # With Heq in the set, 'its complement' would be ambiguous; therefore,
     # the complement is then referred to as 'the complement of <hypothesis>'.
     compl_txt <- if (with_Heq) paste("the complement of", sQuote(models[i_h])) else "its complement"
-    cat("The order-restricted hypothesis", sQuote(models[i_h]), "has", 
-        times_more_support(sprintf("%.2f", as.numeric(x$ratio.gw[i_h, i_c]))), 
-        paste0("than ", compl_txt, ci_c, ".\n\n"))
+    ratio_hc <- sprintf("%.2f", as.numeric(x$ratio.gw[i_h, i_c]))
+    if (identical(ratio_hc, "1.00")) {
+      cat("The order-restricted hypothesis", sQuote(models[i_h]), "and", compl_txt,
+          paste0("have (rounded to 2 decimals) equal support", ci_c, ".\n\n"))
+    } else {
+      cat("The order-restricted hypothesis", sQuote(models[i_h]), "has", 
+          times_more_support(ratio_hc), 
+          paste0("than ", compl_txt, ci_c, ".\n\n"))
+    }
   } 
   
   

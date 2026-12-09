@@ -106,6 +106,10 @@ test_that("B9, B10: infinite ratios of weights do not crash benchmark() and plot
   skip_if_not_installed("ggplot2")
   grDevices::pdf(NULL); on.exit(grDevices::dev.off())
   expect_error(suppressWarnings(suppressMessages(plot(b2, output_type = "rgw"))), NA)
+  # a population without finite draws is left out of the plot, with a message
+  expect_message(p <- suppressWarnings(plot(b2, output_type = "rgw")), 
+                 "no finite draws.*Big")
+  expect_error(suppressWarnings(print(p)), NA)
 })
 
 
@@ -236,11 +240,15 @@ test_that("B11: benchmark() with a vector sample_size and alt_sample_size runs",
   # with scalars: the same as before
   b1 <- quiet_bm(g, model_type = "asymp", iter = 5, seed = 1, sample_size = 75, alt_sample_size = 150)
   expect_equal(unname(b1$pop_VCOV), V3 / 2)
-  # goricac: the total sample size is used
+  # a single (total) sample size with one alternative sample size per 
+  # parameter is an error (the ratio total / group size would increase the 
+  # variances when the groups grow)
   g_c <- suppressMessages(goric(c(a = 1, b = 2, c = 3), VCOV = V3, hypotheses = list(H = "a < b < c"),
                                 type = "goricac", sample_nobs = 75, nr_nuis_param = 1))
   expect_error(quiet_bm(g_c, model_type = "asymp", iter = 3, seed = 1,
-                        alt_sample_size = c(40, 50, 60)), NA)
+                        alt_sample_size = c(40, 50, 60)), 
+               "single number.*not meaningful")
+  expect_error(rescale_VCOV_sample_size(V3, 75, c(40, 50, 60)), "not meaningful")
 })
 
 

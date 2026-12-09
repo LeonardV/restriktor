@@ -789,6 +789,8 @@ evSyn <- function(object, input_type = NULL, ...) {
   
   args <- list(...)
   .evSyn_check_type_arg(args[["type"]])
+  # the type is not case sensitive (as in goric())
+  if (!is.null(args[["type"]])) args[["type"]] <- tolower(args[["type"]])
   # the former name of the argument 'priorICweights'
   args <- .evSyn_priorWeights_compat(args)
   
@@ -1043,6 +1045,7 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
     type <- "gorica" 
   } else {
     .evSyn_check_type_arg(type)
+    type <- tolower(type)
     if (!type %in% c("goric", "goricc", "gorica", "goricac")) {
       message(paste0("\nrestriktor Message: The value for the argument type (i.e., '", type, "') is not valid. \n", 
                      "Since the input is a list of estimates, the GORICA will be used."))
@@ -1064,6 +1067,8 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
          "Please provide a numeric vector with the sample sizes of all primary studies.",
          call. = FALSE)
   }
+  # (not case sensitive; a missing type gives the default choices)
+  if (is.character(type)) type <- tolower(type)
   type <- match.arg(type)
   
   if (missing(type_ev)) 
@@ -1594,6 +1599,8 @@ evSyn_LL <- function(object, ..., PT = list(),
   
   if (missing(type)) 
     type <- "gorica"
+  # (not case sensitive; a missing type gives the default choices)
+  if (is.character(type)) type <- tolower(type)
   type <- match.arg(type)
   
   if (missing(order_studies)) 
@@ -1830,6 +1837,8 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
   
   if (missing(type)) 
     type <- "gorica"
+  # (not case sensitive; a missing type gives the default choices)
+  if (is.character(type)) type <- tolower(type)
   type <- match.arg(type)
   
   # Check the input and line up the hypotheses of the studies by name
@@ -2059,6 +2068,8 @@ evSyn_ICweights <- function(object, ..., type_ev = c("added", "average"),
   
   if (missing(type)) 
     type <- "gorica"
+  # (not case sensitive; a missing type gives the default choices)
+  if (is.character(type)) type <- tolower(type)
   type <- match.arg(type)
   
   # Check the input and line up the hypotheses of the studies by name
@@ -2307,6 +2318,8 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
   
   if (missing(type)) 
     type <- "gorica"
+  # (not case sensitive; a missing type gives the default choices)
+  if (is.character(type)) type <- tolower(type)
   type <- match.arg(type)
   
   # Check the input and line up the hypotheses of the studies by name

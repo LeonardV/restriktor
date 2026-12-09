@@ -2599,8 +2599,9 @@ benchmark_hypotheses <- function(object) {
 #   covariances accordingly), and the matrix stays symmetric. (Multiplying
 #   VCOV by the vector N / N_alt, as done before, rescales the rows
 #   differently, which gives a matrix that is not symmetric.)
-# A single number combined with one value per parameter is used for every
-# parameter (e.g., N = c(20, 25, 30) and N_alt = 150: each group gets 150).
+# A single number N_alt combined with one value N per parameter is used for 
+# every parameter (e.g., N = c(20, 25, 30) and N_alt = 150: each group gets 
+# 150). A single N with one N_alt per parameter is an error.
 rescale_VCOV_sample_size <- function(VCOV, N, N_alt) {
   VCOV <- as.matrix(VCOV)
   k <- ncol(VCOV)
@@ -2615,6 +2616,19 @@ rescale_VCOV_sample_size <- function(VCOV, N, N_alt) {
   }
   check(N, "sample_size")
   check(N_alt, "alt_sample_size")
+  # A single (total) sample size N cannot be combined with one alternative 
+  # sample size per parameter: the ratio of a total to, e.g., a group size 
+  # would increase the variances when the groups grow.
+  if (length(N) == 1L && length(N_alt) > 1L) {
+    stop("\nrestriktor ERROR: 'alt_sample_size' contains one value per parameter (", 
+         length(N_alt), " values), but the original sample size is a single number (", 
+         N, "; e.g., the total sample size of a fitted model). The ratio of a total ",
+         "to a sample size per parameter is not meaningful. Either specify ",
+         "'alt_sample_size' as a single number (the alternative total sample size), ",
+         "or use the estimates and their covariance matrix as input to goric() and ",
+         "specify 'sample_size' with one value per parameter as well (e.g., the ",
+         "group sizes).", call. = FALSE)
+  }
   ratio <- N / N_alt
   if (length(ratio) == 1L) {
     out <- VCOV * ratio

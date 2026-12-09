@@ -263,6 +263,27 @@ plot.benchmark <- function(x, output_type = c("rgw", "rlw", "gw", "ld"),
                                       first_group_color = first_group_color))
   }
   
+  # Populations without any finite draw (e.g., all ratios of weights are 
+  # infinite, because the weight of the other hypothesis is numerically 0 in 
+  # every draw) cannot be shown as a distribution: they are left out of the
+  # plot (of that comparison), with a message.
+  pop_cmp <- paste(df_long$Group_pop_values, df_long$Group_hypo_comparison, sep = "\r")
+  has_finite <- tapply(is.finite(df_long$Value), pop_cmp, any)
+  no_finite <- names(has_finite)[!has_finite]
+  if (length(no_finite) > 0L) {
+    parts <- strsplit(no_finite, "\r", fixed = TRUE)
+    txt <- vapply(parts, function(z) paste0(sQuote(z[1], FALSE), " (", z[2], ")"), character(1))
+    message("\nrestriktor Message: The following population(s) have no finite draws ",
+            "(e.g., all ratios of weights are infinite) and are left out of the plot: ",
+            paste(txt, collapse = "; "), ".")
+    df_long <- df_long[!pop_cmp %in% no_finite, , drop = FALSE]
+    if (nrow(df_long) == 0L) {
+      stop("\nrestriktor ERROR: None of the populations has finite draws for this ",
+           "output_type, so there is nothing to plot. Try another output_type ",
+           "(e.g., output_type = \"gw\").", call. = FALSE)
+    }
+  }
+  
   attr(df_long, "output_type") <- output_type
   
   group <- unique(df_long$Group_hypo_comparison)

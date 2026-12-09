@@ -122,7 +122,11 @@
   rescaled per parameter (\eqn{D V D}, with \eqn{D} the diagonal matrix with the 
   square roots of the ratios of the original and alternative sample sizes). 
   If \code{sample_size} contains one value per parameter and \code{alt_sample_size} 
-  is a single number, that number is used for each parameter (e.g., each group).}
+  is a single number, that number is used for each parameter (e.g., each group).
+  The reverse, a single original sample size (e.g., the total sample size of a 
+  fitted model) with one alternative sample size per parameter, gives an error; 
+  then, use the estimates and their covariance matrix as input to \code{goric} 
+  and specify \code{sample_size} per parameter as well.}
   \item{Href}{The reference hypothesis the benchmark is computed relative to:
   either its name (as it appears in \code{object$result$model}, e.g.
   \code{"H1"}) or its 1-based row index in that same order. This includes the

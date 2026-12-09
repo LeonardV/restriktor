@@ -472,7 +472,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
       paste0(sQuote(objectnames[1]), ci_txt(objectnames[2], objectnames[1]), ".\n"))      
     } else {
       result <- paste(numbers[1], "/", numbers[2], "= 1", sep = " ")
-      cat("The order-restricted hypothesis", sQuote(objectnames[1]), "and the complement have equal support:", paste0(result, "\n"))
+      cat("The order-restricted hypothesis", sQuote(objectnames[1]), "and the complement have (rounded to 3 decimals) equal support:", paste0(result, "\n"))
     }
   } else if (comparison == "complement" && x$Heq) { 
     modelnames <- x$result$model[!x$result$model == "Heq"]
@@ -554,7 +554,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
           paste0("times more support) than the unconstrained", ci_txt(objectnames[1], objectnames[2]), ".\n\n"))
     } else {
       result <- paste(numbers[1], "/", numbers[2], "= 1", sep = " ")
-      cat("The order-restricted hypothesis", sQuote(objectnames[1]), "and the unconstrained have equal support:", result, "\n\n")      
+      cat("The order-restricted hypothesis", sQuote(objectnames[1]), "and the unconstrained have (rounded to 3 decimals) equal support:", result, "\n\n")      
     }
   } else if ( (comparison == "unconstrained" && length(df$model) > 2) )  {
     #best_hypo <- which.max(x$result[, 7])

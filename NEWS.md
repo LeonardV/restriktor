@@ -3,6 +3,23 @@
 This section lists the corrections that follow from a full audit of the
 package. Changes that alter numerical results are listed first.
 
+## Follow-up to the review of December 9
+
+* `goric()` with one hypothesis and `comparison = "none"` gives a message that
+  the weight is then 1 by definition and that another hypothesis or a failsafe
+  is needed.
+* `benchmark()`: a single (total) sample size combined with one
+  `alt_sample_size` per parameter is an error (the variances would increase
+  when the groups grow).
+* `plot()` of a benchmark object leaves out populations without finite draws,
+  with a message.
+* `evSyn()`: the argument `type` is not case sensitive.
+* `print()` and `summary()` of goric objects say "(rounded to ... decimals)
+  equal support" for a hypothesis and its complement (or the unconstrained)
+  with equal rounded weights.
+* Vignette 'Guidelines_GORIC_output': the effect sizes are again the population
+  Cohen's f with sigma = 1.
+
 ## Changed results (bug fixes)
 
 * `goric()` with estimates and their covariance matrix no longer depends on

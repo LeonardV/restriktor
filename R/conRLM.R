@@ -237,7 +237,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
                 psi         = object$psi,
                 R2.org      = R2.org,
                 R2.reduced  = R2.org,
-                df.residual = so$df[2],
+                df.residual = con_rlm_df_residual(object),
                 loglik      = ll.unrestr, 
                 Sigma       = Sigma, 
                 constraints = Amat, 
@@ -311,7 +311,7 @@ conRLM.rlm <- function(object, constraints = NULL, se = "standard",
                 stddev      = stddev,
                 R2.org      = R2.org,
                 R2.reduced  = R2.reduced,
-                df.residual = so$df[2], 
+                df.residual = con_rlm_df_residual(object), 
                 loglik      = ll.restr, 
                 Sigma       = Sigma, 
                 constraints = Amat, 
@@ -460,13 +460,53 @@ con_rlm_weights <- function(object, n) {
   if (is.null(w)) {
     w <- rep(1, n)
   }
-  wt.method <- object$call[["wt.method"]]
-  is.case <- !is.null(wt.method) && identical(as.character(wt.method), "case")
+  is.case <- con_rlm_wt_method(object) == "case"
   list(w   = w,
        sqw = if (is.case) rep(1, n) else sqrt(w),
        cw  = if (is.case) w else rep(1, n))
 }
 
+
+
+# The weighting method of an rlm object: "inv.var" (default) or "case". The
+# argument wt.method of the rlm() call is evaluated in the environment of the
+# model formula and matched as rlm() does, so that wt.method = "case" is also
+# recognised when it is specified via a variable (wt.method = wm) or 
+# abbreviated (wt.method = "c"). (summary.rlm() compares the unevaluated 
+# call with "case" and then uses n - p residual degrees of freedom.)
+con_rlm_wt_method <- function(object) {
+  wt.method <- object$call[["wt.method"]]
+  if (is.null(wt.method)) {
+    return("inv.var")
+  }
+  if (!is.character(wt.method)) {
+    env <- tryCatch(environment(formula(object)), error = function(e) NULL)
+    if (is.null(env)) {
+      env <- globalenv()
+    }
+    wt.method <- tryCatch(eval(wt.method, env), error = function(e) NULL)
+  }
+  if (!is.character(wt.method) || length(wt.method) == 0L) {
+    return("inv.var")
+  }
+  # (the default of rlm() is the vector c("inv.var", "case"): the first)
+  out <- c("inv.var", "case")[pmatch(wt.method[1L], c("inv.var", "case"))]
+  if (is.na(out)) "inv.var" else out
+}
+
+
+# residual degrees of freedom of an rlm object: n - p, and sum(w) - p for 
+# case weights (as for the fit on the replicated rows); see 
+# con_rlm_wt_method().
+con_rlm_df_residual <- function(object) {
+  p <- sum(!is.na(coef(object)))
+  w <- object$weights
+  if (!is.null(w) && con_rlm_wt_method(object) == "case") {
+    sum(w) - p
+  } else {
+    length(object$residuals) - p
+  }
+}
 
 
 # The additional arguments of an rlm() call (those that are not replaced by

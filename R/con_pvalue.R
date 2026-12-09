@@ -488,8 +488,7 @@ con_pvalue_boot_weights <- function(model.org) {
     return(NULL)
   }
   if (inherits(model.org, "rlm")) {
-    wt.method <- model.org$call[["wt.method"]]
-    if (!is.null(wt.method) && identical(as.character(wt.method), "case")) {
+    if (con_rlm_wt_method(model.org) == "case") {
       return(NULL)
     }
   }

@@ -380,7 +380,9 @@ only (rlm only)}
 \item{stddev}{a scale estimate used for the standard errors.}
 \item{R2.org}{unrestricted R-squared.}
 \item{R2.reduced}{restricted R-squared.}
-\item{df.residual}{the residual degrees of freedom}
+\item{df.residual}{the residual degrees of freedom (for an \code{rlm} with 
+case weights, \code{wt.method = "case"}: the sum of the weights minus the 
+number of parameters, as for the fit on the replicated rows).}
 \item{s2}{mean squared error (residual variance) of the restricted model 
 (lm; for mlm the residual covariance matrix).}
 \item{dispersion}{the dispersion of the restricted model (glm only).}

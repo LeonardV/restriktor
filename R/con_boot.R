@@ -78,7 +78,7 @@ con_boot_lm <- function(object, B = 999, fixed = FALSE, Amat,
       w <- NULL
     }
     if (!is.null(w) && inherits(object, "rlm") &&
-        identical(as.character(object$call[["wt.method"]]), "case")) {
+        con_rlm_wt_method(object) == "case") {
       stop("\nrestriktor ERROR: se = \"boot.model.based\" (residual bootstrap) is not ",
            "available for an rlm with case weights (wt.method = \"case\"). ",
            "Use se = \"boot.standard\" instead.", call. = FALSE)

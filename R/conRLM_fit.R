@@ -106,9 +106,21 @@ conRLM_fit <- function (x, y, weights, ..., w = rep(1, nrow(x)), init = "ls",
                          bvec[1:meq], meq = meq)$solution
       out.qp[abs(out.qp) < tol] <- 0L
       idx.qp <- !out.qp %in% 0L
-      temp <- do.call(MASS::lqs,
-                      c(list(x = x[ , idx.qp, drop = FALSE], y, intercept = FALSE, 
-                             method = "S", k0 = 1.54764), lqs.control)) 
+      if (any(idx.qp)) {
+        temp <- do.call(MASS::lqs,
+                        c(list(x = x[ , idx.qp, drop = FALSE], y, intercept = FALSE, 
+                               method = "S", k0 = 1.54764), lqs.control)) 
+      } else {
+        # All coefficients are zero under the equality restrictions (e.g., 
+        # the null model of the global test for a model without intercept):
+        # there is no predictor left for lqs(). The S-estimate of the scale 
+        # of the residuals (= y) is the solution of
+        #   sum(chi(y / s)) / n = 0.5,
+        # the equation that lqs(method = "S") solves, here without regression 
+        # coefficients.
+        temp <- list(coefficients = numeric(0), residuals = drop(y),
+                     scale = con_rlm_s_scale(drop(y), k0 = 1.54764))
+      }
       coef  <- temp$coefficients
       resid <- temp$residuals
       scale <- temp$scale  
@@ -207,4 +219,36 @@ conRLM_fit <- function (x, y, weights, ..., w = rep(1, nrow(x)), init = "ls",
               Amat = Amat, bvec = bvec, meq = meq, iact = iact)
   class(fit) <- c("conRLM", "rlm", "lm")
   fit
+}
+
+
+# S-estimate of the scale of the residuals r for a model without regression 
+# coefficients: the solution s of sum(chi(r / s)) / n = beta, with chi the
+# (standardized) bisquare rho-function with tuning constant k0 and beta = 0.5
+# (50% breakdown point). This is the scale that MASS::lqs(method = "S") 
+# computes, with the same fixed-point iteration, for p = 0 predictors.
+con_rlm_s_scale <- function(r, k0 = 1.54764, beta = 0.5, maxit = 500L, 
+                            tol = 1e-10) {
+  chi <- function(u) {
+    u <- (u / k0)^2
+    sum(ifelse(u < 1, 3 * u - 3 * u^2 + u^3, 1))
+  }
+  n <- length(r)
+  scale <- median(abs(r)) / 0.6745
+  if (!is.finite(scale) || scale <= 0) {
+    scale <- sqrt(mean(r^2))
+  }
+  if (!is.finite(scale) || scale <= 0) {
+    stop("\nrestriktor ERROR: the estimate of the scale is zero (perfect fit); ",
+         "the restricted robust estimates cannot be computed.", call. = FALSE)
+  }
+  for (i in seq_len(maxit)) {
+    s2 <- scale * sqrt(chi(r / scale) / (n * beta))
+    if (abs(s2 / scale - 1) < tol) {
+      scale <- s2
+      break
+    }
+    scale <- s2
+  }
+  scale
 }

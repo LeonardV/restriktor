@@ -21,6 +21,7 @@ package. Changes that alter numerical results are listed first.
   Cohen's f with sigma = 1.
 * `benchmark()`: a `sample_nobs` specified in `goric()` is now also used for the `goricac` penalties in the benchmark (as in `goric()` itself); the covariance matrix of the estimates remains based on the sample size of the fitted model (C6).
 * `evSyn()`: named `study_weights` without `study_names` give a warning that the names are ignored and the weights are linked by position (C2).
+* Hypotheses: a range restriction written with `abs()`, such as `abs(g2 - g3) < 0.2`, is now evaluated as the two inequalities `-0.2 < g2 - g3 < 0.2` (with a message). Before, `abs()` was linearized at the estimates, which left only one of the two bounds and gave the wrong penalties (and, depending on the estimates, the wrong log-likelihood). Other uses of `abs()`, such as `abs(b1) > abs(b2)` or `abs(b1 - b2) > 0.1`, are unchanged.
 
 ## Changed results (bug fixes)
 

@@ -127,6 +127,54 @@ process_abs_and_expand <- function(hyp) {
   return(res)
 }
 
+# A range restriction written with abs(), e.g., 'abs(g2 - g3) < 0.2' (or 
+# '0.2 > abs(g2 - g3)'), is rewritten as the two inequalities it stands for:
+# '(g2 - g3) < 0.2' and '(g2 - g3) > -0.2'. Otherwise, abs() is linearized at
+# the estimates (as for, e.g., 'abs(b1) > abs(b2)'), which would here leave
+# only one of the two bounds. Only applied when abs() covers one whole side
+# and the other side is a positive number (the constraint is then convex). 
+# Input: one constraint without spaces (see clean_constraints()) and with one
+# comparison operator. Output: a character vector with one or two constraints;
+# the attribute 'abs_range' is TRUE if the constraint was rewritten.
+rewrite_abs_range <- function(con) {
+  # the whole side is abs(...): the parenthesis after 'abs' closes at the end
+  whole_abs <- function(side) {
+    if (!startsWith(side, "abs(") || !endsWith(side, ")")) return(NULL)
+    chars <- strsplit(side, NULL)[[1]]
+    depth <- 0L
+    for (i in 4:length(chars)) {
+      if (chars[i] == "(") depth <- depth + 1L
+      else if (chars[i] == ")") {
+        depth <- depth - 1L
+        if (depth == 0L && i < length(chars)) return(NULL)
+      }
+    }
+    inner <- substring(side, 5L, nchar(side) - 1L)
+    if (inner == "") NULL else inner
+  }
+  num_pat <- "^[+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$"
+  out <- con
+  m <- regmatches(con, regexec("^([^<>=]+)([<>])([^<>=]+)$", con))[[1]]
+  if (length(m) == 4L) {
+    lhs <- m[2]; op <- m[3]; rhs <- m[4]
+    inner <- NULL
+    if (op == "<" && grepl(num_pat, rhs)) {
+      inner <- whole_abs(lhs); bound <- rhs
+    } else if (op == ">" && grepl(num_pat, lhs)) {
+      inner <- whole_abs(rhs); bound <- lhs
+    }
+    if (!is.null(inner) && as.numeric(bound) > 0) {
+      bound <- sub("^[+]", "", bound)
+      out <- c(paste0("(", inner, ")<", bound), paste0("(", inner, ")>-", bound))
+      attr(out, "abs_range") <- TRUE
+      attr(out, "abs_range_txt") <- paste0("-", bound, " < ", inner, " < ", bound)
+      return(out)
+    }
+  }
+  attr(out, "abs_range") <- FALSE
+  out
+}
+
 # Functie om constraints te verwerken
 process_constraint_syntax <- function(constraint.syntax) {
   syntax <- strsplit(constraint.syntax, split = "\n", perl = TRUE)[[1]]

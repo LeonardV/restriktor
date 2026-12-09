@@ -379,3 +379,41 @@ test_that("A2: remove_redundant_constraints() keeps the equalities first", {
   expect_equal(out$constraints, rbind(c(1, 0), c(0, 1)), ignore_attr = TRUE)
   expect_equal(out$rhs, c(0, 1))
 })
+
+
+test_that("a range restriction with abs() becomes two inequalities", {
+  est <- c(x1 = 3, x2 = 1, x3 = 2.9)
+  VCOV <- diag(3)
+  con <- function(x) restriktor:::con_constraints(model = est, VCOV = VCOV, est = est,
+                                                  constraints = x)
+  expect_message(r_abs <- con("abs(x1 - x3) < 0.2"), "two inequalities")
+  r_two <- con("x1 - x3 < 0.2; x1 - x3 > -0.2")
+  expect_equal(unname(r_abs$Amat), unname(r_two$Amat))
+  expect_equal(r_abs$bvec, r_two$bvec)
+  expect_equal(nrow(r_abs$Amat), 2L)
+  # the reversed form, also within a set of restrictions
+  r_rev <- suppressMessages(con("0.2 > abs(x1 - x3); x1 > x2"))
+  expect_equal(nrow(r_rev$Amat), 3L)
+  # other uses of abs() are unchanged (linearized at the estimates), without the message
+  expect_no_message(r_o <- con("abs(x1) > abs(x2)"))
+  expect_equal(nrow(r_o$Amat), 1L)
+  expect_no_message(con("abs(x1 - x3) > 0.2"))
+  expect_equal(restriktor:::rewrite_abs_range("abs(x1)-abs(x2)<0.2"), 
+               structure("abs(x1)-abs(x2)<0.2", abs_range = FALSE))
+  expect_false(attr(restriktor:::rewrite_abs_range("abs(x1)<x2"), "abs_range"))
+})
+
+
+test_that("goric(): abs() range restriction equals the two inequalities", {
+  set.seed(1)
+  g <- factor(rep(1:3, each = 30))
+  y <- rnorm(90) + c(0, .5, .5)[g]
+  fit <- lm(y ~ g - 1)
+  r_abs <- suppressMessages(goric(fit, hypotheses = list(H1 = "abs(g2 - g3) < 0.2"),
+                                  comparison = "complement"))
+  r_two <- suppressMessages(goric(fit, hypotheses = list(H1 = "-0.2 < g2 - g3 < 0.2"),
+                                  comparison = "complement"))
+  expect_equal(r_abs$result$penalty, r_two$result$penalty)
+  expect_equal(r_abs$result$loglik, r_two$result$loglik)
+  expect_equal(r_abs$result$goric.weights, r_two$result$goric.weights)
+})

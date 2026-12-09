@@ -105,13 +105,18 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     parTable$rhs   <- c(parTable$rhs, LIST$rhs)
     parTable$label <- c(parTable$label, rep("", length(lhs)))
 
+    # The constraint matrix, the rhs and the number of equalities are taken 
+    # from the parsed constraints (CON) above. (Before, the constraints were 
+    # parsed three more times, by con_constraints_ceq_amat(), 
+    # con_constraints_rhs_bvec() and con_constraints_con_amat(), with the same
+    # parameter table, constraints and theta, i.e., with the same result.)
     # nr of equality constraints
-    meq  <- nrow(con_constraints_ceq_amat(model, constraints = constraints))
+    meq  <- nrow(CON$ceq.JAC)
     # right-hand-side
-    bvec <- con_constraints_rhs_bvec(model, constraints = constraints)
+    bvec <- c(CON$ceq.rhs, CON$cin.rhs)
     # Matrix with all (in)equality constraints,
     # with first meq rows are the equality contraints
-    Amat <- con_constraints_con_amat(model, constraints = constraints)
+    Amat <- rbind(CON$ceq.JAC, CON$cin.JAC)
     
     # check for not supported constraint syntax or an empty matrix. Only the
     # rows of the constraints are checked (LIST), not the rows of the model

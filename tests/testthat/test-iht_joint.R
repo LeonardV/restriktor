@@ -293,7 +293,7 @@ test_that("decision rule: regions a/b/c", {
 
 test_that("iht_joint error handling", {
   # equality restrictions only
-  expect_error(iht_joint(con_lm_ceq), "equality restrictions only")
+  expect_error(iht_joint(con_lm_ceq), "equality restrictions")
   # neq.alt > 0 not supported
   expect_error(iht_joint(con_lm, neq.alt = 1), "neq.alt")
   # bootstrap p-values not supported

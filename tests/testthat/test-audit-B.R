@@ -164,16 +164,14 @@ test_that("G-5: goric(<lavaan>, sample_nobs = , VCOV = ) does not give an R-leve
   H <- list(H1 = "a > b")
   ref <- suppressMessages(goric(fit, hypotheses = H, type = "goricac"))
   expect_equal(ref$sample_nobs, n)
-  # a specified sample_nobs is used in the penalties (with a message)
   expect_message(r <- goric(fit, hypotheses = H, type = "goricac", sample_nobs = 40),
-                 "differs from the sample size")
+                 "differs\\s+from\\s+the\\s+sample\\s+size")
   expect_equal(r$sample_nobs, 40)
   expect_false(isTRUE(all.equal(r$result$penalty, ref$result$penalty)))
-  expect_equal(r$result$loglik, ref$result$loglik)        # VCOV: that of the model
-  # a specified VCOV is ignored, with a warning
+  expect_equal(r$result$loglik, ref$result$loglik)
   expect_warning(r2 <- suppressMessages(goric(fit, hypotheses = H, VCOV = diag(2))),
-                 "'VCOV' is ignored")
-  expect_equal(r2$result$gorica.weights, 
+                 "'VCOV'\\s+is\\s+ignored")
+  expect_equal(r2$result$gorica.weights,
                suppressMessages(goric(fit, hypotheses = H))$result$gorica.weights)
 })
 

@@ -98,6 +98,22 @@ package. Changes that alter numerical results are listed first.
   random number stream of the session when `seed` is given (or when random
   numbers are only used internally). Results for a given seed are unchanged.
 
+## Dependencies and parallel computing
+
+* ggplot2, future, future.apply, progressr and tmvtnorm moved from Imports
+  to Suggests; scales, gridExtra and parallel are no longer used. Without
+  ggplot2, plots give a clear error; without tmvtnorm, truncated sampling
+  for the chi-bar-square weights (arguments `lower` and `upper`) gives a
+  clear error; without future/future.apply, computations run sequentially;
+  without progressr, `benchmark()` shows no progress bar.
+* All parallel computing uses the future framework: set a plan before the
+  call, e.g., `future::plan(future::multisession, workers = 4)`. Results for
+  a given seed do not depend on the number of workers or the type of plan.
+* The arguments `parallel`, `ncpus` and `cl` are removed from `restriktor()`,
+  `goric()`, `iht()`/`conTest()`, `conTestD()`, `bootstrapD()` and the other test
+  functions; when given, they are ignored with a warning. `benchmark()` keeps
+  its argument `ncpus`.
+
 ## Input checks and messages
 
 * Text constraints work when coefficient or response names contain `<`, `>`

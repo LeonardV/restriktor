@@ -3,6 +3,44 @@
 This section lists the corrections that follow from a full audit of the
 package. Changes that alter numerical results are listed first.
 
+## Follow-up to the external code review of December 15
+
+* `conTest()` and `iht_joint()`: with redundant restrictions (e.g.,
+  `g1 < g2; g2 < g3; g1 < g3`, or more restrictions than parameters) the
+  degrees of freedom of the chi-bar-square/F-bar mixture are based on the rank
+  of the constraint matrix instead of its number of rows. Before, the degrees
+  of freedom were shifted (p-values too large), or an indexing error was given
+  when there were more restrictions than parameters. This also applies to the
+  score test and to the global test. The rank is computed with the rows of the
+  constraint matrix scaled to unit length, so that it does not depend on how a
+  restriction is written (`x + z > 0` or `1e8*x + 1e8*z > 0`).
+  The same holds for the chi-bar-square weights (computed with rows of unit
+  length, so that, e.g., `1e-8*z == 0; x > 0` no longer gives a singular
+  covariance matrix) and for the GORIC penalty (`z == 0; 1e-8*x > 0` no longer
+  loses the inequality as if it were implied by the equality).
+* `conTest(..., boot = "parametric")`: the offset of a linear model is now
+  part of the generated response (it was left out, while the refit included it,
+  so that, e.g., an offset of `5*x` was simulated as a slope of -5).
+* Score test for (g)lm: observations with weight zero no longer count in the
+  residual degrees of freedom.
+* `conTest()` for a weighted `lm` with `na.action = na.exclude` no longer
+  fails (the weights were padded with `NA`).
+* Hypotheses: a range restriction with `abs()` is also recognised when the
+  bound is a positive constant expression, such as `abs(x) < 0.2*sd`,
+  `abs(x) < (0.2)` or `0.2*sd > abs(x)`.
+* `goric(..., Heq = TRUE)` gives the range-restriction error for a range
+  restriction written with `abs()` (before, a meaningless Heq was added).
+* Range restrictions are also recognised when a bound is rescaled (e.g.,
+  `x > 0; 2*x < 1`), and identical inequalities when one is rescaled (e.g.,
+  `x > 0.2; 2*x > 0.6`): rows are compared after scaling to unit length. For
+  `Heq = TRUE` this gives the range-restriction error instead of an error
+  about conflicting equalities, and the stricter of two rescaled duplicates is
+  kept.
+* `evSyn()`: a prior weight of zero combined with large differences in the IC
+  values no longer gives `NaN` weights (the weights are computed on the log
+  scale); also for the study-specific weights with
+  `priorICweights_study = TRUE`.
+
 ## Follow-up to the review of December 9
 
 * `goric()` with one hypothesis and `comparison = "none"` gives a message that

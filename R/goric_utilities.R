@@ -368,10 +368,29 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
   return(out)
 }
 
+# Key of a restriction row (and its negative) for recognising identical rows
+# and range restrictions (a row and its negative): the row and its rhs are 
+# scaled to unit length first, so that the key does not depend on how the
+# restriction is written ('x > 0.2' and '2*x > 0.4'; 'x < 0.5' and '-2*x > -1').
+# Rounded to 10 significant digits against floating-point noise.
+con_row_key <- function(row, rhs = 0) {
+  row <- as.numeric(row)
+  nrm <- sqrt(sum(row^2))
+  if (!is.finite(nrm) || nrm == 0) nrm <- 1
+  rn <- signif(row / nrm, 10) + 0
+  list(key = paste(rn, collapse = "|"), key_neg = paste(-rn + 0, collapse = "|"),
+       rhs = as.numeric(rhs) / nrm)
+}
+
 # compute penalty term, where range restrictions are treated as ceq.
 PT_Amat_meq <- function(Amat, meq) {
   # check for linear dependence
-  RREF <- GaussianElimination(t(Amat)) # qr(Amat)$rank
+  # (rows scaled to unit length, An: whether a restriction is linearly
+  # dependent on, or implied by, other restrictions does not depend on how it
+  # is written, e.g., 'x > 0' or '1e-8*x > 0'; see con_rank_Amat(). The rows
+  # of the output PT_Amat are those of Amat.)
+  An <- con_normalize_rows(Amat)
+  RREF <- GaussianElimination(t(An))
   nr <- nrow(Amat)
   eq_idx <- seq_len(meq)
   drop_idx <- integer(0)
@@ -386,7 +405,7 @@ PT_Amat_meq <- function(Amat, meq) {
   # equalities: keep a linearly independent set (a dependent equality is
   # redundant)
   if (length(eq_idx) > 0L) {
-    eq_idx <- eq_idx[GaussianElimination(t(Amat[eq_idx, , drop = FALSE]))$pivot]
+    eq_idx <- eq_idx[GaussianElimination(t(An[eq_idx, , drop = FALSE]))$pivot]
   }
   PT_meq <- length(eq_idx)
   # inequalities: only those that are implied by the equalities (i.e., in the
@@ -395,19 +414,19 @@ PT_Amat_meq <- function(Amat, meq) {
   # the level probabilities are then computed with mix_weights = "boot".
   iq_idx <- setdiff(seq_len(nr), c(eq_idx, drop_idx, seq_len(meq)))
   if (PT_meq > 0L && length(iq_idx) > 0L) {
-    Aeq <- Amat[eq_idx, , drop = FALSE]
-    res <- qr.resid(qr(t(Aeq)), t(Amat[iq_idx, , drop = FALSE]))
+    Aeq <- An[eq_idx, , drop = FALSE]
+    res <- qr.resid(qr(t(Aeq)), t(An[iq_idx, , drop = FALSE]))
     iq_idx <- iq_idx[colSums(abs(res)) > sqrt(.Machine$double.eps) *
-                       pmax(1, rowSums(abs(Amat[iq_idx, , drop = FALSE])))]
+                       pmax(1, rowSums(abs(An[iq_idx, , drop = FALSE])))]
   }
   # an inequality row that is a nonnegative combination of the other
   # inequality rows (plus any combination of the equality rows) is implied by
   # them (Farkas' lemma) and can be left out without changing the cone, e.g.,
   # 'x1 > x3' in 'x1 > x2; x2 > x3; x1 > x3', or a rescaled copy of a row.
   # What is left can often be handled by mix_weights = "pmvnorm".
-  if (length(iq_idx) > 1L && qr(Amat)$rank < length(eq_idx) + length(iq_idx)) {
-    G <- t(Amat[iq_idx, , drop = FALSE])
-    if (PT_meq > 0L) G <- qr.resid(qr(t(Amat[eq_idx, , drop = FALSE])), G)
+  if (length(iq_idx) > 1L && con_rank_Amat(Amat) < length(eq_idx) + length(iq_idx)) {
+    G <- t(An[iq_idx, , drop = FALSE])
+    if (PT_meq > 0L) G <- qr.resid(qr(t(An[eq_idx, , drop = FALSE])), G)
     keep <- rep(TRUE, ncol(G))
     for (k in rev(seq_len(ncol(G)))) {
       oth <- keep
@@ -448,10 +467,15 @@ sort_combination <- function(combination) {
 calculate_weight_bar <- function(Amat, meq, VCOV, mix_weights, seed, control,
                                  verbose, ...) {
   wt.bar <- NA
+  # the level probabilities do not depend on the length of the rows of Amat
+  # (the cone is the same); with rows of unit length, Amat VCOV t(Amat) is not
+  # numerically singular for a restriction such as '1e-8*z == 0' (see 
+  # con_rank_Amat())
+  Amat <- con_normalize_rows(Amat)
   if (nrow(Amat) == meq) {
     # equality constraints only
     wt.bar <- rep(0L, ncol(VCOV) + 1)
-    wt.bar.idx <- ncol(VCOV) - qr(Amat)$rank + 1
+    wt.bar.idx <- ncol(VCOV) - con_rank_Amat(Amat) + 1
     wt.bar[wt.bar.idx] <- 1
   } else if (all(c(Amat) == 0)) { 
     # unrestricted case
@@ -574,6 +598,28 @@ goric_heq_constraints <- function(object, hypothesis) {
     }), use.names = FALSE)
     singles <- unique(singles[singles != ""])
     
+    # a range restriction written with abs() (e.g., abs(x1) < 0.2 or 
+    # abs(x1) < 0.2*sd) is evaluated as two inequalities (see 
+    # rewrite_abs_range()), so there is no equality version either; 'sd' is
+    # only replaced here to recognise the bound; a parameter called 'sd' is
+    # not replaced (as in con_constraints())
+    par_labels <- tryCatch(names(coef(object)), error = function(e) NULL)
+    if (is.null(par_labels)) par_labels <- names(object)
+    singles_sd <- tryCatch(suppressMessages(con_sd_substitute(singles, object, 
+                                                              list(label = par_labels))),
+                           error = function(e) singles)
+    is_abs_range <- vapply(singles_sd, function(s) {
+      isTRUE(attr(rewrite_abs_range(s), "abs_range"))
+    }, logical(1), USE.NAMES = FALSE)
+    if (any(is_abs_range)) {
+      heq_error("\nrestriktor ERROR: The equality-restricted hypothesis ",
+                "(Heq) cannot be formed: the hypothesis contains a range ",
+                "restriction (", paste(singles[is_abs_range], collapse = "; "),
+                "), for which there is no equality version. ",
+                "Use Heq = FALSE or compare the hypothesis to an ",
+                "equality-restricted hypothesis of your own.")
+    }
+    
     is_def  <- grepl(":=", singles, fixed = TRUE)
     is_ineq <- grepl("[<>]", singles) & !is_def
     is_eq   <- grepl("=", singles, fixed = TRUE) & !is_def & !is_ineq
@@ -591,9 +637,10 @@ goric_heq_constraints <- function(object, hypothesis) {
         if (NROW(cc$Amat) != 1L) {
           stop("not a single linear restriction")
         }
-        list(key     = paste(c(cc$Amat) + 0, collapse = "|"), 
-             key_neg = paste(-c(cc$Amat) + 0, collapse = "|"),
-             rhs     = cc$bvec)
+        # (row and rhs scaled to unit length: 'x > 0.2' and '2*x > 0.4' are
+        # the same restriction, see con_row_key())
+        k <- con_row_key(c(cc$Amat), cc$bvec)
+        list(key = k$key, key_neg = k$key_neg, rhs = k$rhs)
       }
       idx_ineq <- which(is_ineq)
       rows_ineq <- lapply(singles[idx_ineq], get_row)
@@ -675,8 +722,10 @@ goric_heq_constraints_matrix <- function(hypothesis, heq_error) {
          "'constraints' and 'neq' cannot exceed the number of rows.", call. = FALSE)
   }
   
-  key     <- apply(Amat, 1, function(r) paste(r + 0, collapse = "|"))
-  key_neg <- apply(Amat, 1, function(r) paste(-r + 0, collapse = "|"))
+  # (rows and rhs scaled to unit length, see con_row_key())
+  keys    <- lapply(seq_len(nrow(Amat)), function(i) con_row_key(Amat[i, ], bvec[i]))
+  key     <- vapply(keys, `[[`, character(1), "key")
+  key_neg <- vapply(keys, `[[`, character(1), "key_neg")
   is_eq   <- seq_len(nrow(Amat)) <= meq
   idx_ineq <- which(!is_eq)
   if (length(idx_ineq) == 0L) {
@@ -684,7 +733,7 @@ goric_heq_constraints_matrix <- function(hypothesis, heq_error) {
   }
   keys_ineq     <- key[idx_ineq]
   keys_ineq_neg <- key_neg[idx_ineq]
-  rhs_ineq      <- bvec[idx_ineq]
+  rhs_ineq      <- vapply(keys[idx_ineq], `[[`, numeric(1), "rhs")
   keys_eq       <- c(key[is_eq], key_neg[is_eq])
   
   # range restrictions (a row and its negative, e.g., x1 > 0.2 and -x1 > -0.5)

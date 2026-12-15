@@ -40,7 +40,7 @@ conTest_ceq.conMLM <- function(object, test = "LRT", boot = "no",
   ll0 <- object$loglik
   ll1 <- loglik_unrestr_lm(object$model.org)
   OUT$Ts <- -2*(ll0 - ll1)
-  OUT$df <- qr(Amat)$rank
+  OUT$df <- con_rank_Amat(Amat)
   OUT$pvalue    <- 1 - pchisq(OUT$Ts, df = OUT$df)
   OUT$b.restr   <- object$b.restr
   OUT$b.unrestr <- object$b.unrestr

@@ -206,7 +206,7 @@ conLM.lm <- function(object, constraints = NULL, se = "standard",
   # compute residual degrees of freedom, corrected for equality constraints.
   # (object$df.residual does not count observations with a zero weight)
   df.residual <- (if (missing == "fiml") n - p else object$df.residual) +
-    qr(Amat[seq_len(meq), , drop = FALSE])$rank
+    con_rank_Amat(Amat[seq_len(meq), , drop = FALSE])
   
   
   # check if the constraints are not in line with the data, else skip optimization

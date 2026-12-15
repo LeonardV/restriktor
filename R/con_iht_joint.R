@@ -179,21 +179,17 @@ iht_joint <- function(object, constraints = NULL, test = "F",
 con_pvalue_joint <- function(object, Ts.A, Ts.B, wt.bar = NULL) {
   Amat <- object$constraints
   meq  <- object$neq
-  q <- nrow(Amat)
 
-  # align wt.bar with the type A convention wt.bar[k+1] <-> chi2_k, k = 0:L.
-  # mix_weights = "pmvnorm" stores exactly L + 1 weights; mix_weights = "boot"
-  # stores level probabilities for dimensions 0:p (p = number of parameters),
-  # of which the window p-q ... p-meq corresponds to k = 0:L.
+  # align wt.bar with the type A convention wt.bar[k+1] <-> chi2_k, k = 0:L,
+  # L = r - meq with r the rank of Amat (see con_wt_bar_align(), con_pvalue.R)
   if (is.null(wt.bar) || anyNA(wt.bar)) {
     wt.bar <- object$wt.bar
   }
+  wt.bar <- con_wt_bar_align(wt.bar, Amat, meq)
+  q <- attr(wt.bar, "rank.Amat")
   L <- q - meq
-  p <- length(object$b.unrestr)
   if (length(wt.bar) == L + 1L) {
     wt.bar.joint <- as.numeric(wt.bar)
-  } else if (length(wt.bar) == p + 1L) {
-    wt.bar.joint <- as.numeric(wt.bar[(p - q + 1L):(p - meq + 1L)])
   } else {
     stop("restriktor ERROR: length of wt.bar (", length(wt.bar),
          ") does not match the number of (inequality) constraints.")

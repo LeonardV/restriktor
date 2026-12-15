@@ -39,7 +39,7 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
   # variance (conLM) and dispersion (conGLM) are already based on this df.
   if (inherits(z, c("conLM", "conGLM")) && !inherits(z, "conRLM") &&
       !identical(z$missing, "fiml") && meq > 0L) {
-    rdf <- rdf + qr(Amat[seq_len(meq), , drop = FALSE])$rank
+    rdf <- rdf + con_rank_Amat(Amat[seq_len(meq), , drop = FALSE])
   }
   b.restr <- z$b.restr
   r <- weighted.residuals(z)

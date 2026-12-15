@@ -277,9 +277,8 @@
     } else if (type_ev == "average") {
       CumulativeIC <- -2 * sumLL/s + penalty_factor * sumPT/s
     }
-    minGoric <- min(CumulativeIC)
-    expGW <- priorICweights * exp(-0.5*(CumulativeIC-minGoric))
-    CumulativeWeights[s, ] <- expGW / sum(expGW)
+    # (log-sum-exp; a zero prior weight is handled before exp(), see ic_weights_log())
+    CumulativeWeights[s, ] <- ic_weights_log(CumulativeIC, priorICweights)
     sumLL <- sumLL * (sum(study_weights_S[1:s])/s)
     sumPT <- sumPT * (sum(study_weights_S[1:s])/s)
   }
@@ -1512,8 +1511,9 @@ evSyn_est <- function(object, ..., VCOV = list(), hypotheses = list(),
   if (priorICweights_study) {
     # priorICweights_study = TRUE: also use the prior IC weights in the 
     # study-specific IC weights and ratios of IC weights.
-    GORICA_weight_m[] <- sweep(GORICA_weight_m, 2, priorICweights, "*")
-    GORICA_weight_m[] <- GORICA_weight_m / rowSums(GORICA_weight_m)
+    # (from the IC values on the log scale, see ic_weights_log(): a zero prior
+    # weight combined with an IC weight that underflows to zero gives no NaN)
+    GORICA_weight_m[] <- t(apply(GORICA_m, 1, ic_weights_log, prior = priorICweights))
     if (comparison == "unconstrained") {
       # ratio of IC weights of each hypothesis versus the unconstrained (last one)
       ratio.weight_mu[] <- sweep(ratio.weight_mu, 2, 
@@ -1785,8 +1785,9 @@ evSyn_LL <- function(object, ..., PT = list(),
   # the other input types; see the explanation in evSyn_est).
   priorICweights_study <- .evSyn_check_priorICweights_study(priorICweights_study)
   if (priorICweights_study) { # also use the prior IC weights in the study-specific IC weights
-    GORICA_weight_m[] <- sweep(GORICA_weight_m, 2, priorICweights, "*")
-    GORICA_weight_m[] <- GORICA_weight_m / rowSums(GORICA_weight_m)
+    # (from the IC values on the log scale, see ic_weights_log(): a zero prior
+    # weight combined with an IC weight that underflows to zero gives no NaN)
+    GORICA_weight_m[] <- t(apply(IC, 1, ic_weights_log, prior = priorICweights))
   }
   
   out <- list(type = type,
@@ -1983,9 +1984,8 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
       #sumIC <- sumIC + IC[s, ]
       sumIC <- (sumIC + IC[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
       CumulativeGorica[s, ] <- sumIC/s # Here: take average instead of sum!
-      minGoric <- min(CumulativeGorica[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
+      # (log-sum-exp; a zero prior weight is handled before exp(), see ic_weights_log())
+      CumulativeGoricaWeights[s, ] <- ic_weights_log(CumulativeGorica[s, ], priorICweights)
       sumIC <- sumIC * (sum(study_weights_S[1:s])/s)
     }
   } else {
@@ -1994,9 +1994,8 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
     for (s in 1:S) {
       sumIC <- (sumIC + IC[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
       CumulativeGorica[s, ] <- sumIC
-      minGoric <- min(CumulativeGorica[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeGorica[s, ]-minGoric))
-      CumulativeGoricaWeights[s, ] <- expGW / sum(expGW)
+      # (log-sum-exp; a zero prior weight is handled before exp(), see ic_weights_log())
+      CumulativeGoricaWeights[s, ] <- ic_weights_log(CumulativeGorica[s, ], priorICweights)
       sumIC <- sumIC * (sum(study_weights_S[1:s])/s)
     }
   }
@@ -2021,8 +2020,9 @@ evSyn_ICvalues <- function(object, ..., type_ev = c("added", "average"),
   # the other input types; see the explanation in evSyn_est).
   priorICweights_study <- .evSyn_check_priorICweights_study(priorICweights_study)
   if (priorICweights_study) { # also use the prior IC weights in the study-specific IC weights
-    GORICA_weight_m[] <- sweep(GORICA_weight_m, 2, priorICweights, "*")
-    GORICA_weight_m[] <- GORICA_weight_m / rowSums(GORICA_weight_m)
+    # (from the IC values on the log scale, see ic_weights_log(): a zero prior
+    # weight combined with an IC weight that underflows to zero gives no NaN)
+    GORICA_weight_m[] <- t(apply(IC, 1, ic_weights_log, prior = priorICweights))
   }
   
   out <- list(type             = type,
@@ -2567,16 +2567,14 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
     IC_diff <- -2 * log(Weights)
     sumIC_diff <- 0
     for (s in 1:S) {
-      minGoric <- min(IC_diff[s, ])
       # study-specific: without the prior IC weights (unless priorICweights_study = TRUE)
-      expGW <- (if (priorICweights_study) priorICweights else 1) * exp(-0.5*(IC_diff[s, ]-minGoric))
-      studyspecWeights[s, ] <- expGW / sum(expGW)
+      # (log-sum-exp; a zero prior weight is handled before exp(), see ic_weights_log())
+      studyspecWeights[s, ] <- ic_weights_log(IC_diff[s, ], if (priorICweights_study) priorICweights else 1)
       #
       sumIC_diff <- (sumIC_diff + IC_diff[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
       CumulativeICdiff[s, ] <- sumIC_diff / s # take average here, not sum.
-      minGoric <- min(CumulativeICdiff[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeICdiff[s, ]-minGoric))
-      CumulativeWeights[s, ] <- expGW / sum(expGW) 
+      # (log-sum-exp; a zero prior weight is handled before exp(), see ic_weights_log())
+      CumulativeWeights[s, ] <- ic_weights_log(CumulativeICdiff[s, ], priorICweights)
       CumulativeRatioWeights[s, ] <- CumulativeWeights[s, ] / CumulativeWeights[s, Href] # Ratio GORIC(A) weight
       sumIC_diff <- sumIC_diff * (sum(study_weights_S[1:s])/s)
     }
@@ -2598,16 +2596,14 @@ evSyn_ICratios <- function(object, ..., type_ev = c("added", "average"),
     IC_diff <- -2 * log(Weights)
     sumIC_diff <- 0
     for (s in 1:S) {
-      minGoric <- min(IC_diff[s, ])
       # study-specific: without the prior IC weights (unless priorICweights_study = TRUE)
-      expGW <- (if (priorICweights_study) priorICweights else 1) * exp(-0.5*(IC_diff[s, ]-minGoric))
-      studyspecWeights[s, ] <- expGW / sum(expGW)
+      # (log-sum-exp; a zero prior weight is handled before exp(), see ic_weights_log())
+      studyspecWeights[s, ] <- ic_weights_log(IC_diff[s, ], if (priorICweights_study) priorICweights else 1)
       #
       sumIC_diff <- (sumIC_diff + IC_diff[s, ]*study_weights_S[s]) / (sum(study_weights_S[1:s])/s)
       CumulativeICdiff[s, ] <- sumIC_diff
-      minGoric <- min(CumulativeICdiff[s, ])
-      expGW <- priorICweights * exp(-0.5*(CumulativeICdiff[s, ]-minGoric))
-      CumulativeWeights[s, ] <- expGW / sum(expGW)
+      # (log-sum-exp; a zero prior weight is handled before exp(), see ic_weights_log())
+      CumulativeWeights[s, ] <- ic_weights_log(CumulativeICdiff[s, ], priorICweights)
       CumulativeRatioWeights[s, ] <- CumulativeWeights[s, ] / CumulativeWeights[s, Href] # Ratio GORIC(A) weight
       sumIC_diff <- sumIC_diff * (sum(study_weights_S[1:s])/s)
     }

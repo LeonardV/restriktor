@@ -127,12 +127,39 @@ process_abs_and_expand <- function(hyp) {
   return(res)
 }
 
+# The value of a constant expression (numbers, parentheses and the operators
+# + - * / ^), e.g., '0.2*1.16' or '(0.2)'; NULL for anything else (e.g., an
+# expression with a parameter name). Only the syntax tree is evaluated, so no
+# variable or function of the user can be called.
+con_constant_value <- function(x) {
+  expr <- tryCatch(str2lang(x), error = function(e) NULL)
+  if (is.null(expr)) return(NULL)
+  ok <- function(e) {
+    if (is.numeric(e)) return(length(e) == 1L && is.finite(e))
+    if (is.call(e)) {
+      f <- e[[1L]]
+      if (!is.name(f)) return(FALSE)
+      fn <- as.character(f)
+      nargs <- length(e) - 1L
+      if (fn == "(") return(nargs == 1L && ok(e[[2L]]))
+      if (fn %in% c("+", "-")) return(nargs %in% 1:2 && all(vapply(as.list(e)[-1L], ok, logical(1))))
+      if (fn %in% c("*", "/", "^")) return(nargs == 2L && all(vapply(as.list(e)[-1L], ok, logical(1))))
+    }
+    FALSE
+  }
+  if (!ok(expr)) return(NULL)
+  val <- eval(expr, envir = baseenv())
+  if (!is.numeric(val) || length(val) != 1L || !is.finite(val)) return(NULL)
+  val
+}
+
 # A range restriction written with abs(), e.g., 'abs(g2 - g3) < 0.2' (or 
 # '0.2 > abs(g2 - g3)'), is rewritten as the two inequalities it stands for:
 # '(g2 - g3) < 0.2' and '(g2 - g3) > -0.2'. Otherwise, abs() is linearized at
 # the estimates (as for, e.g., 'abs(b1) > abs(b2)'), which would here leave
 # only one of the two bounds. Only applied when abs() covers one whole side
-# and the other side is a positive number (the constraint is then convex). 
+# and the other side is a positive number or a positive constant expression,
+# e.g., '0.2*sd' after 'sd' is replaced (the constraint is then convex). 
 # Input: one constraint without spaces (see clean_constraints()) and with one
 # comparison operator. Output: a character vector with one or two constraints;
 # the attribute 'abs_range' is TRUE if the constraint was rewritten.
@@ -153,21 +180,31 @@ rewrite_abs_range <- function(con) {
     if (inner == "") NULL else inner
   }
   num_pat <- "^[+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$"
+  # the bound as text: a number is kept as it is; a constant expression (e.g.,
+  # '0.2*1.16' after 'sd' is replaced, or '(0.2)') is evaluated
+  bound_txt <- function(x) {
+    if (grepl(num_pat, x)) return(sub("^[+]", "", x))
+    val <- con_constant_value(x)
+    if (is.null(val)) NULL else structure(as.character(val), shown = format(val, digits = 4))
+  }
   out <- con
   m <- regmatches(con, regexec("^([^<>=]+)([<>])([^<>=]+)$", con))[[1]]
   if (length(m) == 4L) {
     lhs <- m[2]; op <- m[3]; rhs <- m[4]
     inner <- NULL
-    if (op == "<" && grepl(num_pat, rhs)) {
-      inner <- whole_abs(lhs); bound <- rhs
-    } else if (op == ">" && grepl(num_pat, lhs)) {
-      inner <- whole_abs(rhs); bound <- lhs
+    bound <- NULL
+    if (op == "<") {
+      inner <- whole_abs(lhs)
+      if (!is.null(inner)) bound <- bound_txt(rhs)
+    } else if (op == ">") {
+      inner <- whole_abs(rhs)
+      if (!is.null(inner)) bound <- bound_txt(lhs)
     }
-    if (!is.null(inner) && as.numeric(bound) > 0) {
-      bound <- sub("^[+]", "", bound)
+    if (!is.null(inner) && !is.null(bound) && as.numeric(bound) > 0) {
       out <- c(paste0("(", inner, ")<", bound), paste0("(", inner, ")>-", bound))
       attr(out, "abs_range") <- TRUE
-      attr(out, "abs_range_txt") <- paste0("-", bound, " < ", inner, " < ", bound)
+      shown <- if (is.null(attr(bound, "shown"))) bound else attr(bound, "shown")
+      attr(out, "abs_range_txt") <- paste0("-", shown, " < ", inner, " < ", shown)
       return(out)
     }
   }
@@ -512,10 +549,14 @@ con_all_active_feasible <- function(Amat, bvec, tol = sqrt(.Machine$double.eps))
 detect_range_restrictions <- function(Amat) {
   n <- nrow(Amat)
   range_restrictions <- matrix(0, ncol = 2, nrow = n)
+  # a row and a positive multiple of its negative (e.g., 'x > 0' and 
+  # '2*x < 1', that is, -2*x > -1): compared with rows of unit length 
+  # (see con_row_key())
+  keys <- lapply(seq_len(n), function(i) con_row_key(Amat[i, ]))
   
   for (i in 1:(n - 1)) {
     for (j in (i + 1):n) {
-      if (all(Amat[i, ] == -Amat[j, ])) {
+      if (identical(keys[[i]]$key, keys[[j]]$key_neg)) {
         range_restrictions[i, ] <- c(i, j)
       }
     }

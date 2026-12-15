@@ -350,5 +350,5 @@ con_test_rank_meq <- function(Amat, meq) {
   if (meq == 0L) {
     return(0L)
   }
-  qr(Amat[seq_len(meq), , drop = FALSE])$rank
+  con_rank_Amat(Amat[seq_len(meq), , drop = FALSE])
 }

@@ -232,7 +232,7 @@ conGLM.glm <- function(object, constraints = NULL, se = "standard",
     # compute restricted dispersion
     # (object$df.residual does not count observations with a zero weight)
     df.residual <- object$df.residual +
-      qr(Amat[seq_len(meq), , drop = FALSE])$rank
+      con_rank_Amat(Amat[seq_len(meq), , drop = FALSE])
     
     if (fit.glmc$family$family %in% c("poisson", "binomial")) {
       dispersion <- 1

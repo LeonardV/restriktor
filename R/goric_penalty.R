@@ -161,7 +161,7 @@ penalty_complement_goric <- function(Amat, meq, type, wt.bar,
   }
   # rank q1
   #lq1 <- qr(Amat.ciq)$rank
-  lq1 <- qr(Amat)$rank - meq
+  lq1 <- con_rank_Amat(Amat) - meq
   
   idx <- length(wt.bar)
   if (attr(wt.bar, "method") == "boot") {

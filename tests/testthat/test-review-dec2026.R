@@ -178,3 +178,78 @@ test_that("8: evSyn() gives no NaN with a zero prior weight", {
   e2 <- evSyn(LL, PT = PT, priorICweights = c(0, 1), hypo_names = c("H1", "H2"))
   expect_false(anyNA(e2$Cumulative_GORICA_weights))
 })
+
+
+# --- review of PR #54 -------------------------------------------------------------
+test_that("PR54-1: the rank of Amat does not depend on the scale of a restriction", {
+  expect_equal(restriktor:::con_rank_Amat(rbind(c(1, 0), c(1e8, 1e8))), 2L)
+  expect_equal(restriktor:::con_rank_Amat(rbind(c(1, 0), c(1e-8, 1e-8))), 2L)
+  expect_equal(restriktor:::con_rank_Amat(rbind(c(1, 0), c(1e8, 0))), 1L)
+  set.seed(4)
+  n <- 50
+  dd <- data.frame(x = rnorm(n), z = rnorm(n))
+  dd$y <- .25 * dd$x + .1 * dd$z + rnorm(n)
+  f <- lm(y ~ -1 + x + z, dd)
+  r1 <- restriktor(f, constraints = "x > 0; x + z > 0")
+  for (h in c("x > 0; 1e8*x + 1e8*z > 0", "x > 0; 1e-8*x + 1e-8*z > 0")) {
+    r2 <- expect_silent(restriktor(f, constraints = h))
+    for (ty in c("A", "B", "global")) {
+      expect_equal(as.numeric(conTest(r2, type = ty)$pvalue),
+                   as.numeric(conTest(r1, type = ty)$pvalue), info = paste(h, ty))
+    }
+  }
+})
+
+test_that("PR54-2: redundant restrictions do not change the global test", {
+  set.seed(1)
+  n <- 40
+  dd <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n))
+  dd$y <- .2 * dd$x1 + .2 * dd$x2 + rnorm(n)
+  f <- lm(y ~ x1 + x2 + x3, dd)
+  r2 <- restriktor(f, constraints = "x1 > 0; x2 > 0")
+  for (h in c("x1 > 0; x2 > 0; x1 + x2 > 0", 
+              "x1 > 0; x2 > 0; x1 + x2 > 0; x1 + 2*x2 > 0; 2*x1 + x2 > 0")) {
+    r3 <- suppressWarnings(restriktor(f, constraints = h, seed = 3))
+    for (t in c("F", "LRT", "score")) {
+      c2 <- conTest(r2, type = "global", test = t)
+      c3 <- conTest(r3, type = "global", test = t)
+      expect_equal(c3$Ts, c2$Ts, info = paste(h, t))
+      expect_equal(attr(c3$pvalue, "df.bar"), attr(c2$pvalue, "df.bar"), info = paste(h, t))
+      expect_equal(as.numeric(c3$pvalue), as.numeric(c2$pvalue), tolerance = 0.01,
+                   info = paste(h, t))
+    }
+  }
+})
+
+test_that("PR54-3: Heq does not take a parameter called 'sd' for the residual sd", {
+  set.seed(3)
+  n <- 60
+  dd <- data.frame(sd = rnorm(n), x = rnorm(n))
+  dd$y <- .3 * dd$sd + .2 * dd$x + rnorm(n)
+  f <- lm(y ~ sd + x, dd)
+  g <- suppressMessages(goric(f, hypotheses = list(H1 = "abs(x) < sd"),
+                              comparison = "complement", Heq = TRUE))
+  expect_equal(g$result$model, c("Heq", "H1", "complement"))
+  # a range restriction on the parameter 'sd' itself is still recognised
+  expect_error(suppressMessages(goric(f, hypotheses = list(H1 = "abs(sd) < 0.2"),
+                                      comparison = "complement", Heq = TRUE)),
+               "range restriction")
+})
+
+test_that("PR54-4: evSyn() study-specific weights with priorICweights_study = TRUE give no NaN", {
+  IC <- list(c(H1 = 12, H2 = 1012), c(H1 = 12, H2 = 1012))
+  e <- evSyn(IC, priorICweights = c(0, 1), hypo_names = c("H1", "H2"),
+             priorICweights_study = TRUE)
+  expect_false(anyNA(e$GORICA_weight_m))
+  expect_equal(unname(e$GORICA_weight_m[1, ]), c(0, 1))
+  LL <- list(c(H1 = -1, H2 = -501), c(H1 = -1, H2 = -501))
+  PT <- list(c(H1 = 2, H2 = 2), c(H1 = 2, H2 = 2))
+  e2 <- evSyn(LL, PT = PT, priorICweights = c(0, 1), hypo_names = c("H1", "H2"),
+              priorICweights_study = TRUE)
+  expect_false(anyNA(e2$GORICA_weight_m))
+  # with positive priors, the study-specific weights equal the prior-weighted IC weights
+  e3 <- evSyn(list(c(H1 = 2, H2 = 4)), priorICweights = c(.3, .7), 
+              hypo_names = c("H1", "H2"), priorICweights_study = TRUE)
+  w <- c(.3, .7) * exp(-c(2, 4) / 2)
+  expect_equal(unname(e3$GORICA_weight_m[1, ]), w / sum(w))
+})

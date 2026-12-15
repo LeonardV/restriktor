@@ -374,7 +374,9 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
 # compute penalty term, where range restrictions are treated as ceq.
 PT_Amat_meq <- function(Amat, meq) {
   # check for linear dependence
-  RREF <- GaussianElimination(t(Amat)) # qr(Amat)$rank
+  # (rows scaled to unit length: the rank does not depend on how a
+  # restriction is written, see con_rank_Amat())
+  RREF <- GaussianElimination(t(con_normalize_rows(Amat)))
   nr <- nrow(Amat)
   eq_idx <- seq_len(meq)
   drop_idx <- integer(0)
@@ -389,7 +391,7 @@ PT_Amat_meq <- function(Amat, meq) {
   # equalities: keep a linearly independent set (a dependent equality is
   # redundant)
   if (length(eq_idx) > 0L) {
-    eq_idx <- eq_idx[GaussianElimination(t(Amat[eq_idx, , drop = FALSE]))$pivot]
+    eq_idx <- eq_idx[GaussianElimination(t(con_normalize_rows(Amat[eq_idx, , drop = FALSE])))$pivot]
   }
   PT_meq <- length(eq_idx)
   # inequalities: only those that are implied by the equalities (i.e., in the
@@ -408,7 +410,7 @@ PT_Amat_meq <- function(Amat, meq) {
   # them (Farkas' lemma) and can be left out without changing the cone, e.g.,
   # 'x1 > x3' in 'x1 > x2; x2 > x3; x1 > x3', or a rescaled copy of a row.
   # What is left can often be handled by mix_weights = "pmvnorm".
-  if (length(iq_idx) > 1L && qr(Amat)$rank < length(eq_idx) + length(iq_idx)) {
+  if (length(iq_idx) > 1L && con_rank_Amat(Amat) < length(eq_idx) + length(iq_idx)) {
     G <- t(Amat[iq_idx, , drop = FALSE])
     if (PT_meq > 0L) G <- qr.resid(qr(t(Amat[eq_idx, , drop = FALSE])), G)
     keep <- rep(TRUE, ncol(G))
@@ -454,7 +456,7 @@ calculate_weight_bar <- function(Amat, meq, VCOV, mix_weights, seed, control,
   if (nrow(Amat) == meq) {
     # equality constraints only
     wt.bar <- rep(0L, ncol(VCOV) + 1)
-    wt.bar.idx <- ncol(VCOV) - qr(Amat)$rank + 1
+    wt.bar.idx <- ncol(VCOV) - con_rank_Amat(Amat) + 1
     wt.bar[wt.bar.idx] <- 1
   } else if (all(c(Amat) == 0)) { 
     # unrestricted case
@@ -580,8 +582,12 @@ goric_heq_constraints <- function(object, hypothesis) {
     # a range restriction written with abs() (e.g., abs(x1) < 0.2 or 
     # abs(x1) < 0.2*sd) is evaluated as two inequalities (see 
     # rewrite_abs_range()), so there is no equality version either; 'sd' is
-    # only replaced here to recognise the bound
-    singles_sd <- tryCatch(suppressMessages(con_sd_substitute(singles, object, NULL)),
+    # only replaced here to recognise the bound; a parameter called 'sd' is
+    # not replaced (as in con_constraints())
+    par_labels <- tryCatch(names(coef(object)), error = function(e) NULL)
+    if (is.null(par_labels)) par_labels <- names(object)
+    singles_sd <- tryCatch(suppressMessages(con_sd_substitute(singles, object, 
+                                                              list(label = par_labels))),
                            error = function(e) singles)
     is_abs_range <- vapply(singles_sd, function(s) {
       isTRUE(attr(rewrite_abs_range(s), "abs_range"))

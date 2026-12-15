@@ -540,7 +540,7 @@ conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
     wt1 <- as.vector(weights(object, "working"))
     wres1 <- as.vector(res1) * wt1
     
-    df0 <- n - (p - nrow(AmatG)) 
+    df0 <- n - (p - con_rank_Amat(AmatG))
     df1 <- n - (p - con_test_rank_meq(Amat, meq))
     
     # Pearson estimate of the dispersion: sum(w * r^2) / df, with w the 
@@ -576,7 +576,7 @@ conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
     wres1 <- as.vector(res1) * wt1
 
     # (the rank of Amat: redundant restrictions do not count)
-    df0 <- n - (p - qr(Amat)$rank)
+    df0 <- n - (p - con_rank_Amat(Amat))
     df1 <- n - (p - con_test_rank_meq(Amat, meq))
     
     dispersion0 <- if (fam$family %in% c("poisson", "binomial")) 1

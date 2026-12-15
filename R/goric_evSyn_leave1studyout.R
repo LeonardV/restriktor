@@ -174,8 +174,8 @@ leave1studyout.evSyn <- function(object, ...) {
 
     # IC weights, taking into account the prior model probabilities (priorICweights)
     # and the study weights
-    expGW <- priorICweights * exp(-0.5 * (IC_weighted - min(IC_weighted, na.rm = TRUE)))
-    OverallGoricWeights[s, ] <- expGW / sum(expGW)
+    # (on the log scale, see ic_weights_log(): no NaN with a zero prior weight)
+    OverallGoricWeights[s, ] <- ic_weights_log(IC_weighted, priorICweights)
     # Preferred hypothesis: the one with the highest IC weight (which equals the 
     # one with the lowest IC value when the study weights and priorICweights are equal)
     best <- which(OverallGoricWeights[s, ] == max(OverallGoricWeights[s, ], na.rm = TRUE))

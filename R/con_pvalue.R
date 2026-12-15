@@ -1,3 +1,20 @@
+# The rank of a constraint matrix. The rows are scaled to unit length first:
+# the rank should not depend on how a restriction is written (x + z > 0 and
+# 1e8*x + 1e8*z > 0 are the same restriction), while qr() uses an absolute
+# tolerance. con_normalize_rows() leaves zero rows as they are.
+con_normalize_rows <- function(Amat) {
+  Amat <- as.matrix(Amat)
+  if (nrow(Amat) == 0L) return(Amat)
+  nrm <- sqrt(rowSums(Amat^2))
+  nrm[!is.finite(nrm) | nrm == 0] <- 1
+  Amat / nrm
+}
+con_rank_Amat <- function(Amat) {
+  Amat <- as.matrix(Amat)
+  if (nrow(Amat) == 0L || ncol(Amat) == 0L) return(0L)
+  qr(con_normalize_rows(Amat))$rank
+}
+
 # Align chi-bar-square weights with the type A convention wt.bar[k+1] <->
 # chi2_k, k = 0:(r - meq), with r the rank of Amat. mix_weights = "pmvnorm" 
 # (only used for a full row-rank Amat) stores exactly r - meq + 1 weights. 
@@ -11,7 +28,7 @@
 con_wt_bar_align <- function(wt.bar, Amat, meq = 0L) {
   Amat <- as.matrix(Amat)
   p <- ncol(Amat)
-  r <- if (nrow(Amat) > 0L) qr(Amat)$rank else 0L
+  r <- con_rank_Amat(Amat)
   # (the weights stored by the conTest*() functions as attribute of the 
   # p-value have no attribute 'method'; with length p + 1 they are level
   # probabilities; if r - meq = p, the window is the whole vector)
@@ -39,7 +56,11 @@ con_pvalue_Fbar <- function(wt.bar, Ts.org, df.residual, type = "A",
   if (type == "global") {
     # compute df
     bvecG <- attr(bvec, "bvec.global")
-    df.bar <- (length(bvecG) - r):(length(bvecG) - meq)
+    # (AmatG = rbind(AmatX, Amat): its rank, not its number of rows, see
+    # con_test_global())
+    AmatG <- attr(Amat, "Amat.global")
+    rG <- if (is.null(AmatG)) length(bvecG) else con_rank_Amat(AmatG)
+    df.bar <- (rG - r):(rG - meq)
     
     ## for testing purposes
     # r <- qr(attr(Amat, "Amat_global"))$rank

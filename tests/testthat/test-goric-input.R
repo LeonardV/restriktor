@@ -191,8 +191,10 @@ test_that("'sd' can be combined with defined parameters and with group means", {
 test_that("goric() accepts a numeric matrix of estimates (names from its dimnames or VCOV)", {
   m <- matrix(c(.5, .3, .1, .2), 2, dimnames = list(c("a", "b"), c("c", "d")))
   fit <- NULL
-  expect_message(fit <- goric(m, VCOV = diag(4) * .01, hypotheses = list(H1 = "a.c > b.c")),
-                 "converted into a vector")
+  # no message on the names (only an error if an unknown name is used)
+  expect_no_message(fit <- goric(m, VCOV = diag(4) * .01, hypotheses = list(H1 = "a.c > b.c")))
+  expect_error(goric(m, VCOV = diag(4) * .01, hypotheses = list(H1 = "a > b")),
+               "can be used are: a.c, b.c, a.d, b.d")
   ref <- goric(c(a.c = .5, b.c = .3, a.d = .1, b.d = .2), VCOV = diag(4) * .01,
                hypotheses = list(H1 = "a.c > b.c"))
   expect_equal(fit$result, ref$result)
@@ -272,4 +274,42 @@ test_that("'sd' in the hypotheses: allowed and not allowed forms", {
   f1 <- suppressMessages(goric(m, hypotheses = list(H1 = "(g2 - g1)/sd > 0.2")))
   f2 <- suppressMessages(goric(m, hypotheses = list(H1 = "g2 - g1 > 0.2*sd")))
   expect_equal(f1$result, f2$result)
+})
+
+
+# --- ':' in parameter names (interactions, multivariate lm) ---------------------
+
+test_that("names with a ':' can be used as such; other ':' and unknown names give an error with a hint", {
+  set.seed(1); n <- 100
+  x1 <- rnorm(n); y1 <- .3 * x1 + rnorm(n); y2 <- .2 * x1 + rnorm(n)
+  fit <- lm(cbind(y1, y2) ~ x1)
+  g <- goric(fit, hypotheses = list(H1 = "y1.x1 > 0; y2.x1 > 0"))
+  expect_length(g$run_messages, 0)
+  # a name of the model with a ':' is replaced by its label
+  g_colon <- goric(fit, hypotheses = list(H1 = "y1:x1 > 0; y2:x1 > 0"))
+  expect_equal(g_colon$result, g$result)
+  expect_equal(goric(fit, hypotheses = list(H1 = "y1:(Intercept) > 0"))$result,
+               goric(fit, hypotheses = list(H1 = "y1..Intercept. > 0"))$result)
+  # unknown name: error that lists the names and explains the ':'
+  e <- tryCatch(goric(fit, hypotheses = list(H1 = "x1 > 0")), error = conditionMessage)
+  expect_match(e, "unknown parameter names: x1", fixed = TRUE)
+  expect_match(e, "y1..Intercept., y1.x1, y2..Intercept., y2.x1", fixed = TRUE)
+  expect_match(e, "a ':' is replaced by a '.'", fixed = TRUE)
+  # interaction in lm: 'x1:x2' restricts the interaction, not x1
+  d <- data.frame(y = rnorm(n), x1, x2 = rnorm(n))
+  fit_i <- lm(y ~ x1 * x2, data = d)
+  expect_equal(goric(fit_i, hypotheses = list(H1 = "x1:x2 > 0"))$result,
+               goric(fit_i, hypotheses = list(H1 = "x1.x2 > 0"))$result)
+  b <- coef(restriktor(fit_i, constraints = "x1:x2 < -1"))
+  expect_equal(unname(b["x1:x2"]), -1, tolerance = 1e-8)
+  expect_equal(goric(fit_i, hypotheses = list(H1 = "d := x1:x2 - x1; d > 0"))$result,
+               goric(fit_i, hypotheses = list(H1 = "x1.x2 - x1 > 0"))$result)
+  # any other ':' (not in ':=') gives an error
+  expect_error(goric(c(a = .3, b = .2, cc = .1), VCOV = diag(3) * .01,
+                     hypotheses = list(H1 = "a > 1:3")),
+               "contain a ':'")
+  # ':=' is still fine
+  g2 <- goric(c(a = .3, b = .2), VCOV = diag(2) * .01,
+              hypotheses = list(H1 = "d := a - b; d > 0"))
+  expect_s3_class(g2, "con_goric")
 })

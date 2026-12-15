@@ -30,6 +30,12 @@ package. Changes that alter numerical results are listed first.
   `abs(x) < (0.2)` or `0.2*sd > abs(x)`.
 * `goric(..., Heq = TRUE)` gives the range-restriction error for a range
   restriction written with `abs()` (before, a meaningless Heq was added).
+* Range restrictions are also recognised when a bound is rescaled (e.g.,
+  `x > 0; 2*x < 1`), and identical inequalities when one is rescaled (e.g.,
+  `x > 0.2; 2*x > 0.6`): rows are compared after scaling to unit length. For
+  `Heq = TRUE` this gives the range-restriction error instead of an error
+  about conflicting equalities, and the stricter of two rescaled duplicates is
+  kept.
 * `evSyn()`: a prior weight of zero combined with large differences in the IC
   values no longer gives `NaN` weights (the weights are computed on the log
   scale); also for the study-specific weights with

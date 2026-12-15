@@ -549,10 +549,14 @@ con_all_active_feasible <- function(Amat, bvec, tol = sqrt(.Machine$double.eps))
 detect_range_restrictions <- function(Amat) {
   n <- nrow(Amat)
   range_restrictions <- matrix(0, ncol = 2, nrow = n)
+  # a row and a positive multiple of its negative (e.g., 'x > 0' and 
+  # '2*x < 1', that is, -2*x > -1): compared with rows of unit length 
+  # (see con_row_key())
+  keys <- lapply(seq_len(n), function(i) con_row_key(Amat[i, ]))
   
   for (i in 1:(n - 1)) {
     for (j in (i + 1):n) {
-      if (all(Amat[i, ] == -Amat[j, ])) {
+      if (identical(keys[[i]]$key, keys[[j]]$key_neg)) {
         range_restrictions[i, ] <- c(i, j)
       }
     }

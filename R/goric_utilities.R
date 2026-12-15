@@ -371,6 +371,20 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
   return(out)
 }
 
+# Key of a restriction row (and its negative) for recognising identical rows
+# and range restrictions (a row and its negative): the row and its rhs are 
+# scaled to unit length first, so that the key does not depend on how the
+# restriction is written ('x > 0.2' and '2*x > 0.4'; 'x < 0.5' and '-2*x > -1').
+# Rounded to 10 significant digits against floating-point noise.
+con_row_key <- function(row, rhs = 0) {
+  row <- as.numeric(row)
+  nrm <- sqrt(sum(row^2))
+  if (!is.finite(nrm) || nrm == 0) nrm <- 1
+  rn <- signif(row / nrm, 10) + 0
+  list(key = paste(rn, collapse = "|"), key_neg = paste(-rn + 0, collapse = "|"),
+       rhs = as.numeric(rhs) / nrm)
+}
+
 # compute penalty term, where range restrictions are treated as ceq.
 PT_Amat_meq <- function(Amat, meq) {
   # check for linear dependence
@@ -626,9 +640,10 @@ goric_heq_constraints <- function(object, hypothesis) {
         if (NROW(cc$Amat) != 1L) {
           stop("not a single linear restriction")
         }
-        list(key     = paste(c(cc$Amat) + 0, collapse = "|"), 
-             key_neg = paste(-c(cc$Amat) + 0, collapse = "|"),
-             rhs     = cc$bvec)
+        # (row and rhs scaled to unit length: 'x > 0.2' and '2*x > 0.4' are
+        # the same restriction, see con_row_key())
+        k <- con_row_key(c(cc$Amat), cc$bvec)
+        list(key = k$key, key_neg = k$key_neg, rhs = k$rhs)
       }
       idx_ineq <- which(is_ineq)
       rows_ineq <- lapply(singles[idx_ineq], get_row)
@@ -710,8 +725,10 @@ goric_heq_constraints_matrix <- function(hypothesis, heq_error) {
          "'constraints' and 'neq' cannot exceed the number of rows.", call. = FALSE)
   }
   
-  key     <- apply(Amat, 1, function(r) paste(r + 0, collapse = "|"))
-  key_neg <- apply(Amat, 1, function(r) paste(-r + 0, collapse = "|"))
+  # (rows and rhs scaled to unit length, see con_row_key())
+  keys    <- lapply(seq_len(nrow(Amat)), function(i) con_row_key(Amat[i, ], bvec[i]))
+  key     <- vapply(keys, `[[`, character(1), "key")
+  key_neg <- vapply(keys, `[[`, character(1), "key_neg")
   is_eq   <- seq_len(nrow(Amat)) <= meq
   idx_ineq <- which(!is_eq)
   if (length(idx_ineq) == 0L) {
@@ -719,7 +736,7 @@ goric_heq_constraints_matrix <- function(hypothesis, heq_error) {
   }
   keys_ineq     <- key[idx_ineq]
   keys_ineq_neg <- key_neg[idx_ineq]
-  rhs_ineq      <- bvec[idx_ineq]
+  rhs_ineq      <- vapply(keys[idx_ineq], `[[`, numeric(1), "rhs")
   keys_eq       <- c(key[is_eq], key_neg[is_eq])
   
   # range restrictions (a row and its negative, e.g., x1 > 0.2 and -x1 > -0.5)

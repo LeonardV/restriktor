@@ -283,3 +283,34 @@ test_that("PR54-6: the GORIC penalty does not depend on the scale of a restricti
     expect_equal(g$result$goric.weights, ref$result$goric.weights, info = h)
   }
 })
+
+
+# --- range restrictions with rescaled bounds --------------------------------------
+test_that("range restrictions are recognised when one bound is rescaled", {
+  A <- rbind(c(0, 1, 0), c(0, -2, 0), c(0, 1, 1), c(0, -3, -3))
+  rr <- restriktor:::detect_range_restrictions(A)
+  expect_equal(unname(rr), rbind(c(1, 2), c(3, 4)))
+  # not a positive multiple of the negative
+  expect_equal(nrow(restriktor:::detect_range_restrictions(rbind(c(1, 0), c(2, 0)))), 0L)
+  ref <- suppressMessages(goric(fit_m, hypotheses = list(H1 = "0 < x < 0.5"),
+                                comparison = "complement"))
+  for (h in c("x > 0; 2*x < 1", "x > 0; -2*x > -1")) {
+    g <- suppressMessages(goric(fit_m, hypotheses = list(H1 = h), comparison = "complement"))
+    expect_equal(g$result$penalty, ref$result$penalty, info = h)
+    expect_equal(g$result$goric.weights, ref$result$goric.weights, info = h)
+    # Heq: the range-restriction error (not an error about conflicting equalities)
+    expect_error(suppressMessages(goric(fit_m, hypotheses = list(H1 = h),
+                                        comparison = "complement", Heq = TRUE)),
+                 "contains a range", info = h)
+  }
+  H <- list(constraints = rbind(c(0, 1, 0), c(0, -2, 0)), rhs = c(0, -1), neq = 0)
+  expect_error(suppressMessages(goric(fit_m, hypotheses = list(H1 = H),
+                                      comparison = "complement", Heq = TRUE)),
+               "contains a range")
+  # a rescaled duplicate inequality: the one with the largest (scaled) bound is kept
+  g <- suppressMessages(goric(fit_m, hypotheses = list(H1 = "x > 0.2; 2*x > 0.6"),
+                              comparison = "complement", Heq = TRUE))
+  expect_equal(g$result$model, c("Heq", "H1", "complement"))
+  expect_equal(restriktor:::con_row_key(c(0, 2), 0.6)$key, restriktor:::con_row_key(c(0, 1), 0.3)$key)
+  expect_equal(restriktor:::con_row_key(c(0, 2), 0.6)$rhs, 0.3)
+})

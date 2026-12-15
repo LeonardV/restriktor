@@ -253,3 +253,33 @@ test_that("PR54-4: evSyn() study-specific weights with priorICweights_study = TR
   w <- c(.3, .7) * exp(-c(2, 4) / 2)
   expect_equal(unname(e3$GORICA_weight_m[1, ]), w / sum(w))
 })
+
+
+# --- re-review of PR #54: mixed restrictions with a rescaled row ------------------
+set.seed(4)
+n_m <- 50
+d_m <- data.frame(x = rnorm(n_m), z = rnorm(n_m))
+d_m$y <- .35 * d_m$x + .1 * d_m$z + rnorm(n_m)
+fit_m <- lm(y ~ x + z, d_m)
+
+test_that("PR54-5: mixed restrictions with a rescaled row give the same type A test", {
+  ref <- conTest(restriktor(fit_m, constraints = "z == 0; x > 0"), type = "A")
+  for (h in c("1e-8*z == 0; x > 0", "1e8*z == 0; x > 0", "z == 0; 1e-8*x > 0")) {
+    r <- expect_silent(restriktor(fit_m, constraints = h))
+    ct <- conTest(r, type = "A")
+    expect_equal(ct$Ts, ref$Ts, info = h)
+    expect_equal(as.numeric(ct$pvalue), as.numeric(ref$pvalue), info = h)
+  }
+})
+
+test_that("PR54-6: the GORIC penalty does not depend on the scale of a restriction", {
+  ref <- suppressMessages(goric(fit_m, hypotheses = list(H1 = "z == 0; x > 0"),
+                                comparison = "unconstrained"))
+  expect_equal(ref$result$penalty[1], 2.5)
+  for (h in c("z == 0; 1e-8*x > 0", "1e-8*z == 0; x > 0", "1e8*z == 0; x > 0")) {
+    g <- suppressMessages(goric(fit_m, hypotheses = list(H1 = h), 
+                                comparison = "unconstrained"))
+    expect_equal(g$result$penalty, ref$result$penalty, info = h)
+    expect_equal(g$result$goric.weights, ref$result$goric.weights, info = h)
+  }
+})

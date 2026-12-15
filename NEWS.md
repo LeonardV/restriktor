@@ -14,6 +14,10 @@ package. Changes that alter numerical results are listed first.
   score test and to the global test. The rank is computed with the rows of the
   constraint matrix scaled to unit length, so that it does not depend on how a
   restriction is written (`x + z > 0` or `1e8*x + 1e8*z > 0`).
+  The same holds for the chi-bar-square weights (computed with rows of unit
+  length, so that, e.g., `1e-8*z == 0; x > 0` no longer gives a singular
+  covariance matrix) and for the GORIC penalty (`z == 0; 1e-8*x > 0` no longer
+  loses the inequality as if it were implied by the equality).
 * `conTest(..., boot = "parametric")`: the offset of a linear model is now
   part of the generated response (it was left out, while the refit included it,
   so that, e.g., an offset of `5*x` was simulated as a slope of -5).

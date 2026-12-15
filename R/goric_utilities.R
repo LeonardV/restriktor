@@ -374,9 +374,12 @@ calculate_model_comparison_metrics <- function(x, priorICweights, penalty_factor
 # compute penalty term, where range restrictions are treated as ceq.
 PT_Amat_meq <- function(Amat, meq) {
   # check for linear dependence
-  # (rows scaled to unit length: the rank does not depend on how a
-  # restriction is written, see con_rank_Amat())
-  RREF <- GaussianElimination(t(con_normalize_rows(Amat)))
+  # (rows scaled to unit length, An: whether a restriction is linearly
+  # dependent on, or implied by, other restrictions does not depend on how it
+  # is written, e.g., 'x > 0' or '1e-8*x > 0'; see con_rank_Amat(). The rows
+  # of the output PT_Amat are those of Amat.)
+  An <- con_normalize_rows(Amat)
+  RREF <- GaussianElimination(t(An))
   nr <- nrow(Amat)
   eq_idx <- seq_len(meq)
   drop_idx <- integer(0)
@@ -391,7 +394,7 @@ PT_Amat_meq <- function(Amat, meq) {
   # equalities: keep a linearly independent set (a dependent equality is
   # redundant)
   if (length(eq_idx) > 0L) {
-    eq_idx <- eq_idx[GaussianElimination(t(con_normalize_rows(Amat[eq_idx, , drop = FALSE])))$pivot]
+    eq_idx <- eq_idx[GaussianElimination(t(An[eq_idx, , drop = FALSE]))$pivot]
   }
   PT_meq <- length(eq_idx)
   # inequalities: only those that are implied by the equalities (i.e., in the
@@ -400,10 +403,10 @@ PT_Amat_meq <- function(Amat, meq) {
   # the level probabilities are then computed with mix_weights = "boot".
   iq_idx <- setdiff(seq_len(nr), c(eq_idx, drop_idx, seq_len(meq)))
   if (PT_meq > 0L && length(iq_idx) > 0L) {
-    Aeq <- Amat[eq_idx, , drop = FALSE]
-    res <- qr.resid(qr(t(Aeq)), t(Amat[iq_idx, , drop = FALSE]))
+    Aeq <- An[eq_idx, , drop = FALSE]
+    res <- qr.resid(qr(t(Aeq)), t(An[iq_idx, , drop = FALSE]))
     iq_idx <- iq_idx[colSums(abs(res)) > sqrt(.Machine$double.eps) *
-                       pmax(1, rowSums(abs(Amat[iq_idx, , drop = FALSE])))]
+                       pmax(1, rowSums(abs(An[iq_idx, , drop = FALSE])))]
   }
   # an inequality row that is a nonnegative combination of the other
   # inequality rows (plus any combination of the equality rows) is implied by
@@ -411,8 +414,8 @@ PT_Amat_meq <- function(Amat, meq) {
   # 'x1 > x3' in 'x1 > x2; x2 > x3; x1 > x3', or a rescaled copy of a row.
   # What is left can often be handled by mix_weights = "pmvnorm".
   if (length(iq_idx) > 1L && con_rank_Amat(Amat) < length(eq_idx) + length(iq_idx)) {
-    G <- t(Amat[iq_idx, , drop = FALSE])
-    if (PT_meq > 0L) G <- qr.resid(qr(t(Amat[eq_idx, , drop = FALSE])), G)
+    G <- t(An[iq_idx, , drop = FALSE])
+    if (PT_meq > 0L) G <- qr.resid(qr(t(An[eq_idx, , drop = FALSE])), G)
     keep <- rep(TRUE, ncol(G))
     for (k in rev(seq_len(ncol(G)))) {
       oth <- keep
@@ -453,6 +456,11 @@ sort_combination <- function(combination) {
 calculate_weight_bar <- function(Amat, meq, VCOV, mix_weights, seed, control,
                                  verbose, ...) {
   wt.bar <- NA
+  # the level probabilities do not depend on the length of the rows of Amat
+  # (the cone is the same); with rows of unit length, Amat VCOV t(Amat) is not
+  # numerically singular for a restriction such as '1e-8*z == 0' (see 
+  # con_rank_Amat())
+  Amat <- con_normalize_rows(Amat)
   if (nrow(Amat) == meq) {
     # equality constraints only
     wt.bar <- rep(0L, ncol(VCOV) + 1)

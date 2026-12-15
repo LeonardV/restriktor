@@ -1,29 +1,45 @@
+# Align chi-bar-square weights with the type A convention wt.bar[k+1] <->
+# chi2_k, k = 0:(r - meq), with r the rank of Amat. mix_weights = "pmvnorm" 
+# (only used for a full row-rank Amat) stores exactly r - meq + 1 weights. 
+# mix_weights = "boot" stores level probabilities for the dimensions 0:p 
+# (p = number of parameters) of the projection; the dimension is p minus the
+# number of linearly independent active restrictions, so it lies between 
+# p - r and p - meq, which corresponds to k = 0 ... r - meq. With redundant
+# restrictions (e.g., g1 < g2; g2 < g3; g1 < g3) r is smaller than nrow(Amat):
+# the number of rows would shift the degrees of freedom (or give negative 
+# indices if nrow(Amat) > p). The rank is returned as attribute 'rank.Amat'.
+con_wt_bar_align <- function(wt.bar, Amat, meq = 0L) {
+  Amat <- as.matrix(Amat)
+  p <- ncol(Amat)
+  r <- if (nrow(Amat) > 0L) qr(Amat)$rank else 0L
+  # (the weights stored by the conTest*() functions as attribute of the 
+  # p-value have no attribute 'method'; with length p + 1 they are level
+  # probabilities; if r - meq = p, the window is the whole vector)
+  if (length(wt.bar) == p + 1L) {
+    idx <- (p - r + 1L):(p - meq + 1L)
+    wt.bar.attr <- attributes(wt.bar)
+    wt.bar.attr$names <- NULL
+    wt.bar <- as.numeric(wt.bar)[idx]
+    attributes(wt.bar) <- c(attributes(wt.bar), wt.bar.attr)
+  }
+  attr(wt.bar, "rank.Amat") <- r
+  wt.bar
+}
+
 # mixture of F distributions.
 con_pvalue_Fbar <- function(wt.bar, Ts.org, df.residual, type = "A",
                             Amat, bvec, meq = 0L, meq.alt = 0L) {
 
-  # mix_weights = "pmvnorm" stores nrow(Amat) - meq + 1 weights in the type A
-  # convention (wt.bar[k+1] <-> chi2_k). mix_weights = "boot" stores level
-  # probabilities for the dimensions 0:p (p = number of parameters), of which
-  # the window p - q ... p - meq corresponds to k = 0 ... q - meq. Without
-  # this alignment the mixture below would recycle the weights and produce
-  # wrong p-values.
-  wt.method <- attr(wt.bar, "method")
-  if (!is.null(wt.method) && wt.method == "boot" &&
-      length(wt.bar) == ncol(Amat) + 1L &&
-      length(wt.bar) != nrow(Amat) - meq + 1L) {
-    idx.start <- (ncol(Amat) - nrow(Amat)) + 1L
-    idx.end   <- (ncol(Amat) - meq) + 1L
-    wt.bar.attr <- attributes(wt.bar)
-    wt.bar <- wt.bar[idx.start:idx.end]
-    wt.bar.attr$names <- NULL
-    attributes(wt.bar) <- c(attributes(wt.bar), wt.bar.attr)
-  }
+  # align the weights with the type A convention wt.bar[k+1] <-> chi2_k,
+  # k = 0:(r - meq), with r the rank of Amat (see con_wt_bar_align())
+  wt.bar <- con_wt_bar_align(wt.bar, Amat, meq)
+  r <- attr(wt.bar, "rank.Amat")
+  attr(wt.bar, "rank.Amat") <- NULL
 
   if (type == "global") {
     # compute df
     bvecG <- attr(bvec, "bvec.global")
-    df.bar <- (length(bvecG) - nrow(Amat)):(length(bvecG) - meq)
+    df.bar <- (length(bvecG) - r):(length(bvecG) - meq)
     
     ## for testing purposes
     # r <- qr(attr(Amat, "Amat_global"))$rank
@@ -46,7 +62,7 @@ con_pvalue_Fbar <- function(wt.bar, Ts.org, df.residual, type = "A",
     # }
   } else if(type == "A") {
     # compute df
-    df.bar <- 0:(nrow(Amat) - meq)
+    df.bar <- 0:(r - meq)
     ## p value based on F-distribution or chi-square distribution
     pvalue <- 1 - pfbar(Ts.org, df1 = df.bar, df2 = df.residual,
                         wt.bar = wt.bar)
@@ -62,7 +78,7 @@ con_pvalue_Fbar <- function(wt.bar, Ts.org, df.residual, type = "A",
     # }
   } else if (type == "B") {
     # compute df
-    df.bar <- (meq - meq.alt):(nrow(Amat) - meq.alt)#meq:nrow(Amat)
+    df.bar <- (meq - meq.alt):(r - meq.alt)
     ## p value based on F-distribution or chi-square distribution
     pvalue <- 1 - pfbar(Ts.org, df1 = df.bar, df2 = df.residual,
                         wt.bar = rev(wt.bar))
@@ -164,6 +180,15 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
   ystar.shift <- 0L
   ystar.mean  <- NULL
   ystar.scale <- 1
+  # An offset is a fixed part of the linear predictor: it is part of the 
+  # generated response, because con_pvalue_boot_refit() refits the model with
+  # the offset (otherwise, an offset of 5*x would be simulated as a slope of
+  # -5 for x). (Linear models only: with a non-identity link the response is
+  # not generated on the scale of the linear predictor.)
+  boot.off <- model.offset(model.org$model)
+  if (!is.null(boot.off) && fam$family == "gaussian" && fam$link == "identity") {
+    ystar.shift <- -as.vector(boot.off)
+  }
   if (!all(bvec == 0)) {
     if (!(fam$family %in% c("gaussian"))) {
       stop("restriktor ERROR: for the ", sQuote(fam$family), " family, relocated cones are not supported (yet).")
@@ -173,7 +198,7 @@ con_pvalue_boot_parametric <- function(model, Ts.org,
       shift.q <- MASS::ginv(Amat) %*% bvec
       shift.q[abs(shift.q) < ifelse(is.null(control$tol), 
                                     sqrt(.Machine$double.eps), control$tol)] <- 0L
-      ystar.shift <- (X %*% -shift.q)
+      ystar.shift <- ystar.shift + as.vector(X %*% -shift.q)
     } else if (type.chr == "B") {
       # Not all restrictions can be active at the same time (e.g., the range
       # restriction -1 < x1 < 1): the point ginv(Amat) %*% bvec does not

@@ -40,8 +40,9 @@ conTestF.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 999
   }
   # sample size
   #n <- dim(X)[1]
-  # weights
-  w <- weights(model.org)
+  # weights (model.org$weights; weights(model.org) is padded with NAs in case
+  # of na.action = na.exclude)
+  w <- model.org$weights
   # unconstrained df
   df.residual <- object$df.residual
   # unconstrained covariance matrix
@@ -282,8 +283,9 @@ conTestLRT.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R = 9
   if (!is.null(model.org$offset)) {
     y <- y - model.org$offset
   }
-  # weights
-  w <- weights(model.org)
+  # weights (model.org$weights; weights(model.org) is padded with NAs in case
+  # of na.action = na.exclude)
+  w <- model.org$weights
   # unconstrained df
   df.residual <- object$df.residual
   # unconstrained covariance matrix
@@ -557,12 +559,16 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
   n <- dim(X)[1]
   # number of parameters
   p <- dim(X)[2]
-  # weights
-  w <- weights(model.org)
+  # weights (model.org$weights; weights(model.org) is padded with NAs in case
+  # of na.action = na.exclude)
+  w <- model.org$weights
   if (is.null(w)) {
     w <- rep(1, n)
   }
   #W <- diag(w)
+  # observations with weight zero do not count in the residual degrees of
+  # freedom (as in lm())
+  n <- sum(w != 0)
   # parameter estimates
   b.unrestr <- object$b.unrestr
   b.restr <- object$b.restr
@@ -660,7 +666,8 @@ conTestScore.conLM <- function(object, type = "A", neq.alt = 0, boot = "no", R =
     res0 <- y - X %*% b.eqrestr
     res1 <- y - X %*% object$b.restr
     # score vector
-    df0 <- n - (p - nrow(Amat))
+    # (the rank of Amat: redundant restrictions do not count)
+    df0 <- n - (p - qr(Amat)$rank)
     s20 <- sum(w * res0^2) / df0
     df1 <- n - (p - con_test_rank_meq(Amat, meq))
     s21 <- sum(w * res1^2) / df1

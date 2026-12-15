@@ -478,13 +478,13 @@ conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
   #Sigma <- vcov(model.org)
   # sample size
   n <- dim(X)[1]
+  # observations with prior weight zero do not count in the residual degrees
+  # of freedom (as in glm())
+  if (!is.null(model.org$prior.weights)) {
+    n <- sum(model.org$prior.weights != 0)
+  }
   # number of parameters
   p <- dim(X)[2]
-  # weights
-  w <- weights(model.org)
-  if (is.null(w)) {
-    w <- rep(1, n)
-  }
   #W <- diag(w)
   # parameter estimates
   b.unrestr <- object$b.unrestr
@@ -575,7 +575,8 @@ conTestScore.conGLM <- function(object, type = "A", neq.alt = 0, boot = "no", R 
     wt1 <- as.vector(weights(object, "working"))
     wres1 <- as.vector(res1) * wt1
 
-    df0 <- n - (p - nrow(Amat)) 
+    # (the rank of Amat: redundant restrictions do not count)
+    df0 <- n - (p - qr(Amat)$rank)
     df1 <- n - (p - con_test_rank_meq(Amat, meq))
     
     dispersion0 <- if (fam$family %in% c("poisson", "binomial")) 1

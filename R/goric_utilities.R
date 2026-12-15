@@ -577,6 +577,24 @@ goric_heq_constraints <- function(object, hypothesis) {
     }), use.names = FALSE)
     singles <- unique(singles[singles != ""])
     
+    # a range restriction written with abs() (e.g., abs(x1) < 0.2 or 
+    # abs(x1) < 0.2*sd) is evaluated as two inequalities (see 
+    # rewrite_abs_range()), so there is no equality version either; 'sd' is
+    # only replaced here to recognise the bound
+    singles_sd <- tryCatch(suppressMessages(con_sd_substitute(singles, object, NULL)),
+                           error = function(e) singles)
+    is_abs_range <- vapply(singles_sd, function(s) {
+      isTRUE(attr(rewrite_abs_range(s), "abs_range"))
+    }, logical(1), USE.NAMES = FALSE)
+    if (any(is_abs_range)) {
+      heq_error("\nrestriktor ERROR: The equality-restricted hypothesis ",
+                "(Heq) cannot be formed: the hypothesis contains a range ",
+                "restriction (", paste(singles[is_abs_range], collapse = "; "),
+                "), for which there is no equality version. ",
+                "Use Heq = FALSE or compare the hypothesis to an ",
+                "equality-restricted hypothesis of your own.")
+    }
+    
     is_def  <- grepl(":=", singles, fixed = TRUE)
     is_ineq <- grepl("[<>]", singles) & !is_def
     is_eq   <- grepl("=", singles, fixed = TRUE) & !is_def & !is_ineq

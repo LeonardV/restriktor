@@ -295,6 +295,12 @@ test_that("names with a ':' can be used as such; other ':' and unknown names giv
   expect_match(e, "unknown parameter names: x1", fixed = TRUE)
   expect_match(e, "y1..Intercept., y1.x1, y2..Intercept., y2.x1", fixed = TRUE)
   expect_match(e, "a ':' is replaced by a '.'", fixed = TRUE)
+  # the unknown names are shown in the same way for each version of lavaan 
+  # (recent versions put them between quotes, older versions do not)
+  e2 <- tryCatch(goric(fit, hypotheses = list(H1 = "x1 > 0; zz > 0")), 
+                 error = conditionMessage)
+  expect_match(e2, "unknown parameter names: x1, zz.", fixed = TRUE)
+  expect_false(grepl("names: [\"'`]", e2))
   # interaction in lm: 'x1:x2' restricts the interaction, not x1
   d <- data.frame(y = rnorm(n), x1, x2 = rnorm(n))
   fit_i <- lm(y ~ x1 * x2, data = d)

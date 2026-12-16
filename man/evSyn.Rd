@@ -874,7 +874,6 @@ evS4_equal <- evSyn(object = Param_studies, VCOV = CovMx_studies,
 evS4_equal
 # Study-specific, cumulative, and final results:
 summary(evS4_equal)
-# evSyn plot:
 # plot(evS4_equal) # evSyn plot (see Example 1)
 
 
@@ -917,7 +916,6 @@ evS2_added <- evSyn(object, VCOV = VCOV, hypotheses = hypotheses,
 evS2_added
 # Study-specific, cumulative, and final results:
 summary(evS2_added)
-# evSyn plot:
 # plot(evS2_added) # evSyn plot (see Example 1)
 
 
@@ -1002,7 +1000,6 @@ evS3 <- evSyn(object = Param_studies, VCOV = CovMx_studies,
 evS3
 # Study-specific, cumulative, and final results:
 summary(evS3)
-# evSyn plot:
 # plot(evS3) # evSyn plot (see Example 1)
 
 
@@ -1169,8 +1166,6 @@ if (requireNamespace("metadat", quietly = TRUE)) {
   
   
   # (the plot options of Example 6a can be used here as well)
-
-
 }
 
 

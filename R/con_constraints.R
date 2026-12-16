@@ -140,8 +140,16 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
                             debug       = debug,
                             theta       = parTable$est),
       error = function(e) {
-        if (!grepl("unknown label", conditionMessage(e))) stop(e)
-        unknown <- sub("^.*unknown label\\(s\\)[^:]*:\\s*", "", conditionMessage(e))
+        # (lavaan can wrap the text of its message over several lines)
+        msg <- gsub("\\s+", " ", conditionMessage(e))
+        if (!grepl("unknown label", msg, fixed = TRUE)) stop(e)
+        unknown <- sub("^.*unknown label\\(s\\)[^:]*:\\s*", "", msg)
+        # Older versions of lavaan separate the unknown names by a space 
+        # (x1 x2), recent versions put them between quotes and separate them 
+        # by a comma ("x1", "x2"); here, both give: x1, x2.
+        unknown <- gsub("[\"'`\u201c\u201d\u2018\u2019]", "", unknown)
+        unknown <- paste(strsplit(trimws(unknown), "[,[:space:]]+")[[1]], 
+                         collapse = ", ")
         if (!hint_names) {
           stop(paste0("restriktor ERROR: unknown label(s) in the hypotheses: ", unknown, "."),
                call. = FALSE)

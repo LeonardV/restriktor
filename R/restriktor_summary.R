@@ -42,7 +42,14 @@ summary.restriktor <- function(object, bootCIs = TRUE, bty = "perc",
     rdf <- rdf + con_rank_Amat(Amat[seq_len(meq), , drop = FALSE])
   }
   b.restr <- z$b.restr
-  r <- weighted.residuals(z)
+  # the (unweighted) residuals of the restricted model; observations with a 
+  # weight of 0 are left out. (Not via stats::weighted.residuals(): from R 4.6.0 
+  # on, it multiplies the residuals by the square root of the weights.)
+  r <- residuals(z)
+  w <- weights(z)
+  if (!is.null(w)) {
+    r <- if (is.matrix(r)) r[w != 0, , drop = FALSE] else r[w != 0]
+  }
   
   ans <- z[c("call", if (!is.null(z$weights)) "weights")]
   #ans <- list()

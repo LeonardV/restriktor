@@ -40,6 +40,12 @@ package. Changes that alter numerical results are listed first.
   values no longer gives `NaN` weights (the weights are computed on the log
   scale); also for the study-specific weights with
   `priorICweights_study = TRUE`.
+* Hypotheses: an unknown parameter name gives an error that lists the
+  parameter names that can be used; the messages about converted names are
+  removed.
+  Names of the fitted model that contain a `:` (e.g., `x1:x2`, `y1:x1` or
+  `y1:(Intercept)`) still work; any other `:` (outside `:=`) gives an error, so
+  that, e.g., `1:3` is no longer silently read as 1.3.
 
 ## Follow-up to the review of December 9
 

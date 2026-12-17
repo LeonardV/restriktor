@@ -4,8 +4,32 @@
 # row are already detected in remove_redundant_constraints(); this catches the
 # remaining cases. The original quadprog text is kept in the message, since
 # it is matched elsewhere (see fit_hypothesis()).
-solve_QP_restriktor <- function(...) {
-  tryCatch(solve.QP(...), error = function(e) {
+# Linearly dependent equality restrictions (e.g., 'a - b = 0.2' next to 
+# '0.1*a - 0.1*b = 0.02', or all rows of 'a < b; b < c; a < c' set to 
+# equalities, as in the type A test) made solve.QP() report 'constraints are
+# inconsistent' through rounding, depending on the rhs. If the equality rows
+# are not of full row rank, they are first reduced to a basis (see 
+# con_qp_reduce_eq()); the Lagrange multipliers and the active set are 
+# returned for all original rows (zero multipliers for the dropped rows,
+# which are active). With equality rows of full row rank nothing changes.
+solve_QP_restriktor <- function(Dmat, dvec, Amat, bvec, meq = 0, 
+                                factorized = FALSE) {
+  red <- con_qp_reduce_eq(Amat, bvec, meq)
+  tryCatch({
+    if (is.null(red)) {
+      solve.QP(Dmat = Dmat, dvec = dvec, Amat = Amat, bvec = bvec, meq = meq,
+               factorized = factorized)
+    } else {
+      out <- solve.QP(Dmat = Dmat, dvec = dvec, Amat = Amat[, red$keep, drop = FALSE],
+                      bvec = bvec[red$keep], meq = red$meq, factorized = factorized)
+      lagr <- numeric(ncol(Amat))
+      lagr[red$keep] <- out$Lagrangian
+      out$Lagrangian <- lagr
+      iact <- if (length(out$iact) == 1L && out$iact[1] == 0L) integer(0) else red$keep[out$iact]
+      out$iact <- sort(unique(c(iact, red$dropped)))
+      out
+    }
+  }, error = function(e) {
     if (grepl("constraints are inconsistent", conditionMessage(e), fixed = TRUE)) {
       stop("\nrestriktor ERROR: The constraints are conflicting (i.e., there are no ",
            "parameter values for which all restrictions hold simultaneously; ",
@@ -14,6 +38,45 @@ solve_QP_restriktor <- function(...) {
     }
     stop(e)
   })
+}
+
+# The equality rows (the first meq columns of Amat, in the solve.QP() layout
+# with one constraint per column) reduced to a basis. Returns NULL if nothing
+# has to be reduced (meq < 2, full rank) or if the dependent equality 
+# restrictions conflict with the others (then solve.QP() gives the error).
+# Rank and consistency are judged on rows of unit length (with their rhs), 
+# with a tolerance close to the machine precision, as in 
+# goric_CI_reduce_constraints() (on the rescaled parameter scale of the 
+# solvers, rows that are exactly dependent can differ by about 1e-11, e.g., 
+# for predictors on scales 1e-2 and 1e4, so a stricter tolerance fails).
+con_qp_reduce_eq <- function(Amat, bvec, meq, tol = 1e-10) {
+  meq <- as.integer(meq)
+  if (is.na(meq) || meq < 2L) return(NULL)
+  Amat <- as.matrix(Amat)
+  E  <- t(Amat[, seq_len(meq), drop = FALSE])
+  be <- as.numeric(bvec)[seq_len(meq)]
+  rn <- sqrt(rowSums(E^2))
+  if (any(!is.finite(rn)) || any(!is.finite(be))) return(NULL)
+  zero <- rn == 0
+  En <- E / ifelse(zero, 1, rn); bn <- be / ifelse(zero, 1, rn)
+  # a row of zeros with rhs 0 holds trivially; with another rhs it conflicts
+  if (any(zero & bn != 0)) return(NULL)
+  nz <- which(!zero)
+  q <- qr(t(En[nz, , drop = FALSE]), tol = tol)
+  if (q$rank == length(nz) && !any(zero)) return(NULL)
+  bas <- sort(nz[q$pivot[seq_len(q$rank)]])
+  dep <- setdiff(nz, bas)
+  B <- En[bas, , drop = FALSE]
+  for (i in dep) {
+    lam <- qr.solve(t(B), En[i, ], tol = tol)
+    if (max(abs(drop(t(B) %*% lam) - En[i, ])) > 100 * tol ||
+        abs(sum(lam * bn[bas]) - bn[i]) > 100 * tol * max(1, abs(bn[i]))) {
+      return(NULL)
+    }
+  }
+  dropped <- sort(c(dep, which(zero)))
+  keep <- c(bas, if (ncol(Amat) > meq) (meq + 1L):ncol(Amat))
+  list(keep = keep, meq = length(bas), dropped = dropped)
 }
 
 #REF: Zheng, S., Guo, J. Shi, N.Z, Tian, G.L (2012). Likelihood-based approaches 

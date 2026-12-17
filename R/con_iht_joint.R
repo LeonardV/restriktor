@@ -194,8 +194,10 @@ con_pvalue_joint <- function(object, Ts.A, Ts.B, wt.bar = NULL) {
     stop("restriktor ERROR: length of wt.bar (", length(wt.bar),
          ") does not match the number of (inequality) constraints.")
   }
-  # (pfbar_joint() warns if the weights do not sum to 1)
-  pvalue <- pfbar_joint(cIU = Ts.B, cEI = Ts.A, df_total = q,
+  # (pfbar_joint() warns if the weights do not sum to 1; rounding noise of a
+  # statistic that is zero is set to zero, as in pfbar(), see con_pbar.R)
+  pvalue <- pfbar_joint(cIU = if (Ts.B <= con_Ts_zero_tol()) 0 else Ts.B,
+                        cEI = if (Ts.A <= con_Ts_zero_tol()) 0 else Ts.A, df_total = q,
                         df2 = object$df.residual, wt.bar = wt.bar.joint)
 
   list(pvalue = pvalue, wt.bar = wt.bar.joint, Ts.A = Ts.A, Ts.B = Ts.B,

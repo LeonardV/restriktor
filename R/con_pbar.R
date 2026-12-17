@@ -1,5 +1,15 @@
+# A test statistic below con_Ts_zero_tol() is treated as zero: such a value
+# is rounding noise of a statistic that is mathematically zero (e.g., the 
+# type A statistic when the restricted and the null estimates coincide, which
+# then differ in the last digits), and with a positive value the p-value 
+# would be 1 - wt.bar[1] instead of 1. The statistics are on a dimensionless
+# scale (F, chi-square). (A genuine statistic this small corresponds to a
+# difference of about 1e-4 standard errors; the p-value is then about 1 - w0
+# or 1, i.e., far from rejection in both cases.)
+con_Ts_zero_tol <- function() sqrt(.Machine$double.eps)
+
 pfbar <- function(x, df1, df2, wt.bar) {
-  if (x <= 0) {
+  if (x <= con_Ts_zero_tol()) {
     return(0)
   }
   zed <- df1 == 0
@@ -9,7 +19,7 @@ pfbar <- function(x, df1, df2, wt.bar) {
 }
   
 pchibar <- function(x, df, wt.bar) {
-  if (x <= 0) {
+  if (x <= con_Ts_zero_tol()) {
     return(0)
   }
   zed <- df == 0

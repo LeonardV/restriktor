@@ -61,8 +61,7 @@ lav_constraints_parse <- function(partable = NULL, constraints = NULL, theta = N
     # ceq.JAC <- try(lav_func_jacobian_complex(func = ceq.function, 
     #                                          x = theta), silent = TRUE)
 #    if (inherits(ceq.JAC, "try-error")) {
-      ceq.JAC <- lav_func_jacobian_simple(func = ceq.function, 
-                                          x = theta)
+      ceq.JAC <- con_jacobian_linear(func = ceq.function, x = theta)
 #    }
     ceq.rhs <- -1 * ceq.function(numeric(npar))
     ceq.theta <- ceq.function(theta)
@@ -76,8 +75,7 @@ lav_constraints_parse <- function(partable = NULL, constraints = NULL, theta = N
     # cin.JAC <- try(lav_func_jacobian_complex(func = cin.function, 
     #                                          x = theta), silent = TRUE)
 #    if (inherits(cin.JAC, "try-error")) {
-      cin.JAC <- lav_func_jacobian_simple(func = cin.function, 
-                                          x = theta)
+      cin.JAC <- con_jacobian_linear(func = cin.function, x = theta)
 #    }
     cin.rhs <- -1 * cin.function(numeric(npar))
     cin.theta <- cin.function(theta)
@@ -146,4 +144,53 @@ lav_constraints_parse <- function(partable = NULL, constraints = NULL, theta = N
               cin.nonlinear.flag = cin.nonlinear.flag, cin.flag = cin.flag, 
               cin.only.flag = cin.only.flag)
   OUT
+}
+
+
+# The constraint matrix (the Jacobian of the constraint function). Before, a
+# forward difference in theta (the estimates) was used for all rows, with a
+# step of about 1.5e-8 * max(1, |theta|). Its error is of the order 
+# eps * |f(theta)| / step, so the coefficients depended on the data and on how
+# far the estimates are from the restriction (e.g., '0.1*a - 0.1*b == 0.02'
+# gave 0.0999999996 and -0.1000000006, '0.001*a == 50*b' gave 0.00100048, and
+# '1e-6*a == b - 1e4' gave 0 for a). Next to 'a - b == 0.2' the first one 
+# made solve.QP() report conflicting constraints, and mathematically equal
+# restrictions gave different estimates.
+# The (linear) restrictions supported by restriktor have constant 
+# coefficients. They are computed here by a central difference in 0 with a 
+# large step t (a power of 2): (f(t e_j) - f(-t e_j)) / (2 t). The rhs cancels
+# (up to rounding of order eps * |rhs| / t) and the coefficients are exact up
+# to the machine precision. A row is only replaced if the restriction is 
+# affine, i.e., f(z) = f(0) + J z holds at some (deterministic) points z;
+# otherwise (e.g., a restriction with abs() that is linearized at theta, such
+# as 'abs(a) > 0.1', or a nonlinear restriction) the row of the forward 
+# difference in theta is kept, as before. No random numbers are used.
+con_jacobian_linear <- function(func, x) {
+  J0 <- lav_func_jacobian_simple(func = func, x = x)
+  npar <- length(x)
+  if (npar == 0L || nrow(J0) == 0L) return(J0)
+  f0 <- func(numeric(npar))
+  sc <- max(1, abs(f0), abs(x), na.rm = TRUE)
+  if (!is.finite(sc)) return(J0)
+  t <- 2^(ceiling(log2(sc)) + 20)
+  J1 <- J0
+  for (j in seq_len(npar)) {
+    e <- numeric(npar); e[j] <- t
+    J1[, j] <- (func(e) - func(-e)) / (2 * t)
+  }
+  # points to check that the restriction is affine
+  alt <- rep_len(c(1, -1), npar)
+  irr <- sin(1.7 * seq_len(npar) + 0.3) # irregular values (no ties)
+  Z <- cbind(x, -x, alt * sc, alt * seq_len(npar) * sc / npar, 
+             x + rev(alt) * sc, irr * sc, x * (1 + irr))
+  affine <- is.finite(rowSums(J1)) & is.finite(f0)
+  for (k in seq_len(ncol(Z))) {
+    z <- Z[, k]
+    fz <- func(z)
+    pred <- f0 + drop(J1 %*% z)
+    scale_k <- abs(f0) + drop(abs(J1) %*% abs(z)) + abs(fz)
+    affine <- affine & is.finite(fz) & abs(fz - pred) <= 1e-8 * pmax(scale_k, 1e-300)
+  }
+  J0[affine, ] <- J1[affine, ]
+  J0
 }

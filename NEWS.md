@@ -69,6 +69,30 @@ package. Changes that alter numerical results are listed first.
 
 ## Changed results (bug fixes)
 
+* Coefficients of the restrictions are now exact. They were computed by a
+  numerical (forward) difference at the estimates, which made them depend on
+  the data: e.g., `0.1*ga - 0.1*gb = 0.02` became `0.0999999996*ga -
+  0.1000000006*gb`, `0.001*x1 = 50*x2` gave a coefficient 0.00100048 (and
+  different estimates than `x1 = 50000*x2`), and `1e-6*x1 = x2 - 1e4` lost the
+  term with `x1`. Results change slightly (around the 8th digit) for
+  restrictions with coefficients such as 0.1 or 1/3. Restrictions with `abs()`
+  are treated as before.
+* Linearly dependent restrictions are removed, not only identical ones:
+  equality restrictions are reduced to a set of full row rank (e.g.,
+  `ga - gb = 0.2; 0.1*ga - 0.1*gb = 0.02` or `ga = gb; gb = gc; ga = gc`), an
+  inequality restriction implied by the equality restrictions is dropped, and
+  of inequality restrictions that differ by a positive factor only the most
+  restrictive one is kept. Such hypotheses gave "constraints are conflicting"
+  (in `restriktor()`, `goric()`, `iht()`/`conTest()`, including the type A
+  test of inequality restrictions such as `a < b; b < c; a < c` with a nonzero
+  rhs, and `conTestD()`), refused standard errors, or gave the score and
+  likelihood ratio tests too many degrees of freedom. The output now lists the
+  remaining restrictions. Genuinely conflicting restrictions still give an
+  error.
+* `iht()`/`conTest()`: a test statistic that is zero up to rounding noise
+  (below about 1.5e-8, e.g., the type A statistic when the restricted and the
+  null estimates coincide) is treated as zero in the F-bar and chi-bar-square
+  p-values. Before, such noise could give p = 1 - w0 instead of p = 1.
 * `iht()`, `summary()` of `iht()` output and `iht_joint()`: the joint
   p-value of the type A and type B tests (`pfbar_joint()`) no longer fails with
   "the integral is probably divergent" for strong effects (joint p-values near

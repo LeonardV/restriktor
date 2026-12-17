@@ -48,7 +48,7 @@ print.con_goric <- function(x, digits = max(3, getOption("digits") - 4), ...) {
     paste0(" (", CI_pct, "CI: [", format_value(lo), ", ", format_value(up), "])")
   }
   
-  cat(sprintf("restriktor (%s): ", packageDescription("restriktor", fields = "Version")))
+  cat(.rk_header())
   
   if (type == "goric") {
     cat("generalized order-restricted information criterion: \n\n")

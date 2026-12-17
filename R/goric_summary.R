@@ -60,7 +60,7 @@ summary.con_goric <- function(object, brief = TRUE,
   bvec <- x$rhs
   iact <- lapply(x$objectList, FUN = function(x) { x$iact } )
   
-  cat(sprintf("restriktor (%s): ", packageDescription("restriktor", fields = "Version")))
+  cat(.rk_header())
   
   if (type == "goric") {
     cat("generalized order-restricted information criterion: \n\n")

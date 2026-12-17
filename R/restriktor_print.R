@@ -2,7 +2,7 @@ print.restriktor <- function(x, digits = max(3, getOption("digits") - 2), ...) {
 
   base::cat("\nCall:\n", .rk_format_call(x$call), "\n\n", sep = "")
   
-  cat(sprintf("restriktor (%s): ", packageDescription("restriktor", fields = "Version")))
+  cat(.rk_header())
   
   if (inherits(x, "conRLM")) {
     cat("restricted robust linear model:\n")

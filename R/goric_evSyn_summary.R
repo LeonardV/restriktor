@@ -599,7 +599,7 @@ print.summary.evSyn <- function(x, digits = max(3, getOption("digits") - 4), ...
     type_label <- "GORICA"
   }
   
-  cat(sprintf("restriktor (%s): ", packageDescription("restriktor", fields = "Version")))
+  cat(.rk_header())
   cat(paste(type_ev, "Evidence Synthesis results:\n"), sep = "")
   
   indentation <- "    "  # Four spaces for indentation

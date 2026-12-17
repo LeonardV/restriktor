@@ -23,7 +23,9 @@ print.conTest <- function(x, digits = max(3, getOption("digits") - 2), ...) {
   R    <- attr(x[[1]]$pvalue, "R")
   
   #cat("\nRestriktor: restricted hypothesis tests (", rdf, "residual degrees of freedom ):\n")
-  cat("\nRestriktor: restricted hypothesis tests: \n")
+  cat("\n")
+  cat(.rk_header())
+  cat("restricted hypothesis tests: \n")
   
   # the tests are based on a mixture of F-distributions or on the bootstrap
   boot.used <- !is.null(boot) && boot %in% c("parametric", "model.based")
@@ -311,7 +313,7 @@ print.conTestLavaan <- function(x, digits = max(3, getOption("digits") - 2), ...
   # which would split the p-value from its alpha)
   cat <- base::cat
   object <- x
-  cat("\nRestriktor: restricted hypothesis tests:\n\n")
+  cat("\n", .rk_header(), "restricted hypothesis tests:\n\n", sep = "")
   cat("  Variable names in model         :", unlist(object$fit.h2@Data@ov.names[1]), "\n")
   cat("  Number of variables             :", object$fit.h2@Model@nvar[1], "\n")
   cat("  Number of groups                :", object$fit.h2@Data@ngroups, "\n")

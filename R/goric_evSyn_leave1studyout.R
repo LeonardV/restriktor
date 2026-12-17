@@ -258,7 +258,7 @@ print.leave1studyout.evSyn <- function(x, digits = max(3, getOption("digits") - 
   unit_low <- .evSyn_unit_label(type_ev, capital = FALSE)
   units_low <- .evSyn_unit_label(type_ev, plural = TRUE, capital = FALSE)
   cat(sprintf("restriktor (%s): leave-one-%s-out results (%s evidence synthesis)\n",
-              packageDescription("restriktor", fields = "Version"), unit_low, type_ev))
+              .rk_version(), unit_low, type_ev))
   IC_lab <- if (is.null(x$type)) "IC" else toupper(x$type)
   
   # 1. IC weights

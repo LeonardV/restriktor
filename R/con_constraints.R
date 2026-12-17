@@ -1,7 +1,8 @@
 con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L, 
                             debug = FALSE, hint_names = TRUE, ...) {
   
-  # VCOV en est worden momenteel niet gebruikt
+  # (est is not used; VCOV is only used for the scale in the reduction of
+  # redundant restrictions, see below)
   
   if (!is.character(constraints) && !is.matrix(constraints) && !is.vector(constraints)) {
     stop("restriktor ERROR: 'constraints' must be character or a constraint matrix.", call. = FALSE)
@@ -270,6 +271,31 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
   Amat <- rrc$constraints
   bvec <- rrc$rhs
   meq <- rrc$meq
+  
+  # Also linearly dependent restrictions (not only identical rows): the 
+  # equality restrictions are reduced to a set of full row rank (e.g., 
+  # 'a - b = 0.2; 0.1*a - 0.1*b = 0.02' or 'a = b; b = c; a = c'), an 
+  # inequality restriction that follows from the equality restrictions is 
+  # dropped (e.g., '2*a > 2*b' next to 'a = b'), and of inequality 
+  # restrictions on the same combination of parameters up to a positive factor
+  # (e.g., 'a > b; 2*a > 2*b') the most restrictive one is kept. Otherwise, 
+  # solve.QP() could report conflicting restrictions, and the standard errors,
+  # the mixing weights and the degrees of freedom of the tests depended on how
+  # the hypothesis was written. Conflicting restrictions are never removed 
+  # (then the error is the same as before). The comparisons are made on the
+  # scale of the standard errors of the parameters (VCOV, if available), as
+  # in goric_CI() (see goric_CI_reduce_constraints(), goric_CI.R). Without
+  # redundant rows, nothing changes.
+  if (nrow(Amat) > 1L) {
+    s_par <- tryCatch(suppressWarnings(sqrt(diag(as.matrix(VCOV)))),
+                      error = function(e) NULL)
+    red <- goric_CI_reduce_constraints(Amat, bvec, meq, s = s_par)
+    if (nrow(red$Amat) < nrow(Amat) && nrow(red$Amat) > 0L) {
+      Amat <- red$Amat
+      bvec <- red$rhs
+      meq  <- red$neq
+    }
+  }
   
   if (!(nrow(Amat) == length(bvec))) {
     warning(paste("restriktor WARNING: The number of constraints does not match", 

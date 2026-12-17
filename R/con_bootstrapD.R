@@ -152,17 +152,17 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
   if (type == "A") {
   ## hypothesis test Type A
   # fit equality constraint model.
-    out.eq <- solve.QP(Dmat = I.hat, dvec = theta.hat %*% I.hat, Amat = t(Amat),
+    out.eq <- solve_QP_restriktor(Dmat = I.hat, dvec = theta.hat %*% I.hat, Amat = t(Amat),
                        bvec = rhs, meq = nrow(Amat))
     # fit inequality constraint model, equality constraints are preserved.
-    out.ineq <- solve.QP(Dmat = I.hat, dvec = theta.hat %*% I.hat, Amat = t(Amat),
+    out.ineq <- solve_QP_restriktor(Dmat = I.hat, dvec = theta.hat %*% I.hat, Amat = t(Amat),
                          bvec = rhs, meq = nrow(Amat.ceq))
 
     D.original <- N * 2 * (out.eq$value - out.ineq$value)
   } else {
   ## hypothesis test Type B
     # fit inequality constraint model, equality constraints are preserved.
-    out.ineq <- solve.QP(Dmat = I.hat, dvec = theta.hat %*% I.hat, Amat = t(Amat),
+    out.ineq <- solve_QP_restriktor(Dmat = I.hat, dvec = theta.hat %*% I.hat, Amat = t(Amat),
                          bvec = rhs, meq = nrow(Amat.ceq))
 
     # unconstrained model: the alternative hypothesis of the type B test is
@@ -262,15 +262,15 @@ bootstrapD <- function(h0 = NULL, h1 = NULL, constraints, type = "A",
     D.boot <- try({
       if (type == "A") {
       # hypothesis test Type A
-        out.eq.boot   <- solve.QP(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot, Amat = t(Amat),
+        out.eq.boot   <- solve_QP_restriktor(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot, Amat = t(Amat),
                                   bvec = rhs, meq = nrow(Amat))
-        out.ineq.boot <- solve.QP(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot, Amat = t(Amat),
+        out.ineq.boot <- solve_QP_restriktor(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot, Amat = t(Amat),
                                   bvec = rhs, meq = nrow(Amat.ceq))
 
         N * 2 * (out.eq.boot$value - out.ineq.boot$value)
       } else {
         # hypothesis test Type B
-        out.ineq.boot <- solve.QP(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot, Amat = t(Amat),
+        out.ineq.boot <- solve_QP_restriktor(Dmat = I.hat.boot, dvec = theta.hat.boot %*% I.hat.boot, Amat = t(Amat),
                                   bvec = rhs, meq = nrow(Amat.ceq))
         # unconstrained model (the equality constraints are not maintained 
         # under the alternative hypothesis, see above)

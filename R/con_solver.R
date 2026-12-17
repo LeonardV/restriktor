@@ -45,10 +45,11 @@ solve_QP_restriktor <- function(Dmat, dvec, Amat, bvec, meq = 0,
 # has to be reduced (meq < 2, full rank) or if the dependent equality 
 # restrictions conflict with the others (then solve.QP() gives the error).
 # Rank and consistency are judged on rows of unit length (with their rhs), 
-# with a tolerance close to the machine precision (stricter than in 
-# goric_CI_reduce_constraints(), since the rows here may be on a rescaled 
-# parameter scale: rows that are exactly dependent differ by about 1e-16).
-con_qp_reduce_eq <- function(Amat, bvec, meq, tol = 1e-12) {
+# with a tolerance close to the machine precision, as in 
+# goric_CI_reduce_constraints() (on the rescaled parameter scale of the 
+# solvers, rows that are exactly dependent can differ by about 1e-11, e.g., 
+# for predictors on scales 1e-2 and 1e4, so a stricter tolerance fails).
+con_qp_reduce_eq <- function(Amat, bvec, meq, tol = 1e-10) {
   meq <- as.integer(meq)
   if (is.na(meq) || meq < 2L) return(NULL)
   Amat <- as.matrix(Amat)

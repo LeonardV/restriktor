@@ -290,13 +290,15 @@ con_constraints <- function(model, VCOV, est, constraints, bvec = NULL, meq = 0L
     s_par <- tryCatch(suppressWarnings(sqrt(diag(as.matrix(VCOV)))),
                       error = function(e) NULL)
     red <- goric_CI_reduce_constraints(Amat, bvec, meq, s = s_par)
-    # (only if the rows are also redundant on the original scale of the 
+    # (only if as many rows are redundant on the original scale of the 
     # parameters: with very different standard errors, rows that are not 
     # redundant can look so on the scale of the standard errors, e.g., 
-    # 'a = 1000*b; a = 1000.001*b' with se(b) / se(a) = 1e-8)
+    # 'a = 1000*b; a = 1000.001*b' with se(b) / se(a) = 1e-8. Only the 
+    # numbers are compared: of two inequalities that are equal up to a factor,
+    # rounding can make a different one the kept one on both scales.)
     red_org <- goric_CI_reduce_constraints(Amat, bvec, meq, s = NULL)
     if (nrow(red$Amat) < nrow(Amat) && nrow(red$Amat) > 0L &&
-        identical(red, red_org)) {
+        nrow(red_org$Amat) == nrow(red$Amat) && red_org$neq == red$neq) {
       Amat <- red$Amat
       bvec <- red$rhs
       meq  <- red$neq

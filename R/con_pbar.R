@@ -3,8 +3,9 @@
 # type A statistic when the restricted and the null estimates coincide, which
 # then differ in the last digits), and with a positive value the p-value 
 # would be 1 - wt.bar[1] instead of 1. The statistics are on a dimensionless
-# scale (F, chi-square), and the rounding noise of, e.g., -2*(ll0 - ll1) is 
-# of the order of eps * |loglik|, far below this tolerance.
+# scale (F, chi-square). (A genuine statistic this small corresponds to a
+# difference of about 1e-4 standard errors; the p-value is then about 1 - w0
+# or 1, i.e., far from rejection in both cases.)
 con_Ts_zero_tol <- function() sqrt(.Machine$double.eps)
 
 pfbar <- function(x, df1, df2, wt.bar) {

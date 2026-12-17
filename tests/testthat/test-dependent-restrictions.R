@@ -169,7 +169,32 @@ test_that("abs() restrictions with tied estimates are still linearized at the es
 })
 
 test_that("rows that are only redundant on the scale of the standard errors are kept", {
+  # (only the reduction is checked; the fit of this example fails on master
+  # as well, through solve.QP() with these extreme scales)
   o <- restriktor:::con_constraints(c(a = 1, b = 0.001), VCOV = diag(c(1, 1e-16)),
                                     constraints = "a = 1000*b; a = 1000.001*b")
   expect_equal(nrow(o$Amat), 2L)
+})
+
+test_that("type A test with redundant rows and predictors on different scales", {
+  skip_on_cran() # (check time)
+  h <- "x1 - x2 < 0; x2 - x3 < 0.2; x1 - x3 < 0.2"
+  sc <- c(810, 0.026, 46000)
+  for (s in 1:5) {
+    set.seed(s)
+    X <- sapply(sc, function(z) rnorm(80) * z); colnames(X) <- paste0("x", 1:3)
+    yy <- drop(X %*% (runif(3) / sc)) + rnorm(80)
+    fit <- lm(yy ~ ., data = data.frame(yy, X))
+    expect_no_error(quiet(iht(fit, constraints = h, type = "A")))
+  }
+  # inequalities equal up to a factor, with different standard errors
+  set.seed(1)
+  X <- sapply(c(1, 100, 0.01), function(z) rnorm(80) * z); colnames(X) <- paste0("x", 1:3)
+  yy <- drop(X %*% c(1, 0.01, 10)) + rnorm(80)
+  fit <- lm(yy ~ ., data = data.frame(yy, X))
+  a <- restriktor(fit, constraints = "x1 - x2 > 0.1; x3 > 0")
+  b <- restriktor(fit, constraints = paste("1000*x1 - 1000*x2 > 100; x3 > 0;",
+                                           "1/3*x1 - 1/3*x2 > 1/30"))
+  expect_equal(nrow(b$constraints), 2L)
+  expect_equal(coef(b), coef(a), tolerance = 1e-10)
 })

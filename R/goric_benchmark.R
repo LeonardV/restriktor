@@ -1022,8 +1022,11 @@ bm_setup_plan <- function(ncpus) {
   # Forked processes ('multicore') where these are supported; separate R
   # sessions ('multisession') otherwise: on Windows, and where forking is not
   # supported or unsafe (e.g., in RStudio, where a 'multicore' plan would
-  # silently run sequentially).
-  if (.Platform$OS.type != "windows" && isTRUE(future::supportsMulticore())) {
+  # silently run sequentially). supportsMulticore() is called from parallelly
+  # (a dependency of future, so installed with it): the re-export in future is
+  # deprecated since future 1.83.0 and gives a warning.
+  if (.Platform$OS.type != "windows" && has_suggested("parallelly") &&
+      isTRUE(parallelly::supportsMulticore())) {
     future::plan(future::multicore, workers = ncpus)
   } else {
     future::plan(future::multisession, workers = ncpus)

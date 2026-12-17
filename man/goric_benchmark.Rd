@@ -326,7 +326,7 @@
   parallel task; on Unix-like systems (such as Linux and macOS), \code{multicore}, 
   which uses forked R processes to avoid the overhead of setting up separate R 
   sessions. Where forked processes are not supported (as reported by 
-  \code{future::supportsMulticore()}; e.g., within RStudio), \code{multisession} 
+  \code{parallelly::supportsMulticore()}; e.g., within RStudio), \code{multisession} 
   is used as well. If the plan cannot be set up, the original plan is restored 
   before the error is given.
   

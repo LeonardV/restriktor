@@ -198,6 +198,10 @@ package. Changes that alter numerical results are listed first.
   `goric()`, `iht()`/`conTest()`, `conTestD()`, `bootstrapD()` and the other test
   functions; when given, they are ignored with a warning. `benchmark()` keeps
   its argument `ncpus`.
+* parallelly (a dependency of future) is in Suggests: with `ncpus > 1`,
+  `benchmark()` checks with `parallelly::supportsMulticore()` whether forked
+  processes are supported (the re-export `future::supportsMulticore()` is
+  deprecated since future 1.83.0).
 
 ## Input checks and messages
 

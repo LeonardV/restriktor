@@ -28,10 +28,11 @@ with_one_worker <- function(expr) {
   force(expr)
 }
 has_multicore <- function() {
-  # (supportsMulticore() via future, which re-exports it from parallelly, so
-  # that the tests do not depend on parallelly directly)
+  # (from parallelly, as in bm_setup_plan(); the re-export in future is
+  # deprecated since future 1.83.0)
   .Platform$OS.type != "windows" &&
-    isTRUE(tryCatch(future::supportsMulticore(), error = function(e) FALSE))
+    requireNamespace("parallelly", quietly = TRUE) &&
+    isTRUE(tryCatch(parallelly::supportsMulticore(), error = function(e) FALSE))
 }
 
 set.seed(10)

@@ -339,6 +339,7 @@ test_that("bootstrapD: p-value type A <= p-value type B (expected pattern)", {
 })
 
 test_that("bootstrapD: D.original type A is non-negative", {
+  skip_on_cran()
   result <- bootstrapD(h0 = fit_h0, h1 = fit_h2,
                        constraints = constraints_ineq,
                        type = "A", R = 30,

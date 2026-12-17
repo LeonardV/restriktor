@@ -1,7 +1,7 @@
 ---
 title: "Guidelines interpretation GORIC(A) benchmark output"
 author: "Rebecca M. Kuiper and Leonard Vanbrabant"
-date: "`r format(Sys.Date(), '%Y-%m-%d')`"
+date: "2026-12-17"
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -17,43 +17,20 @@ vignette: >
 ---
 
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(
-  warning = FALSE,
-  message = FALSE,
-  tidy = FALSE,
-  fig.width  = 8,
-  fig.height = 5,
-  dpi        = 96,
-  fig.retina = 1,
-  fig.align  = "center",
-  out.width  = "100%",
-  out.extra  = 'style="height:auto;"'
-)
+<!--
+This vignette is precomputed, so that CRAN does not have to run the
+benchmarks when it builds the vignettes (they take most of the check time of
+the vignettes). Edit only Guidelines_GORIC-benchmarks.Rmd.orig, and rebuild
+the .Rmd (with the results and the figures) after a change to the vignette or
+to benchmark() and its output, with the working directory set to 'vignettes':
 
-options(width = 120) # width console output
+  knitr::knit("Guidelines_GORIC-benchmarks.Rmd.orig",
+              output = "Guidelines_GORIC-benchmarks.Rmd")
+
+The figures are written to vignettes/figure-benchmarks/.
+-->
 
 
-## First, install the packages, if you have not done this already:
-#if (!require("restriktor")) install.packages("restriktor")
-
-## Then, load the packages:
-#library(restriktor) # for the goric function
-
-# If you want to use restriktor from github:
-#if (!require("pak")) install.packages("pak")
-#library(pak) 
-#pak::pak("LeonardV/restriktor")
-##pak::pkg_install("LeonardV/restriktor")
-library(restriktor) # for goric function
-
-# ggplot2 is a suggested package (needed for the plots of the benchmarks):
-# the plots are only made when it is installed
-has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
-# remark in the text when a plot cannot be shown
-no_plot_note <- if (has_ggplot2) "" else 
-  "*Note: the R package ggplot2 is not installed. Therefore, the code for the plot is shown but not run, and the plot is not available.*"
-```
 
 
 # Introduction
@@ -141,7 +118,8 @@ Notably, this percentile does not need to be close to 50: it is about whether th
 Use `seed` (or `set.seed()`) to obtain the same benchmarks when you re-run the code.  
 
 *Computing time*: The benchmarks can take some time, especially with many hypotheses and/or many populations. You can use parallel computing via `ncpus`. First, determine the number of cores of your machine, and use (at most) that number minus one or two:
-```{r, eval = FALSE}
+
+```r
 ncpus <- max(1, parallel::detectCores() - 2) # the max(1, ...) ensures at least 1 core
 ncpus
 benchmarks <- benchmark(goric_object, ncpus = ncpus)
@@ -152,7 +130,8 @@ In this tutorial, the default number of iterations is used in Example 1. In the 
 
 
 ### General R code
-```{r, warning=F, message=F, eval=FALSE}
+
+```r
 # If ANOVA model:
 
 # By default (iter = NULL), the number of iterations is determined automatically 
@@ -225,58 +204,10 @@ For a description of interpreting GORIC(A) output, see the vignette 'Guidelines_
 
 ### Example 1 (ANOVA): $H_1$ vs its complement
 
-```{r, echo=FALSE, results = FALSE, message = FALSE, warning = FALSE}
-n.coef <- 3 # Number of dummy variables (model without intercept)
 
-mu <- rep(0, n.coef)
-intercept <- 0
 
-f <- .25 # population effect size (Cohen's f): medium, according to Cohen (1992)
 
-samplesize <- 3*40 # total sample size: 40 observations per group
-b.ratios <- c(3,2,1)
-
-sample <- NULL
-
-# Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
-D <- as.factor(D_)
-sample$D <- D
-
-sample <- model.matrix(~sample$D-1)
-colnames(sample) <- paste0("D_", seq_len(ncol(sample)))
-sample <- as.data.frame(sample)
-
-# Determine mean values (betas)
-var.e <- 1
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  means_pop <- b.ratios
-} else {
-  fun <- function (d) {
-        means_pop = b.ratios*d
-        (1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) - f
-      }
-      d <- uniroot(fun, lower=0, upper=100)$root
-      # Construct means_pop
-      means_pop <- b.ratios*d
-      # Check
-      #means_pop #[1] 0.9185587 0.6123724 0.3061862
-      #means_pop[1] - means_pop[2]; means_pop[2] - means_pop[3]
-      # Check: ES =
-      #(1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) # .25
-    }
-
-set.seed(123) # set seed: to obtain same results when you re-run it
-epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(means_pop, nrow = n.coef) + epsilon
-
-# Obtain fit
-fit <- lm(y ~ 0 + D, data=sample)
-#fit
-
-```
-
-```{r, message = TRUE, warning = FALSE}
+```r
 # H1 vs complement (default) - H1 is true
 H1 <- "D1 > D2 > D3" # mu1 > mu2 > mu3
 
@@ -285,81 +216,207 @@ set.seed(123) # set seed: to obtain same results when you re-run it
 results_1c <- goric(fit, hypotheses = list(H1))
 results_1c
 ```
+
+```
+## restriktor (0.7): generalized order-restricted information criterion: 
+## 
+## Results:
+## 
+## Values:
+##         model          loglik          penalty          goric
+## 1          H1        -155.075            2.833        315.816
+## 2  complement        -155.939            3.667        319.212
+## 
+## Weights:
+##         model  loglik.weights  penalty.weights  goric.weights
+## 1          H1           0.704            0.697          0.845
+## 2  complement           0.296            0.303          0.155
+## 
+## Conclusion:
+## The order-restricted hypothesis 'H1' has 5.46 times more support than its
+## complement.
+## 
+## ---
+## 
+## Additional information:
+## 
+## - It is advisable to compare the log-likelihood values (loglik) and/or
+##   weights (loglik.weights) of the best hypothesis with that of the other
+##   specified/informative hypotheses. More details can be found in the
+##   vignette 'Guidelines_GORIC_output' (to open it, run
+##   vignette("Guidelines_GORIC_output", package = "restriktor")) and in the
+##   decision tree on https://github.com/rebeccakuiper/Tutorials (the file
+##   'Decision tree - Interpretation.pdf').
+## 
+## - The benchmark() function can be used to label the height of the output,
+##   for example, the height of the ratio(s) of weights (e.g., to say whether
+##   that value denotes medium, high, or very large evidence). More details
+##   can be found in the vignette 'Guidelines_GORIC-benchmarks'; to open it,
+##   run vignette("Guidelines_GORIC-benchmarks", package = "restriktor").
+```
 So, we find that $H_1: \mu_1 > \mu_2 > \mu_3$ is 
-`r round(results_1c$result$goric.weights[1], 3)` $/$ `r round(results_1c$result$goric.weights[2], 3)` 
+0.845 $/$ 0.155 
 $\approx$ 
-`r round(results_1c$result$goric.weights[1] / results_1c$result$goric.weights[2], 2)` 
+5.46 
 times more supported than its complement (where the ratio is based on the unrounded weights). But how much is that? How can we label that amount of relative support (for this study)?
 
 We can use benchmarks to label the amount of relative support found. The benchmark function will give (by default) the distribution of the relative support for our hypothesis assuming a population as in our data set ('Observed'). The distribution is depicted in a plot, and the percentiles of that distribution are shown in a table. This provides more insight into the (un)certainty in the amount of relative support. Additionally, we can compare this distribution to other ones, assuming other populations. The default is to compare it to a null distribution, here (since we use the default `model_type = "asymp"`) the 'No inequalities' distribution, assuming that the inequalities in $H_1$ are equalities, that is, that the three means are the same (so, assuming a null population).
 This is demonstrated and explained next.
 
 
-```{r, results = "hide", message = TRUE, warning = FALSE}
+
+```r
 # Benchmarks based on null
 set.seed(123) # set seed: to obtain same results when you re-run it
 benchmarks_1c <- benchmark(results_1c) # default number of iterations (iter = NULL)
 ```
-```{r, message = TRUE, warning = FALSE}
+
+```
+## 
+## restriktor Message: 'goric' has been converted to 'gorica': the benchmarks
+## are based on the estimates and their covariance matrix. For the penalties
+## of the GORIC(A)(C), see the argument 'type' in ?goric.
+```
+
+```
+## Calculating benchmark for No inequalities -- draws 1 to 500
+```
+
+```
+## Calculating benchmark for Observed -- draws 1 to 500
+```
+
+```
+## Calculating benchmark for No inequalities -- draws 501 to 600
+```
+
+```
+## Calculating benchmark for Observed -- draws 501 to 600
+```
+
+```
+## 
+## restriktor Message: 'iter' was not specified, so it was set automatically.
+## Using iter = 600 draws, the percentile of the value based on your data
+## (called the 'Sample' value in the output) within the benchmark distribution
+## under the 'Observed' population has stabilized: over the last 100 draws, it
+## changed by less than 1 percentage point(s). So, no further draws were
+## added.
+## For output_type = 'gw', the percentile is 51.2; for output_type = 'lw', the
+## percentile is 51.2. Note that this percentile is not necessarily expected
+## to be near 50: the GORIC(A) weights are not a simple (linear) function of
+## the estimates, so the weight based on your data need not equal the median
+## of the weights in the benchmark distribution (see ?benchmark, section
+## 'Details').
+```
+
+```r
 #benchmarks_1c # use in R file
 print(benchmarks_1c, color = FALSE) # use in Rmd file, since Rmd cannot deal with colored text
 ```
-```{r, message = TRUE, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 600
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.154
+## Sample Size: 120
+## Number of Parameters: 3
+## Population Estimates (PE):
+##                     D1     D2     D3
+## No inequalities  0.628  0.628  0.628
+## Observed         1.117  0.513  0.253
+## 
+## 
+## ========================================================================================= 
+## Benchmark: Percentiles of Ratio-of-GORICA-weights (rgw) for the Preferred Hypothesis 'H1' 
+## ----------------------------------------------------------------------------------------- 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample   Percentiles distributions    
+## Population           Hypotheses comparison value  5%    35%   50%   65%   95%    
+## No inequalities      H1 vs. complement     5.498  0.253 1.390 1.780 2.142 2.424  
+## Observed (ref. pop.) H1 vs. complement     5.498  2.187 3.486 5.255 8.869 54.072 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap                   Hypothesis rate 
+## Population           Hypotheses comparison Sample value (5.498) Median ref. pop. (5.255) with Observed (log scale) (rgw > 1)       
+## No inequalities      H1 vs. complement     100.000              99.833                   0.283                                     
+## Observed (ref. pop.) H1 vs. complement     51.167               50                       1                         0.998
+```
+
+```
+## ---
+## Note: The hypothesis rate (hypothesis_rate) denotes how often the preferred hypothesis is supported (rgw > threshold) if this population were true, with this sample size. Likewise, the rlw rate (rate_rlw) denotes how often the ratio of log-likelihood weights exceeds its threshold if this population were true, with this sample size.
+```
+
+```r
 plot(benchmarks_1c) 
 ```
-`r no_plot_note`
+
+<img src="figure-benchmarks/unnamed-chunk-7-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
 
 Note that the benchmark function shows a message regarding the number of iterations; see the 'Number of iterations' subsection above.
 
 
 From the `goric` output, you can conclude i) that there is support for $H_1: \mu_1 > \mu_2 > \mu_3$ and ii) that $H_1$ is 
-`r round(results_1c$result$goric.weights[1], 3)` $/$ `r round(results_1c$result$goric.weights[2], 3)` 
+0.845 $/$ 0.155 
 $\approx$ 
-`r round(results_1c$result$goric.weights[1] / results_1c$result$goric.weights[2], 2)` 
+5.46 
 times more supported than its complement (where the ratio is based on the unrounded weights). The probability that $H_1$ is not the best is 
-`r round(100*results_1c$result$goric.weights[2], 2)`% (namely, the goric.weight for the complement of $H_1$). This error probability is also given in the benchmark output (by `$error_prob_pref_hypo`, that is, the `Error probability Preferred Hypothesis vs. Complement`). There, it is `r round(100*benchmarks_1c$error_prob_pref_hypo, 2)`%, which differs somewhat from the value in the `goric` output, since the benchmarks are based on the GORICA and not the GORIC (see also the footnote in the next paragraph). This already gives insight into the (un)certainty and, therefore, helps in qualifying the results. Additionally, the benchmarks can help:
+15.47% (namely, the goric.weight for the complement of $H_1$). This error probability is also given in the benchmark output (by `$error_prob_pref_hypo`, that is, the `Error probability Preferred Hypothesis vs. Complement`). There, it is 15.39%, which differs somewhat from the value in the `goric` output, since the benchmarks are based on the GORICA and not the GORIC (see also the footnote in the next paragraph). This already gives insight into the (un)certainty and, therefore, helps in qualifying the results. Additionally, the benchmarks can help:
 
 Based on the benchmarks, you can check how plausible your finding is (given the assumed population parameters and given the sample size).
 If you want to compare your results with the situation in which one or more equalities hold true, use a null population (here, the 'No inequalities' population, in which the three means are equal). Then, you obtain insight into how (un)likely / how extreme your finding (based on inequalities) is.^[Note that the benchmarks are based on the GORICA, not GORIC. Therefore, in case you used the GORIC, the reported sample value in the benchmark output may differ somewhat from your finding (in the goric output). For those interested: The GORIC uses the log-likelihood of the model, in which the residual variance is re-estimated under each hypothesis; while the GORICA uses a normal approximation of it, based on the estimates and their (fixed) covariance matrix.]
 
-When assuming that there is no effect in the population (i.e., under the null), that is, all three group means are equal, the ratio of GORIC(A) weights of $H_1$ versus its complement (i.e., `r round(benchmarks_1c$benchmarks$ratio_goric_weights[[1]][1, "Sample"], 2)`) is larger than the 95th percentile (i.e., `r round(benchmarks_1c$benchmarks$ratio_goric_weights[[1]][1, "95%"], 2)`); it is even at the `r benchmarks_1c$pctl_Sample$ratio_goric_weights[[1]][1, 1]`th percentile of that distribution.
+When assuming that there is no effect in the population (i.e., under the null), that is, all three group means are equal, the ratio of GORIC(A) weights of $H_1$ versus its complement (i.e., 5.5) is larger than the 95th percentile (i.e., 2.42); it is even at the 100th percentile of that distribution.
 Hence, our finding is very extreme if the null would be true. Using the table with cut-off values above, this indicates that there is very large (tremendous) support, when assuming no population effect size (given a group size of 40 for each of the 3 groups).
 
-Additionally, when inspecting the distributions of the ratio of GORIC weights of $H_1$ versus its complement under the null population and under the population based on the observed estimates (see plot above), then we can see that they differ, that is, do not overlap much. This is also reflected in the overlap coefficient (`r round(benchmarks_1c$overlap$ratio_goric_weights[[1]], 2)`) and in the percentile of the median of the 'Observed' distribution within the null distribution (`r round(benchmarks_1c$pctl_medianRefPop$ratio_goric_weights[[1]][1, 1], 1)`). This also indicates that our finding is very unlikely if the null would be true.
+Additionally, when inspecting the distributions of the ratio of GORIC weights of $H_1$ versus its complement under the null population and under the population based on the observed estimates (see plot above), then we can see that they differ, that is, do not overlap much. This is also reflected in the overlap coefficient (0.28) and in the percentile of the median of the 'Observed' distribution within the null distribution (99.8). This also indicates that our finding is very unlikely if the null would be true.
 
 
-```{r, include = FALSE}
-hypo_rate <- print(benchmarks_1c, hypo_rate_threshold = 1)
-hyporate <- hypo_rate$hypothesis_rate[[2]]
-```
-The output regarding the 'Ratio-of-GORIC(A)-weights' also gives the *hypothesis rate* under the observed values (either the observed effect size (`model_type = "means"`) or observed parameter estimates (`model_type = "asymp"`, the default)). That is, it gives the proportion of time the hypothesis is chosen (when compared to the mentioned competing hypothesis; here, the `r sub('.*vs\\. ', '', rownames(benchmarks_1c$benchmarks$ratio_goric_weights[[2]]))`), assuming that the population values equal the observed values. This can be seen as the power to support the preferred hypothesis, assuming the observed values are the population values.  
-Here, the hypothesis rate is `r round(hyporate, 3)`, meaning that, when the population values equal the observed estimates, `r benchmarks_1c$pref_hypo_name` is selected versus the competing one (here, the `r sub('.*vs\\. ', '', rownames(benchmarks_1c$benchmarks$ratio_goric_weights[[2]]))`) `r round(100*hyporate, 1)`% of the time.  
+
+The output regarding the 'Ratio-of-GORIC(A)-weights' also gives the *hypothesis rate* under the observed values (either the observed effect size (`model_type = "means"`) or observed parameter estimates (`model_type = "asymp"`, the default)). That is, it gives the proportion of time the hypothesis is chosen (when compared to the mentioned competing hypothesis; here, the complement), assuming that the population values equal the observed values. This can be seen as the power to support the preferred hypothesis, assuming the observed values are the population values.  
+Here, the hypothesis rate is 0.998, meaning that, when the population values equal the observed estimates, H1 is selected versus the competing one (here, the complement) 99.8% of the time.  
 Bear in mind that the observed estimates vary from sample to sample, and so does this rate. When the rate is close to 0 or 1, this hardly matters; when it is in between, the rate in another sample could be quite different (Preacher & Merkle, 2012).
-By default, a threshold of 1 is used, meaning that if the ratio of GORIC weights is greater than 1, `r benchmarks_1c$pref_hypo_name` is selected. If you want to use another threshold, say 2, then use the following code:
-```{r, message=F, warning=F, eval = F}
+By default, a threshold of 1 is used, meaning that if the ratio of GORIC weights is greater than 1, H1 is selected. If you want to use another threshold, say 2, then use the following code:
+
+```r
 hypo_rate_2 <- print(benchmarks_1c, hypo_rate_threshold = 2)
 ```
-```{r, include = F}
-hypo_rate_2 <- print(benchmarks_1c, hypo_rate_threshold = 2)
-```
-```{r}
+
+
+```r
 hypo_rate_2$hypothesis_rate[[2]]
+```
+
+```
+## vs. complement 
+##      0.9733333
 ```
   
   
 Notably, the gray line in the plot denotes a ratio of GORIC(A) weights of 1, which means that the support for both hypotheses is equal. In that case, you would be indecisive. The reason to plot this line is to remember that a ratio of GORIC(A) weights ranges from 0 to infinity, where 0 to 1 denotes the same support as 1 to infinity for the opposite comparison (e.g., a support of 0.2 for $H_1$ versus $H_c$ is the same as a support of 1/0.2=5 for $H_c$ versus $H_1$).  
 One can, for visibility, apply a log10 transformation to the x-axis, by using `log_scale = TRUE`:
-```{r, message = TRUE, warning = FALSE, eval = has_ggplot2}
+
+```r
 plot(benchmarks_1c, log_scale = TRUE)  
 ```
-`r no_plot_note`
+
+<img src="figure-benchmarks/unnamed-chunk-12-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
 
 Notably, the x-axis is transformed, not the ratio values themselves.
 In this way, the distribution of the ratios is probably less skewed, since ratios of 0 to 1 have the same space on the x-axis as 1 to infinity does.
 
 
 *Log-likelihood check*:  
-Before inspecting the height of the support, one may want to establish whether there is support for the overlap or boundary of hypotheses. Since we evaluate an informative hypothesis $H_1$ versus its complement, we should check whether there is support for a boundary hypothesis (in which one or more inequalities in $H_1$ is replaced by an equality). For this, one should inspect the log-likelihood / fit values of the hypotheses. When these are close (i.e., the ratio of loglik weights is close to 1 or the  difference in loglik values is close to 0), then there is support for (one of their) boundaries. In this case, the loglik values are `r round(results_1c$result$loglik[1], 2)` and `r round(results_1c$result$loglik[2], 2)`, with corresponding `loglik.weights` of `r round(results_1c$result$loglik.weights[1], 2)` and `r round(results_1c$result$loglik.weights[2], 2)` (and thus a difference of approximately `r round(results_1c$result$loglik[1] - results_1c$result$loglik[2], 2)` and a ratio of approximately `r round(results_1c$ratio.lw[1,2], 2)`).
+Before inspecting the height of the support, one may want to establish whether there is support for the overlap or boundary of hypotheses. Since we evaluate an informative hypothesis $H_1$ versus its complement, we should check whether there is support for a boundary hypothesis (in which one or more inequalities in $H_1$ is replaced by an equality). For this, one should inspect the log-likelihood / fit values of the hypotheses. When these are close (i.e., the ratio of loglik weights is close to 1 or the  difference in loglik values is close to 0), then there is support for (one of their) boundaries. In this case, the loglik values are -155.07 and -155.94, with corresponding `loglik.weights` of 0.7 and 0.3 (and thus a difference of approximately 0.86 and a ratio of approximately 2.37).
 Since it is hard to judge what is close, one can inspect the benchmarks for the ratio of log-likelihood (loglik) weights and/or for the differences in log-likelihood values. This should then be done for a null population in which such a boundary is true. We discuss this in the next section.  
 For now, we assume that the loglik values are not close.
 
@@ -372,7 +429,8 @@ When we would sample more observations, the GORIC(A) weight for $H_1$ converges 
 
 ### Example 2 (ANOVA): Overlapping hypotheses
 
-```{r, message = F, warning = FALSE}
+
+```r
 # H1, H2, and unconstrained (default) - subset/overlap, that is, H1 is true
 H1 <- "D1 > D2 > D3"               # mu1 > mu2 > mu3
 H2 <- "D1 > D2" # H2: D1 > D2, D3  # mu1 > mu2,  mu3
@@ -383,23 +441,130 @@ results_12u <- goric(fit, hypotheses = list(H1, H2))
 ```
 
 <div style="font-size: 0.85em;">
-```{r, message = F, warning = FALSE}
+
+```r
 results_12u
+```
+
+```
+## restriktor (0.7): generalized order-restricted information criterion: 
+## 
+## Results:
+## 
+## Values:
+##            model          loglik          penalty          goric
+## 1             H1        -155.075            2.833        315.816
+## 2             H2        -155.075            3.500        317.149
+## 3  unconstrained        -155.075            4.000        318.149
+## 
+## Weights:
+##            model  loglik.weights  penalty.weights  goric.weights  goric.weights_without_unc
+## 1             H1           0.333            0.548          0.548                      0.661
+## 2             H2           0.333            0.281          0.281                      0.339
+## 3  unconstrained           0.333            0.171          0.171                           
+## 
+## Conclusion:
+## - The order-restricted hypothesis 'H1' is the best in the set, as it has
+##   the highest GORIC weight.
+## - Since 'H1' has a higher GORIC weight than the unconstrained hypothesis,
+##   it is not considered weak. We can now inspect the relative support for
+##   'H1' against the other order-restricted hypotheses:
+##   * 'H1' is 1.948 times more supported than 'H2' (This relative support
+##     reached its maximum, see Note).
+## 
+## ---
+## 
+## Additional information:
+## 
+## - Note: Hypotheses 'H1' and 'H2' have equal log-likelihood values. This
+##   indicates that they overlap and that the ratio of their GORIC weights
+##   reached its maximum.
+## 
+## - Since the best hypothesis overlaps with one or more other hypotheses, we
+##   recommend evaluating the overlap (or best hypothesis) vs. its complement
+##   (for the best hypothesis, see the post-hoc analysis mentioned below). For
+##   more information and an example, see the vignette
+##   'Guidelines_GORIC_output'; to open it, run
+##   vignette("Guidelines_GORIC_output", package = "restriktor").
+## 
+## - The benchmark() function can be used to label the height of the output,
+##   for example, the height of the ratio(s) of weights (e.g., to say whether
+##   that value denotes medium, high, or very large evidence). More details
+##   can be found in the vignette 'Guidelines_GORIC-benchmarks'; to open it,
+##   run vignette("Guidelines_GORIC-benchmarks", package = "restriktor").
+## 
+## - The results (including the conclusion) of the post-hoc analysis, in which
+##   the best hypothesis ('H1') is evaluated against its complement, are
+##   stored in the goric object. To see them, use:
+##   results_12u$posthoc
 ```
 </div>
 
-```{r, message = F, warning = FALSE}
+
+```r
 round(results_12u$ratio.gw, 3)
 ```
 
-```{r, results = "hide", message = FALSE, warning = FALSE}
+```
+##               vs. H1 vs. H2 vs. unconstrained
+## H1 (best)      1.000  1.948             3.211
+## H2             0.513  1.000             1.649
+## unconstrained  0.311  0.607             1.000
+```
+
+
+```r
 # Benchmarks
 set.seed(123) 
 benchmarks_12u <- benchmark(results_12u, model_type = "means", iter = 200)
 ```
-```{r, message = F, warning = FALSE}
+
+```r
 #benchmarks_12u # R file
 print(benchmarks_12u, color = FALSE) # Rmd file
+```
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.154
+## Number of Groups: 3
+## Groups (size and observed mean):
+##    group D size mean 
+##    mu_1  1 40   1.117
+##    mu_2  2 40   0.513
+##    mu_3  3 40   0.253 
+## Population Effect-Sizes (Cohens f): 0.000, 0.411
+## Observed Effect-Size (Cohens f): 0.411
+## 
+## 
+## ========================================================================================= 
+## Benchmark: Percentiles of Ratio-of-GORICA-weights (rgw) for the Preferred Hypothesis 'H1' 
+## ----------------------------------------------------------------------------------------- 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample   Percentiles distributions   
+## Population           Hypotheses comparison value  5%    35%   50%   65%   95%   
+## No effect            H1 vs. H2             1.948  0.385 1.502 1.881 1.948 1.948 
+##                      H1 vs. unconstrained  3.211  0.352 1.873 2.394 3.052 3.211 
+## Observed (ref. pop.) H1 vs. H2             1.948  1.918 1.948 1.948 1.948 1.948 
+##                      H1 vs. unconstrained  3.211  3.100 3.211 3.211 3.211 3.211 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                            Percentiles (pctl.) comparisons Overlap                   Hypothesis rate 
+## Population           Hypotheses comparison Sample value Median ref. pop.   with Observed (log scale) (rgw > 1)       
+## No effect            H1 vs. H2             100.000      100.000            0.323                                     
+##                      H1 vs. unconstrained  100.000      100.000            0.192                                     
+## Observed (ref. pop.) H1 vs. H2             100.000      50                 1                         0.990           
+##                      H1 vs. unconstrained  100.000      50                 1                         1.000
+```
+
+```r
 #
 # Plots of benchmarks
 #plot(benchmarks_12u, output_type = "rgw") 
@@ -415,31 +580,13 @@ print(benchmarks_12u, color = FALSE) # Rmd file
 #plot_out_log$plots$`H1 vs. H2` # display a separate plot
 ```
 
-```{r, message = F, warning = FALSE, eval = FALSE}
+
+```r
 #plot(benchmarks_12u, output_type = "rgw", log_scale = TRUE)
 ```
 
-```{r, echo=FALSE, message=FALSE, warning=FALSE, fig.width=12, fig.height=10, dpi=200, out.width="100%", eval = has_ggplot2}
-bp <- plot(benchmarks_12u, output_type = "rgw", log_scale = TRUE)
+<img src="figure-benchmarks/unnamed-chunk-19-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
 
-bp$plots <- lapply(bp$plots, function(g) {
-  g +
-    #@ggplot2::labs(title = NULL) +
-    ggplot2::theme_bw(base_size = 13) +
-    ggplot2::theme(
-      legend.position = "bottom",
-      legend.box      = "vertical",
-      legend.title    = ggplot2::element_text(size = 12),
-      legend.text     = ggplot2::element_text(size = 11),
-      axis.title      = ggplot2::element_text(size = 13),
-      axis.text       = ggplot2::element_text(size = 11)
-    )
-})
-
-bp
-
-```
-`r no_plot_note`
 
 
 From the GORIC output, we can see that both hypotheses are not weak and that $H_1$ is the best. Additionally, we can see that the log-likelihood values are exactly the same, and thus there is support for the overlap of the hypotheses which is $H_1$ here (since $H_1$ is a subset of $H_2$).  
@@ -487,50 +634,11 @@ For now, we will use that the loglik values are said to be the same if the logli
 
 ## Example 3 (ANOVA): Border is true
 
-```{r, echo = F, message = FALSE, warning = FALSE}
-b.ratios <- c(2.5,2.5,1)
-
-sample <- NULL
-
-# Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
-D <- as.factor(D_)
-sample$D <- D
-
-sample <- model.matrix(~sample$D-1)
-colnames(sample) <- paste0("D_", seq_len(ncol(sample)))
-sample <- as.data.frame(sample)
-
-# Determine mean values (betas)
-var.e <- 1
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  means_pop <- b.ratios
-} else {
-  fun <- function (d) {
-        means_pop = b.ratios*d
-        (1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) - f
-      }
-      d <- uniroot(fun, lower=0, upper=100)$root
-      # Construct means_pop
-      means_pop <- b.ratios*d
-      # Check
-      #means_pop #[1] 0.8838835 0.8838835 0.3535534
-      #means_pop[1] - means_pop[2]; means_pop[2] - means_pop[3]
-      # Check: ES =
-      #(1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) # .25
-    }
-
-set.seed(124) # set seed: to obtain same results when you re-run it
-epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(means_pop, nrow = n.coef) + epsilon
-
-# Obtain fit
-fit_border <- lm(y ~ 0 + D, data=sample)
-#fit_border
-```
 
 
-```{r, message = TRUE, warning = FALSE}
+
+
+```r
 # H1 vs complement (default) - border (namely, mu1 = mu2 > mu3) is true
 H1 <- "D1 > D2 > D3" # mu1 > mu2 > mu3
 
@@ -539,44 +647,168 @@ set.seed(123)
 results_1c_border <- goric(fit_border, hypotheses = list(H1))
 results_1c_border
 ```
+
+```
+## restriktor (0.7): generalized order-restricted information criterion: 
+## 
+## Results:
+## 
+## Values:
+##         model          loglik          penalty          goric
+## 1          H1        -150.549            2.833        306.765
+## 2  complement        -150.477            3.667        308.288
+## 
+## Weights:
+##         model  loglik.weights  penalty.weights  goric.weights
+## 1          H1           0.482            0.697          0.682
+## 2  complement           0.518            0.303          0.318
+## 
+## Conclusion:
+## The order-restricted hypothesis 'H1' has 2.14 times more support than its
+## complement.
+## 
+## ---
+## 
+## Additional information:
+## 
+## - Note: Hypothesis 'H1' is the best hypothesis but note that it does not
+##   have the highest log-likelihood (loglik) value. This may indicate that
+##   the sample size might be too low to base a conclusion on. Additionally,
+##   its log-likelihood (loglik) value is close to the log-likelihood (loglik)
+##   value of Hypothesis 'complement'. You may want to use the benchmark()
+##   function to investigate whether this is the case. If so, then this
+##   indicates that there is support for their boundary. More details can be
+##   found in the vignette 'Guidelines_GORIC_output' (to open it, run
+##   vignette("Guidelines_GORIC_output", package = "restriktor")) and in the
+##   decision tree on https://github.com/rebeccakuiper/Tutorials (the file
+##   'Decision tree - Interpretation.pdf').
+## 
+## - The benchmark() function can be used to label the height of the output,
+##   for example, the height of the ratio(s) of weights (e.g., to say whether
+##   that value denotes medium, high, or very large evidence). More details
+##   can be found in the vignette 'Guidelines_GORIC-benchmarks'; to open it,
+##   run vignette("Guidelines_GORIC-benchmarks", package = "restriktor").
+```
 Before we inspect the height of support for the preferred hypothesis, we should check whether there is support for the boundary/border of the two (non-overlapping) hypotheses. By eyeballing, we believe the log-likelihood values are close.
 To obtain better evidence for the closeness of the loglik values, we will use the log-likelihood benchmarks functions for several specifications of null populations.
 
 Next, you find code for using the default; here, the default null population where the effect size is set to zero (and the default population based on the sample effect size):
-```{r, results = "hide", message = FALSE, warning = FALSE}
+
+```r
 #Default null (when using `model_type = "means"`)
 # Loglik benchmarks based on default null / no effect sizes, that is,
 # setting all three means equal in the population
 set.seed(123) 
 benchmarks_1c_border <- benchmark(results_1c_border, model_type = "means", iter = 200)
 ```
-```{r, message = F, warning = FALSE}
+
+```r
 # loglik diff
 #print(benchmarks_1c_border, output_type = "ld") # in R file
 print(benchmarks_1c_border, output_type = "ld", color = FALSE) # in Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.318
+## Number of Groups: 3
+## Groups (size and observed mean):
+##    group D size mean 
+##    mu_1  1 40   0.877
+##    mu_2  2 40   0.949
+##    mu_3  3 40   0.264 
+## Population Effect-Sizes (Cohens f): 0.000, 0.363
+## Observed Effect-Size (Cohens f): 0.363
+## 
+## 
+## ================================================================================================ 
+## Benchmark: Percentiles of Differences in Log-likelihood Values for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------------ 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample     Percentiles distributions     
+## Population           Hypotheses comparison value  5%     35%    50%    65%    95%   
+## No effect            H1 vs. complement     -0.072 -2.212 -0.539 -0.294 -0.051 0.114 
+## Observed (ref. pop.) H1 vs. complement     -0.072 -2.147 -0.285 -0.060 0.005  0.670 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                    Percentiles (pctl.) comparisons         Overlap       
+## Population           Hypotheses comparison Sample value (-0.072) Median ref. pop. (-0.060) with Observed 
+## No effect            H1 vs. complement     63.500                63.500                    0.797         
+## Observed (ref. pop.) H1 vs. complement     48.500                50                        1
+```
+
+```r
 plot(benchmarks_1c_border, output_type = "ld")
 ```
-`r no_plot_note`
 
-```{r, message = F, warning = FALSE}
+<img src="figure-benchmarks/unnamed-chunk-24-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
+
+
+```r
 # ratio loglik weights
 #print(benchmarks_1c_border, output_type = "rlw") # in R file
 print(benchmarks_1c_border, output_type = "rlw", color = FALSE) # in Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.318
+## Number of Groups: 3
+## Groups (size and observed mean):
+##    group D size mean 
+##    mu_1  1 40   0.877
+##    mu_2  2 40   0.949
+##    mu_3  3 40   0.264 
+## Population Effect-Sizes (Cohens f): 0.000, 0.363
+## Observed Effect-Size (Cohens f): 0.363
+## 
+## 
+## =========================================================================================== 
+## Benchmark: Percentiles of Ratio-of-log-likelihood-weights for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------- 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample   Percentiles distributions   
+## Population           Hypotheses comparison value  5%    35%   50%   65%   95%   
+## No effect            H1 vs. complement     0.931  0.110 0.583 0.745 0.950 1.121 
+## Observed (ref. pop.) H1 vs. complement     0.931  0.117 0.752 0.942 1.005 1.954 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap                   Rate      
+## Population           Hypotheses comparison Sample value (0.931) Median ref. pop. (0.942) with Observed (log scale) (rlw > 1) 
+## No effect            H1 vs. complement     63.500               63.500                   0.797                               
+## Observed (ref. pop.) H1 vs. complement     48.500               50                       1                         0.390
+```
+
+```r
 #plot(benchmarks_1c_border, output_type = "rlw", x_lim = c(0, 2.5))
 plot(benchmarks_1c_border, output_type = "rlw", log_scale = TRUE)
 ```
-`r no_plot_note`
+
+<img src="figure-benchmarks/unnamed-chunk-26-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
 
 
 Notably, `'log_scale = TRUE'` can be helpful when looking at ratios of weights (either GORICA or log-likelihood weights). In that case, the x-axis is transformed (not the ratio values themselves).
 In this way, the distribution of the ratios is probably less skewed, since ratios of 0 to 1 have the same space on the x-axis as 1 to infinity does.
 
 However, we feel it is more informative to inspect multiple null populations (based on setting some to all inequalities to equalities) and a population based on the sample:
-```{r, results = "hide", message = FALSE, warning = FALSE}
+
+```r
 # Specifying multiple null populations, that is,
 # using all possibilities of setting inequalities to equalities.
 # Here, we will use the default `model_type` (i.e., "asymp") which takes population parameter values (instead of population effect sizes) 
@@ -595,28 +827,125 @@ rownames(pop_est) <- c("PE_123eq", "PE_12eq", "PE_13eq", "PE_23eq", "Observed")
 set.seed(123) 
 benchmarks_1c_border_allpos <- benchmark(results_1c_border, pop_est = pop_est, iter = 200)
 ```
-```{r, message = F, warning = FALSE}
+
+```r
 # loglik difference
 #print(benchmarks_1c_border_allpos, output_type = "ld") # R file
 print(benchmarks_1c_border_allpos, output_type = "ld", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.318
+## Sample Size: 120
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.696  0.696  0.696
+## PE_12eq   0.913  0.913  0.264
+## PE_13eq   0.570  0.949  0.570
+## PE_23eq   0.877  0.606  0.606
+## Observed  0.877  0.949  0.264
+## 
+## 
+## ================================================================================================ 
+## Benchmark: Percentiles of Differences in Log-likelihood Values for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------------ 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample       Percentiles distributions       
+## Population           Hypotheses comparison value  5%     35%    50%       65%    95%    
+## PE_123eq             H1 vs. complement     -0.072 -2.212 -0.539 -0.294    -0.051 0.114  
+## PE_12eq              H1 vs. complement     -0.072 -1.433 -0.070 5.471e-04 0.113  1.141  
+## PE_13eq              H1 vs. complement     -0.072 -6.049 -3.056 -2.167    -1.425 -0.136 
+## PE_23eq              H1 vs. complement     -0.072 -1.050 -0.093 -0.005    0.034  0.499  
+## Observed (ref. pop.) H1 vs. complement     -0.072 -1.613 -0.283 -0.047    0.001  0.616  
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                    Percentiles (pctl.) comparisons         Overlap       
+## Population           Hypotheses comparison Sample value (-0.072) Median ref. pop. (-0.047) with Observed 
+## PE_123eq             H1 vs. complement     63.500                65.500                    0.814         
+## PE_12eq              H1 vs. complement     35.000                39.000                    0.842         
+## PE_13eq              H1 vs. complement     96.000                97.000                    0.414         
+## PE_23eq              H1 vs. complement     38.000                40.000                    0.821         
+## Observed (ref. pop.) H1 vs. complement     46.500                50                        1
+```
+
+```r
 plot(benchmarks_1c_border_allpos, output_type = "ld")
+```
+
+<img src="figure-benchmarks/unnamed-chunk-29-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
+```r
 #plot(benchmarks_1c_border_allpos, output_type = "ld", x_lim = c(-.25,.25))
 ```
-`r no_plot_note`
 
-```{r, message = F, warning = FALSE}
+
+
+```r
 # ratio of loglik weights
 #print(benchmarks_1c_border_allpos, output_type = "rlw") # R file
 print(benchmarks_1c_border_allpos, output_type = "rlw", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.318
+## Sample Size: 120
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.696  0.696  0.696
+## PE_12eq   0.913  0.913  0.264
+## PE_13eq   0.570  0.949  0.570
+## PE_23eq   0.877  0.606  0.606
+## Observed  0.877  0.949  0.264
+## 
+## 
+## =========================================================================================== 
+## Benchmark: Percentiles of Ratio-of-log-likelihood-weights for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------- 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample   Percentiles distributions   
+## Population           Hypotheses comparison value  5%    35%   50%   65%   95%   
+## PE_123eq             H1 vs. complement     0.931  0.110 0.583 0.745 0.950 1.121 
+## PE_12eq              H1 vs. complement     0.931  0.239 0.932 1.001 1.119 3.130 
+## PE_13eq              H1 vs. complement     0.931  0.002 0.047 0.115 0.241 0.873 
+## PE_23eq              H1 vs. complement     0.931  0.350 0.911 0.995 1.034 1.647 
+## Observed (ref. pop.) H1 vs. complement     0.931  0.199 0.754 0.954 1.001 1.851 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap                   Rate      
+## Population           Hypotheses comparison Sample value (0.931) Median ref. pop. (0.954) with Observed (log scale) (rlw > 1) 
+## PE_123eq             H1 vs. complement     63.500               65.500                   0.814                     0.205     
+## PE_12eq              H1 vs. complement     35.000               39.000                   0.842                     0.515     
+## PE_13eq              H1 vs. complement     96.000               97.000                   0.414                     0.015     
+## PE_23eq              H1 vs. complement     38.000               40.000                   0.821                     0.465     
+## Observed (ref. pop.) H1 vs. complement     46.500               50                       1                         0.370
+```
+
+```r
 #plot(benchmarks_1c_border_allpos, output_type = "rlw")
 #plot(benchmarks_1c_border_allpos, output_type = "rlw", x_lim = c(0.950, 1.025))
 plot(benchmarks_1c_border_allpos, output_type = "rlw", log_scale = TRUE)
 ```
-`r no_plot_note`
+
+<img src="figure-benchmarks/unnamed-chunk-31-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
 
 
 In this example -- as can be seen from both the tables and the plots -- the difference in log-likelihood values and the ratio of log-likelihood weights lies between the 5th and the 95th percentile of the corresponding benchmarks (for all null populations, except 'PE_13eq'; in that population, the means of groups 1 and 3 are equal, which is not a boundary of $H_1$).
@@ -626,63 +955,16 @@ Hence, we found that there is support for a boundary hypothesis (or even two). T
 
 
 *Population information*:  
-In the data generation, we used a ratio of population means of 2.5:2.5:1; implying that the boundary of $H_1$ and its complement is correct (and that $H_1$ is preferred over its complement, since it is more parsimonious). More specifically, we used population mean values of approximately 0.88, 0.88, and 0.35. This implies that Cohen's $f$ is .25; thus, there is a medium population effect size. We then sampled 40 observations per group, ran an ANOVA (with three groups), and applied the GORIC. Notably, the sample/observed effect size is `r round(benchmarks_1c_border$cohens_f_observed, 3)` (with sample means of `r paste(sprintf('%.3f', benchmarks_1c_border$group_means_observed), collapse = ', ')`).  
+In the data generation, we used a ratio of population means of 2.5:2.5:1; implying that the boundary of $H_1$ and its complement is correct (and that $H_1$ is preferred over its complement, since it is more parsimonious). More specifically, we used population mean values of approximately 0.88, 0.88, and 0.35. This implies that Cohen's $f$ is .25; thus, there is a medium population effect size. We then sampled 40 observations per group, ran an ANOVA (with three groups), and applied the GORIC. Notably, the sample/observed effect size is 0.363 (with sample means of 0.877, 0.949, 0.264).  
 When we would sample more observations, the GORIC(A) weight for $H_1$ converges to 1 (denoting full support for $H_1$). Note that the error probability then goes to 0 and the ratio of GORIC(A) weights of $H_1$ versus its complement then goes to infinity. Nevertheless, this is not of interest here, since we are now interested in the closeness of log-likelihood values. 
 
 
 ### Higher sample size
-```{r, echo = F, message = FALSE, warning = FALSE}
-# Now, group size is 200 (instead of 40)
-
-samplesize_orig <- samplesize
-samplesize <- 3*200
-
-b.ratios <- c(2.5,2.5,1)
-
-sample <- NULL
-
-# Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
-D <- as.factor(D_)
-sample$D <- D
-
-sample <- model.matrix(~sample$D-1)
-colnames(sample) <- paste0("D_", seq_len(ncol(sample)))
-sample <- as.data.frame(sample)
-
-# Determine mean values (betas)
-var.e <- 1
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  means_pop <- b.ratios
-} else {
-  fun <- function (d) {
-        means_pop = b.ratios*d
-        (1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) - f
-      }
-      d <- uniroot(fun, lower=0, upper=100)$root
-      # Construct means_pop
-      means_pop <- b.ratios*d
-      # Check
-      #means_pop #[1] 0.8838835 0.8838835 0.3535534
-      #means_pop[1] - means_pop[2]; means_pop[2] - means_pop[3]
-      # Check: ES =
-      #(1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) # .25
-    }
-
-set.seed(123) # set seed: to obtain same results when you re-run it
-epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(means_pop, nrow = n.coef) + epsilon
-
-# Obtain fit
-fit_border_200 <- lm(y ~ 0 + D, data=sample)
-#fit_border_200
-
-# Return to original value
-samplesize <- samplesize_orig
-```
 
 
-```{r, message = TRUE, warning = FALSE}
+
+
+```r
 # Now, group size is 200 (instead of 40)
 
 # H1 vs complement (default) - border (namely, mu1 = mu2 > mu3) is true
@@ -693,9 +975,50 @@ set.seed(123)
 results_1c_border_200 <- goric(fit_border_200, hypotheses = list(H1))
 results_1c_border_200
 ```
+
+```
+## restriktor (0.7): generalized order-restricted information criterion: 
+## 
+## Results:
+## 
+## Values:
+##         model          loglik          penalty          goric
+## 1          H1        -829.928            2.833       1665.522
+## 2  complement        -829.962            3.667       1667.258
+## 
+## Weights:
+##         model  loglik.weights  penalty.weights  goric.weights
+## 1          H1           0.509            0.697          0.704
+## 2  complement           0.491            0.303          0.296
+## 
+## Conclusion:
+## The order-restricted hypothesis 'H1' has 2.38 times more support than its
+## complement.
+## 
+## ---
+## 
+## Additional information:
+## 
+## - Note: The log-likelihood (loglik) value of the best hypothesis Hypothesis
+##   'H1' is close to the log-likelihood (loglik) value of Hypothesis
+##   'complement'. You may want to use the benchmark() function to investigate
+##   whether this is the case. If so, then this indicates that there is
+##   support for their boundary. More details can be found in the vignette
+##   'Guidelines_GORIC_output' (to open it, run
+##   vignette("Guidelines_GORIC_output", package = "restriktor")) and in the
+##   decision tree on https://github.com/rebeccakuiper/Tutorials (the file
+##   'Decision tree - Interpretation.pdf').
+## 
+## - The benchmark() function can be used to label the height of the output,
+##   for example, the height of the ratio(s) of weights (e.g., to say whether
+##   that value denotes medium, high, or very large evidence). More details
+##   can be found in the vignette 'Guidelines_GORIC-benchmarks'; to open it,
+##   run vignette("Guidelines_GORIC-benchmarks", package = "restriktor").
+```
 We will also now check whether there is support for the border of the two (non-overlapping) hypotheses:
 
-```{r, results = "hide", message = FALSE, warning = FALSE}
+
+```r
 # Specifying multiple null populations, that is,
 # using all possibilities of setting inequalities to equalities.
 # Here, we will use the default `model_type` (i.e., "asymp") which takes population parameter values (instead of population effect sizes) 
@@ -714,39 +1037,134 @@ rownames(pop_est) <- c("PE_123eq", "PE_12eq", "PE_13eq", "PE_23eq", "Observed")
 set.seed(123) 
 benchmarks_1c_border_allpos_200 <- benchmark(results_1c_border_200, pop_est = pop_est, iter = 200)
 ```
-```{r, message = F, warning = FALSE}
+
+```r
 # loglik difference
 #print(benchmarks_1c_border_allpos_200, output_type = "ld") # R file
 print(benchmarks_1c_border_allpos_200, output_type = "ld", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.296
+## Sample Size: 600
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.729  0.729  0.729
+## PE_12eq   0.874  0.874  0.440
+## PE_13eq   0.663  0.861  0.663
+## PE_23eq   0.886  0.650  0.650
+## Observed  0.886  0.861  0.440
+## 
+## 
+## ================================================================================================ 
+## Benchmark: Percentiles of Differences in Log-likelihood Values for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------------ 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample       Percentiles distributions       
+## Population           Hypotheses comparison value  5%     35%    50%       65%    95%    
+## PE_123eq             H1 vs. complement     0.035  -2.212 -0.539 -0.294    -0.051 0.114  
+## PE_12eq              H1 vs. complement     0.035  -1.433 -0.070 5.471e-04 0.113  1.328  
+## PE_13eq              H1 vs. complement     0.035  -6.178 -3.195 -2.284    -1.520 -0.166 
+## PE_23eq              H1 vs. complement     0.035  -1.024 -0.044 0.004     0.100  1.004  
+## Observed (ref. pop.) H1 vs. complement     0.035  -0.666 -0.006 0.056     0.240  1.539  
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap       
+## Population           Hypotheses comparison Sample value (0.035) Median ref. pop. (0.056) with Observed 
+## PE_123eq             H1 vs. complement     90.500               92.500                   0.613         
+## PE_12eq              H1 vs. complement     58.000               60.000                   0.853         
+## PE_13eq              H1 vs. complement     99.500               99.500                   0.234         
+## PE_23eq              H1 vs. complement     58.000               58.000                   0.860         
+## Observed (ref. pop.) H1 vs. complement     46.500               50                       1
+```
+
+```r
 plot(benchmarks_1c_border_allpos_200, output_type = "ld") # x_lim = c(<min>, <max>)
 ```
-`r no_plot_note`
 
-```{r, message = F, warning = FALSE}
+<img src="figure-benchmarks/unnamed-chunk-36-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
+
+
+```r
 # ratio of loglik weights
 #print(benchmarks_1c_border_allpos_200, output_type = "rlw") # R file
 print(benchmarks_1c_border_allpos_200, output_type = "rlw", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.296
+## Sample Size: 600
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.729  0.729  0.729
+## PE_12eq   0.874  0.874  0.440
+## PE_13eq   0.663  0.861  0.663
+## PE_23eq   0.886  0.650  0.650
+## Observed  0.886  0.861  0.440
+## 
+## 
+## =========================================================================================== 
+## Benchmark: Percentiles of Ratio-of-log-likelihood-weights for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------- 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample   Percentiles distributions   
+## Population           Hypotheses comparison value  5%    35%   50%   65%   95%   
+## PE_123eq             H1 vs. complement     1.035  0.110 0.583 0.745 0.950 1.121 
+## PE_12eq              H1 vs. complement     1.035  0.239 0.932 1.001 1.119 3.776 
+## PE_13eq              H1 vs. complement     1.035  0.002 0.041 0.102 0.219 0.847 
+## PE_23eq              H1 vs. complement     1.035  0.359 0.957 1.004 1.105 2.729 
+## Observed (ref. pop.) H1 vs. complement     1.035  0.514 0.994 1.058 1.272 4.664 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap                   Rate      
+## Population           Hypotheses comparison Sample value (1.035) Median ref. pop. (1.058) with Observed (log scale) (rlw > 1) 
+## PE_123eq             H1 vs. complement     90.500               92.500                   0.613                     0.205     
+## PE_12eq              H1 vs. complement     58.000               60.000                   0.853                     0.515     
+## PE_13eq              H1 vs. complement     99.500               99.500                   0.234                     0.010     
+## PE_23eq              H1 vs. complement     58.000               58.000                   0.860                     0.535     
+## Observed (ref. pop.) H1 vs. complement     46.500               50                       1                         0.620
+```
+
+```r
 #plot(benchmarks_1c_border_allpos_200, output_type = "rlw") # x_lim = c(<min>, <max>)
 plot(benchmarks_1c_border_allpos_200, output_type = "rlw", log_scale = T)
 ```
-`r no_plot_note`
+
+<img src="figure-benchmarks/unnamed-chunk-38-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
 
 
-Also in this example, with a much higher sample size, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights lies between the 5th and the 95th percentiles of the corresponding benchmarks (for all null populations, except 'PE_13eq'). Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are close (i.e., their loglik weights ratio is close to 1 and their loglik difference is close to 0).   Additionally, the sample value is closest to the 50th percentile of the null distributions in which group means 1 and 2 ('PE_12eq') or group means 2 and 3 ('PE_23eq') are the same. Here, these two cannot really be distinguished based on the benchmarks; the sample means (`r paste(sprintf('%.3f', coef(fit_border_200)), collapse = ', ')`) suggest that it is more likely that group means 1 and 2 are the same.
+
+Also in this example, with a much higher sample size, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights lies between the 5th and the 95th percentiles of the corresponding benchmarks (for all null populations, except 'PE_13eq'). Based on this, we conclude that the log-likelihood values of $H_1$ and its complement are close (i.e., their loglik weights ratio is close to 1 and their loglik difference is close to 0).   Additionally, the sample value is closest to the 50th percentile of the null distributions in which group means 1 and 2 ('PE_12eq') or group means 2 and 3 ('PE_23eq') are the same. Here, these two cannot really be distinguished based on the benchmarks; the sample means (0.886, 0.861, 0.440) suggest that it is more likely that group means 1 and 2 are the same.
 
 
 
 ## Example 1 (ANOVA) Ctd.
 In this subsection, we look at Example 1 again, where we evaluate H1 $\leftarrow$ "D1 > D2 > D3" versus its complement, like in Example 3. In this example, $H_1$ is true in the population, while in Example 3 the truth is on the border.
 
-In this example, the loglik values are `r round(results_1c$result$loglik[1], 2)` and `r round(results_1c$result$loglik[2], 2)`, with corresponding loglik.weights of `r round(results_1c$result$loglik.weights[1], 2)` and `r round(results_1c$result$loglik.weights[2], 2)` (and thus a difference of approximately `r round(results_1c$result$loglik[1] - results_1c$result$loglik[2], 2)` and a ratio of approximately `r round(results_1c$ratio.lw[1,2], 2)`).
+In this example, the loglik values are -155.07 and -155.94, with corresponding loglik.weights of 0.7 and 0.3 (and thus a difference of approximately 0.86 and a ratio of approximately 2.37).
 Since it is hard to judge what is close, one can inspect the benchmarks for the ratio of log-likelihood (loglik) weights and for the differences in log-likelihood values: 
 
-```{r, results = "hide", message = FALSE, warning = FALSE}
+
+```r
 # Specifying multiple null populations, that is,
 # using all possibilities of setting inequalities to equalities.
 # Here, we will use the default `model_type` (i.e., "asymp") which takes population parameter values (instead of population effect sizes) 
@@ -765,26 +1183,120 @@ rownames(pop_est) <- c("PE_123eq", "PE_12eq", "PE_13eq", "PE_23eq", "Observed")
 set.seed(123) 
 benchmarks_1c_allpos <- benchmark(results_1c, pop_est = pop_est, iter = 200)
 ```
-```{r, message = F, warning = FALSE}
+
+```r
 # loglik difference
 #print(benchmarks_1c_allpos, output_type = "ld") # R file
 print(benchmarks_1c_allpos, output_type = "ld", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.154
+## Sample Size: 120
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.628  0.628  0.628
+## PE_12eq   0.815  0.815  0.253
+## PE_13eq   0.685  0.513  0.685
+## PE_23eq   1.117  0.383  0.383
+## Observed  1.117  0.513  0.253
+## 
+## 
+## ================================================================================================ 
+## Benchmark: Percentiles of Differences in Log-likelihood Values for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------------ 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample      Percentiles distributions       
+## Population           Hypotheses comparison value  5%     35%    50%       65%    95%   
+## PE_123eq             H1 vs. complement     0.871  -2.212 -0.539 -0.294    -0.051 0.114 
+## PE_12eq              H1 vs. complement     0.871  -1.433 -0.070 5.471e-04 0.110  1.078 
+## PE_13eq              H1 vs. complement     0.871  -3.705 -0.951 -0.486    -0.237 0.051 
+## PE_23eq              H1 vs. complement     0.871  -1.024 -0.040 0.005     0.123  1.159 
+## Observed (ref. pop.) H1 vs. complement     0.871  -0.064 0.311  0.744     1.266  2.790 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap       
+## Population           Hypotheses comparison Sample value (0.871) Median ref. pop. (0.744) with Observed 
+## PE_123eq             H1 vs. complement     100.000              99.500                   0.348         
+## PE_12eq              H1 vs. complement     90.500               88.000                   0.555         
+## PE_13eq              H1 vs. complement     100.000              100.000                  0.356         
+## PE_23eq              H1 vs. complement     89.000               87.500                   0.577         
+## Observed (ref. pop.) H1 vs. complement     53.000               50                       1
+```
+
+```r
 plot(benchmarks_1c_allpos, output_type = "ld") # x_lim = c(<min>, <max>)
 ```
-`r no_plot_note`
 
-```{r, message = F, warning = FALSE}
+<img src="figure-benchmarks/unnamed-chunk-41-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
+
+
+```r
 # ratio of loglik weights
 #print(benchmarks_1c_allpos, output_type = "rlw") # R file
 print(benchmarks_1c_allpos, output_type = "rlw", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.154
+## Sample Size: 120
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.628  0.628  0.628
+## PE_12eq   0.815  0.815  0.253
+## PE_13eq   0.685  0.513  0.685
+## PE_23eq   1.117  0.383  0.383
+## Observed  1.117  0.513  0.253
+## 
+## 
+## =========================================================================================== 
+## Benchmark: Percentiles of Ratio-of-log-likelihood-weights for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------- 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample   Percentiles distributions    
+## Population           Hypotheses comparison value  5%    35%   50%   65%   95%    
+## PE_123eq             H1 vs. complement     2.390  0.110 0.583 0.745 0.950 1.121  
+## PE_12eq              H1 vs. complement     2.390  0.239 0.932 1.001 1.116 2.938  
+## PE_13eq              H1 vs. complement     2.390  0.025 0.386 0.615 0.789 1.052  
+## PE_23eq              H1 vs. complement     2.390  0.359 0.961 1.005 1.131 3.188  
+## Observed (ref. pop.) H1 vs. complement     2.390  0.938 1.364 2.104 3.546 16.294 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap                   Rate      
+## Population           Hypotheses comparison Sample value (2.390) Median ref. pop. (2.104) with Observed (log scale) (rlw > 1) 
+## PE_123eq             H1 vs. complement     100.000              99.500                   0.348                     0.205     
+## PE_12eq              H1 vs. complement     90.500               88.000                   0.555                     0.515     
+## PE_13eq              H1 vs. complement     100.000              100.000                  0.356                     0.125     
+## PE_23eq              H1 vs. complement     89.000               87.500                   0.577                     0.540     
+## Observed (ref. pop.) H1 vs. complement     53.000               50                       1                         0.885
+```
+
+```r
 #plot(benchmarks_1c_allpos, output_type = "rlw") # x_lim = c(<min>, <max>)
 plot(benchmarks_1c_allpos, output_type = "rlw", log_scale = T)
 ```
-`r no_plot_note`
+
+<img src="figure-benchmarks/unnamed-chunk-43-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
 
 
 In this example, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights are larger than the 95th percentile of the benchmarks for the null distributions 'PE_123eq' and 'PE_13eq' (see the benchmarks output table). For the other two null distributions -- 'PE_12eq' and 'PE_23eq', where the means of groups 1 and 2 and that of 2 and 3, respectively, are set equal -- the sample value is in between the 65th and 95th percentile. When looking at the distributions, the sample value seems more plausible to come from the non-null population ('Observed'). Nevertheless, it could also fit in the null distributions  'PE_12eq' and 'PE_23eq'. Hence, we cannot rule out that the log-likelihood values are close, indicating support for the means of groups 1 and 2 or that of 2 and 3 being the same.
@@ -793,59 +1305,12 @@ Next, we will inspect the case where we have a higher sample size.
 
 
 ### Higher sample size
-```{r, echo = F, message = FALSE, warning = FALSE}
-# Now, group size is 200 (instead of 40)
 
-samplesize_orig <- samplesize
-samplesize <- 3*200
-
-b.ratios <- c(3,2,1)
-
-sample <- NULL
-
-# Determine true / population beta coefficients in data generating process
-D_ <- matrix(rep(1:n.coef), nrow = samplesize)
-D <- as.factor(D_)
-sample$D <- D
-
-sample <- model.matrix(~sample$D-1)
-colnames(sample) <- paste0("D_", seq_len(ncol(sample)))
-sample <- as.data.frame(sample)
-
-# Determine mean values (betas)
-var.e <- 1
-if (sum(abs(b.ratios)) == 0) { # all zeros (thus under H0)
-  means_pop <- b.ratios
-} else {
-  fun <- function (d) {
-        means_pop = b.ratios*d
-        (1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) - f
-      }
-      d <- uniroot(fun, lower=0, upper=100)$root
-      # Construct means_pop
-      means_pop <- b.ratios*d
-      # Check
-      #means_pop #[1] 0.9185587 0.6123724 0.3061862
-      #means_pop[1] - means_pop[2]; means_pop[2] - means_pop[3]
-      # Check: ES =
-      #(1/sqrt(var.e)) * sqrt((1/n.coef) * sum((means_pop - mean(means_pop))^2)) # .25
-    }
-
-set.seed(123) # set seed: to obtain same results when you re-run it
-epsilon <- rnorm(samplesize, sd=sqrt(var.e))
-sample$y <- as.matrix(sample[, 1:n.coef]) %*% matrix(means_pop, nrow = n.coef) + epsilon
-
-# Obtain fit
-fit_200 <- lm(y ~ 0 + D, data=sample)
-#fit_200
-
-# Return to original value
-samplesize <- samplesize_orig
-```
 
 
 <!-- #### Group size of 200 -->
-```{r, message = TRUE, warning = FALSE}
+
+```r
 # Now, group size is 200 (instead of 40)
 
 # H1 vs complement (default)
@@ -856,9 +1321,48 @@ set.seed(123)
 results_1c_200 <- goric(fit_200, hypotheses = list(H1))
 results_1c_200
 ```
+
+```
+## restriktor (0.7): generalized order-restricted information criterion: 
+## 
+## Results:
+## 
+## Values:
+##         model          loglik          penalty          goric
+## 1          H1        -829.928            2.833       1665.522
+## 2  complement        -832.009            3.667       1671.351
+## 
+## Weights:
+##         model  loglik.weights  penalty.weights  goric.weights
+## 1          H1           0.889            0.697          0.949
+## 2  complement           0.111            0.303          0.051
+## 
+## Conclusion:
+## The order-restricted hypothesis 'H1' has 18.43 times more support than its
+## complement.
+## 
+## ---
+## 
+## Additional information:
+## 
+## - It is advisable to compare the log-likelihood values (loglik) and/or
+##   weights (loglik.weights) of the best hypothesis with that of the other
+##   specified/informative hypotheses. More details can be found in the
+##   vignette 'Guidelines_GORIC_output' (to open it, run
+##   vignette("Guidelines_GORIC_output", package = "restriktor")) and in the
+##   decision tree on https://github.com/rebeccakuiper/Tutorials (the file
+##   'Decision tree - Interpretation.pdf').
+## 
+## - The benchmark() function can be used to label the height of the output,
+##   for example, the height of the ratio(s) of weights (e.g., to say whether
+##   that value denotes medium, high, or very large evidence). More details
+##   can be found in the vignette 'Guidelines_GORIC-benchmarks'; to open it,
+##   run vignette("Guidelines_GORIC-benchmarks", package = "restriktor").
+```
 Also here, we will check whether there is support for the border of the two (non-overlapping) hypotheses:
 
-```{r, results = "hide", message = FALSE, warning = FALSE}
+
+```r
 # Specifying multiple null populations, that is,
 # using all possibilities of setting inequalities to equalities.
 # Here, we will use the default `model_type` (i.e., "asymp") which takes population parameter values (instead of population effect sizes) 
@@ -877,26 +1381,120 @@ rownames(pop_est) <- c("PE_123eq", "PE_12eq", "PE_13eq", "PE_23eq", "Observed")
 set.seed(123) 
 benchmarks_1c_allpos_200 <- benchmark(results_1c_200, pop_est = pop_est, iter = 200)
 ```
-```{r, message = F, warning = FALSE}
+
+```r
 # loglik difference
 #print(benchmarks_1c_allpos, output_type = "ld") # R file
 print(benchmarks_1c_allpos_200, output_type = "ld", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.051
+## Sample Size: 600
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.634  0.634  0.634
+## PE_12eq   0.755  0.755  0.392
+## PE_13eq   0.657  0.589  0.657
+## PE_23eq   0.921  0.491  0.491
+## Observed  0.921  0.589  0.392
+## 
+## 
+## ================================================================================================ 
+## Benchmark: Percentiles of Differences in Log-likelihood Values for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------------ 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample      Percentiles distributions       
+## Population           Hypotheses comparison value  5%     35%    50%       65%    95%   
+## PE_123eq             H1 vs. complement     2.088  -2.212 -0.539 -0.294    -0.051 0.114 
+## PE_12eq              H1 vs. complement     2.088  -1.433 -0.070 5.471e-04 0.113  1.180 
+## PE_13eq              H1 vs. complement     2.088  -3.241 -0.846 -0.401    -0.153 0.058 
+## PE_23eq              H1 vs. complement     2.088  -1.024 -0.040 0.005     0.123  1.269 
+## Observed (ref. pop.) H1 vs. complement     2.088  0.067  1.143  1.855     2.311  4.649 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap       
+## Population           Hypotheses comparison Sample value (2.088) Median ref. pop. (1.855) with Observed 
+## PE_123eq             H1 vs. complement     100.000              100.000                  0.181         
+## PE_12eq              H1 vs. complement     97.000               96.500                   0.377         
+## PE_13eq              H1 vs. complement     100.000              100.000                  0.191         
+## PE_23eq              H1 vs. complement     99.000               98.000                   0.376         
+## Observed (ref. pop.) H1 vs. complement     57.000               50                       1
+```
+
+```r
 plot(benchmarks_1c_allpos_200, output_type = "ld") # x_lim = c(<min>, <max>)
 ```
-`r no_plot_note`
 
-```{r, message = F, warning = FALSE}
+<img src="figure-benchmarks/unnamed-chunk-48-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
+
+
+```r
 # ratio of loglik weights
 #print(benchmarks_1c_allpos_200, output_type = "rlw") # R file
 print(benchmarks_1c_allpos_200, output_type = "rlw", color = FALSE) # Rmd file
 ```
-```{r, message = F, warning = FALSE, eval = has_ggplot2}
+
+```
+## 
+## Benchmark Results 
+## ---------------------------------------------------------------------- 
+## Preferred Hypothesis: H1
+## Number of iterations (draws) per benchmark: 200
+## Error probability Preferred Hypothesis vs. Complement (based on the GORICA): 0.051
+## Sample Size: 600
+## Number of Parameters: 3
+## Population Estimates (PE):
+##              D1     D2     D3
+## PE_123eq  0.634  0.634  0.634
+## PE_12eq   0.755  0.755  0.392
+## PE_13eq   0.657  0.589  0.657
+## PE_23eq   0.921  0.491  0.491
+## Observed  0.921  0.589  0.392
+## 
+## 
+## =========================================================================================== 
+## Benchmark: Percentiles of Ratio-of-log-likelihood-weights for the Preferred Hypothesis 'H1' 
+## ------------------------------------------------------------------------------------------- 
+## 
+## Percentiles distributions 
+## ------------------------- 
+##                                            Sample    Percentiles distributions     
+## Population           Hypotheses comparison value  5%    35%   50%   65%    95%     
+## PE_123eq             H1 vs. complement     8.070  0.110 0.583 0.745 0.950  1.121   
+## PE_12eq              H1 vs. complement     8.070  0.239 0.932 1.001 1.119  3.257   
+## PE_13eq              H1 vs. complement     8.070  0.039 0.429 0.670 0.858  1.060   
+## PE_23eq              H1 vs. complement     8.070  0.359 0.961 1.005 1.131  3.559   
+## Observed (ref. pop.) H1 vs. complement     8.070  1.069 3.135 6.395 10.087 104.521 
+## 
+## Percentile & overlap comparisons 
+## -------------------------------- 
+##                                                   Percentiles (pctl.) comparisons        Overlap                   Rate      
+## Population           Hypotheses comparison Sample value (8.070) Median ref. pop. (6.395) with Observed (log scale) (rlw > 1) 
+## PE_123eq             H1 vs. complement     100.000              100.000                  0.181                     0.205     
+## PE_12eq              H1 vs. complement     97.000               96.500                   0.377                     0.515     
+## PE_13eq              H1 vs. complement     100.000              100.000                  0.191                     0.170     
+## PE_23eq              H1 vs. complement     99.000               98.000                   0.376                     0.540     
+## Observed (ref. pop.) H1 vs. complement     57.000               50                       1                         0.970
+```
+
+```r
 #plot(benchmarks_1c_allpos_200, output_type = "rlw") # x_lim = c(<min>, <max>)
 plot(benchmarks_1c_allpos_200, output_type = "rlw", log_scale = TRUE)
 ```
-`r no_plot_note`
+
+<img src="figure-benchmarks/unnamed-chunk-50-1.png" width="100%" style="height:auto;" style="display: block; margin: auto;" />
+
 
 
 In this example with a higher sample size, the sample difference in log-likelihood values and the sample ratio of log-likelihood weights are higher than the 95th percentile of the corresponding benchmarks (for all null populations; see the benchmarks output table).

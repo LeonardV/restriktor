@@ -254,6 +254,7 @@ test_that("B-5: a specified sample_nobs takes precedence (and group sizes are su
 })
 
 test_that("B-5: goric() for lme4 and rma objects uses the specified sample_nobs", {
+  skip_on_cran()
   skip_if_not_installed("lme4")
   sleepstudy <- lme4::sleepstudy
   fm <- lme4::lmer(Reaction ~ Days + (1 | Subject), sleepstudy, REML = FALSE)

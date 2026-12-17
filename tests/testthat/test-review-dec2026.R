@@ -9,6 +9,7 @@ d_r$y <- rnorm(3 * n_r, mean = c(0, 0.25, 0.55)[d_r$g])
 fit_r <- lm(y ~ -1 + g, d_r)
 
 test_that("1: a redundant inequality does not change the type A, type B and joint p-values", {
+  skip_on_cran()
   r2 <- restriktor(fit_r, constraints = "gg1 < gg2; gg2 < gg3", seed = 3)
   r3 <- suppressWarnings(
     restriktor(fit_r, constraints = "gg1 < gg2; gg2 < gg3; gg1 < gg3", seed = 3))
@@ -27,6 +28,7 @@ test_that("1: a redundant inequality does not change the type A, type B and join
 })
 
 test_that("1: more restrictions than parameters do not give an indexing error", {
+  skip_on_cran()
   set.seed(1)
   n <- 40
   dd <- data.frame(x1 = rnorm(n), x2 = rnorm(n))
@@ -57,6 +59,7 @@ test_that("1: con_wt_bar_align() uses the rank of Amat", {
 
 # --- 2: offset in the parametric bootstrap ------------------------------------
 test_that("2: the parametric bootstrap p-value does not depend on an offset", {
+  skip_on_cran()
   set.seed(5)
   n <- 40
   x <- rnorm(n)
@@ -201,6 +204,7 @@ test_that("PR54-1: the rank of Amat does not depend on the scale of a restrictio
 })
 
 test_that("PR54-2: redundant restrictions do not change the global test", {
+  skip_on_cran()
   set.seed(1)
   n <- 40
   dd <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n))

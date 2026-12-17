@@ -2,3 +2,4 @@
 ^\.Rproj\.user$
 ^benchmarks$
 ^experiments$
+^vignettes/.*\.Rmd\.orig$

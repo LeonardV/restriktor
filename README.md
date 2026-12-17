@@ -3,7 +3,7 @@
 **Restricted statistical estimation and inference for linear models**
 
 [![CRAN status](https://www.r-pkg.org/badges/version/restriktor)](https://CRAN.R-project.org/package=restriktor)
-[![License: GPL v2+](https://img.shields.io/badge/License-GPL%20v2%2B-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
+[![License: GPL v2+](https://img.shields.io/badge/License-GPL%20v2%2B-blue.svg)](https://cran.r-project.org/web/licenses/GPL-2)
 
 `restriktor` is a free, open-source R package for estimating, testing, and
 evaluating linear equality and inequality constraints on parameters in linear

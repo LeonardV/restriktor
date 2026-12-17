@@ -37,6 +37,7 @@ test_that("E-1: se = 'boot.model.based' does not depend on the names of the pred
 
 # --- E-2 ----------------------------------------------------------------------
 test_that("E-2: the residual bootstrap of a weighted lm resamples the weighted residuals", {
+  skip_on_cran()
   set.seed(9); n <- 200
   dw <- data.frame(x = rnorm(n))
   dw$w <- ifelse(seq_len(n) <= 100, 100, 0.01)

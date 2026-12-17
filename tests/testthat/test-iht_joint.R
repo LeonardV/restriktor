@@ -97,8 +97,8 @@ test_that("marginalisation: pchibar_joint consistent with pchibar", {
 test_that("marginalisation: pfbar_joint consistent with pfbar", {
   meq <- con_lm$neq
   L <- q_lm - meq
-  # tolerance is relative; the quadrature in pfbar_joint (rel.tol 1e-09) gives
-  # relative deviations up to ~1e-07 in the far tails (probabilities ~1e-4)
+  # tolerance is relative; pfbar() computes the marginal tail as 1 - cdf,
+  # which loses relative accuracy in the far tails (probabilities ~1e-4)
   for (cc in c(0.3, 1.2, 3.7, 8, 15)) {
     expect_equal(pfbar_joint(0, cc, q_lm, df2_lm, wt_lm),
                  1 - restriktor:::pfbar(cc, df1 = 0:L, df2 = df2_lm,
@@ -378,4 +378,85 @@ test_that("Monte Carlo: the marginal and joint type I errors follow Wolak", {
     # ... and the joint function is demonstrably closer
     expect_lt(abs(emp_joint - theo_joint), abs(emp_joint - naive_prod))
   }
+})
+
+
+# =============================================================================
+# (f) Numerical robustness of pfbar_joint() for large test statistics.
+# Before, the integral over the error variance was computed on a fixed range
+# and failed ("the integral is probably divergent") for joint p-values near
+# 1e-9, e.g., in iht() with a strong effect, and was inaccurate below that.
+# =============================================================================
+
+# independent reference: trapezoid rule on a fine grid in u = log(V / df2),
+# all in log scale
+ref_pfbar_joint <- function(cIU, cEI, df_total, df2, w, n = 1e5) {
+  u <- seq(-60, 6, length.out = n)
+  W <- exp(u)
+  ldens <- dchisq(df2 * W, df2, log = TRUE) + log(df2) + u
+  tot <- 0
+  for (k in seq_along(w) - 1L) {
+    a <- df_total - k
+    l1 <- if (a == 0) ifelse(cIU <= 0, 0, -Inf) else
+      pchisq(cIU * W, a, lower.tail = FALSE, log.p = TRUE)
+    l2 <- if (k == 0) ifelse(cEI <= 0, 0, -Inf) else
+      pchisq(cEI * W, k, lower.tail = FALSE, log.p = TRUE)
+    lh <- l1 + l2 + ldens
+    if (all(!is.finite(lh))) next
+    m <- max(lh)
+    tot <- tot + w[k + 1] * exp(m) * sum(exp(lh - m)) * (u[2] - u[1])
+  }
+  tot
+}
+
+test_that("pfbar_joint: one bound 0 equals the exact F-bar tail", {
+  # E_V[Pr(chi2_k >= c V/df2)] = Pr(F_{k,df2} >= c/k), so with cIU = 0 the
+  # joint tail is sum_k w_k Pr(F_{k,df2} >= cEI/k) exactly
+  for (L in 1:4) {
+    w <- dbinom(0:L, L, 0.5)
+    for (df2 in c(5, 20, 36, 60, 500)) {
+      for (cEI in c(1, 10, 45, 60, 80, 200)) {
+        exact <- sum(w[-1] * pf(cEI / (1:L), 1:L, df2, lower.tail = FALSE))
+        expect_equal(pfbar_joint(0, cEI, L, df2, w), exact, tolerance = 1e-10)
+      }
+    }
+  }
+})
+
+test_that("pfbar_joint: both bounds positive equals an independent reference", {
+  # includes combinations that failed before (joint p-value ~1e-9)
+  cases <- rbind(c(L = 2, df2 = 60, cEI = 45, cIU = 2),
+                 c(3, 36, 60, 2), c(2, 36, 10, 40), c(2, 20, 80, 0.5),
+                 c(4, 36, 30, 40), c(2, 60, 200, 40), c(3, 5, 3, 1),
+                 c(2, 1000, 5, 5), c(4, 2.5, 8, 0.3))
+  for (i in seq_len(nrow(cases))) {
+    L <- cases[i, 1]
+    w <- dbinom(0:L, L, 0.5)
+    expect_equal(pfbar_joint(cases[i, 4], cases[i, 3], L, cases[i, 2], w),
+                 ref_pfbar_joint(cases[i, 4], cases[i, 3], L, cases[i, 2], w),
+                 tolerance = 1e-08)
+  }
+  # with an equality constraint (df_total > L)
+  w <- c(0.3, 0.5, 0.2)
+  expect_equal(pfbar_joint(3, 40, 3, 30, w),
+               ref_pfbar_joint(3, 40, 3, 30, w), tolerance = 1e-08)
+})
+
+test_that("iht(): no error for a strong effect, joint p-value exact and invariant", {
+  set.seed(1)
+  DATA <- data.frame(x1 = rnorm(40), x2 = rnorm(40), x3 = rnorm(40))
+  DATA$y <- DATA$x1 + 0.5 * DATA$x2 + rnorm(40)
+  fit <- lm(y ~ x1 + x2 + x3, DATA)
+  out <- iht(fit, constraints = "x1 > 0; x2 > 0")
+  p <- out$joint$pvalue
+  w <- out$joint$wt.bar
+  expect_equal(out$B$Ts, 0)
+  expect_equal(p, sum(w[-1] * pf(out$A$Ts / (1:2), 1:2, fit$df.residual,
+                                 lower.tail = FALSE)), tolerance = 1e-10)
+  # mathematically equivalent input gives the same joint p-value
+  out2 <- iht(fit, constraints = "2*x1 > 0; 0.5*x2 > 0")
+  expect_equal(out2$joint$pvalue, p, tolerance = 1e-06)
+  DATA2 <- transform(DATA, z1 = 10 * x1)
+  out3 <- iht(lm(y ~ z1 + x2 + x3, DATA2), constraints = "z1 > 0; x2 > 0")
+  expect_equal(out3$joint$pvalue, p, tolerance = 1e-06)
 })

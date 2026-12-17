@@ -224,7 +224,9 @@ print.conTestJoint <- function(x, digits = max(3, getOption("digits") - 2), ...)
     }
   }
 
-  cat("\nRestriktor: joint restricted hypothesis test (Wolak, 1989, Theorem 1):\n")
+  cat("\n")
+  cat(.rk_header())
+  cat("joint restricted hypothesis test (Wolak, 1989, Theorem 1):\n")
 
   if (!inherits(x$model.org, "glm")) {
     if (all((x$R2.org - x$R2.reduced) < 1e-08)) {

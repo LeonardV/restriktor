@@ -11,13 +11,17 @@ print.summary.restriktor <- function(x, digits = max(3, getOption("digits") - 2)
   base::cat("\nCall:\n", .rk_format_call(x$call), "\n\n", sep = "")
   
   if (inherits(x, "summary.conRLM")) {
-    cat("Restriktor: restricted robust linear model:\n\n")
+    cat(.rk_header())
+    cat("restricted robust linear model:\n\n")
   } else if (inherits(x, "summary.conGLM")) {
-    cat("Restriktor: restricted generalized linear model:\n\n")
+    cat(.rk_header())
+    cat("restricted generalized linear model:\n\n")
   } else if (inherits(x, "summary.conLM")) {
-    cat("Restriktor: restricted linear model:\n\n")
+    cat(.rk_header())
+    cat("restricted linear model:\n\n")
   } else if (inherits(x, "summary.conMLM")) {
-    cat("Restriktor: restricted multivariate linear model:\n\n")
+    cat(.rk_header())
+    cat("restricted multivariate linear model:\n\n")
   }  
   
   if (inherits(x, "summary.conGLM")) {

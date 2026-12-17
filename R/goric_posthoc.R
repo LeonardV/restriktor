@@ -165,7 +165,7 @@ print.goric_posthoc <- function(x, digits = max(3, getOption("digits") - 4), ...
   # same layout as the output of goric(): title, Results (Values, Weights), 
   # Conclusion, and Note
   cat(sprintf("restriktor (%s): post-hoc analysis (information for future research), in which the best hypothesis is evaluated against its complement:\n\n",
-              packageDescription("restriktor", fields = "Version")))
+              .rk_version()))
   if (!isTRUE(x$applicable)) {
     cat(paste0(x$reason, "\n"))
     return(invisible(x))

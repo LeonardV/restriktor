@@ -178,3 +178,17 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
   }
   gsub("\\n", "\n", out, fixed = TRUE)
 }
+
+# The version of restriktor as it is shown in the header of the output, e.g., 
+# "restriktor (0.7): restricted linear model:". The version is taken from the
+# DESCRIPTION file of the installed package (the Version field as is).
+.rk_version <- function() {
+  packageDescription("restriktor", fields = "Version")
+}
+
+# The start of a header line: "restriktor (<version>): ". It is printed with
+# a cat() call of its own, so that the masked cat() wraps the rest of the 
+# header line (if needed) as before, without the version.
+.rk_header <- function() {
+  sprintf("restriktor (%s): ", .rk_version())
+}

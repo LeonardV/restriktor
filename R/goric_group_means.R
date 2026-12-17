@@ -222,7 +222,7 @@ group_means <- function(object, labels = c("number", "abbrev", "level"),
 
 
 print.goric_group_means <- function(x, ...) {
-  cat("\nrestriktor (", packageDescription("restriktor", fields = "Version"),
+  cat("\nrestriktor (", .rk_version(),
       "): group means in terms of the model parameters\n\n", sep = "")
   cat("Grouping variable(s):", paste(x$group_vars, collapse = ", "), "\n")
   if (length(x$continuous_vars) > 0L) {

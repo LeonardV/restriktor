@@ -27,7 +27,8 @@ to benchmark() and its output, with the working directory set to 'vignettes':
   knitr::knit("Guidelines_GORIC-benchmarks.Rmd.orig",
               output = "Guidelines_GORIC-benchmarks.Rmd")
 
-The figures are written to vignettes/figure-benchmarks/.
+The figures are written to vignettes/figure-benchmarks/; delete that folder
+before knitting, so that no figures of removed chunks are left behind.
 -->
 
 

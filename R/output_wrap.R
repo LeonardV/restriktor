@@ -138,6 +138,8 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
 # printed with base::cat(), so that it is not wrapped again by cat() above.
 .rk_format_call <- function(cl, width = .rk_linewidth()) {
   dep1 <- function(e) {
+    # a placeholder of con_call_placeholders() (e.g., <lm>): without backticks
+    if (is.name(e) && grepl("^<.+>$", as.character(e))) return(as.character(e))
     paste(trimws(deparse(e, width.cutoff = 500L)), collapse = " ")
   }
   # the old (deparse) layout for anything other than f(...), pkg::f(...), or 

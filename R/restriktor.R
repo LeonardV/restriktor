@@ -91,11 +91,37 @@ restriktor <- function(object, constraints = NULL, ...) {
          " multivariate lm), MASS::rlm() and glm().", call. = FALSE)
   } 
   # the call as given by the user (instead of the internal call, which shows
-  # the arguments passed via '...' as ..1, ..2); not when the arguments are 
-  # objects themselves (e.g., via do.call()), which would make the call huge
-  mc <- match.call()
-  if (utils::object.size(mc) < 1e4) {
-    out$call <- mc
-  }
+  # the arguments passed via '...' as ..1, ..2). Arguments that are objects 
+  # themselves (e.g., via do.call(), or within goric() and conTest()) would 
+  # make the call huge: see con_call_placeholders().
+  out$call <- con_call_placeholders(match.call())
   out
+}
+
+# In a call, an argument that is a value instead of an expression (e.g., via 
+# do.call(restriktor, list(fit, constraints = "x1 > 0"))) is kept when it is 
+# one string or a short plain value (e.g., a number or a small matrix), and is
+# otherwise replaced by a placeholder with its class, e.g., <lm>. Expressions
+# (names, such as 'fit', and calls) are kept as they are. A function itself
+# (do.call(restriktor, ...) instead of do.call("restriktor", ...)) is shown 
+# by its name 'fname'.
+con_call_placeholders <- function(cl, fname = "restriktor") {
+  if (!is.call(cl)) return(cl)
+  if (is.function(cl[[1L]])) cl[[1L]] <- as.name(fname)
+  if (length(cl) < 2L) return(cl)
+  for (k in seq_along(cl)[-1L]) {
+    v <- cl[[k]]
+    if (is.null(v) || is.language(v)) next
+    # (one string, e.g. the constraints, is always kept)
+    short <- (is.character(v) && length(v) == 1L && !is.object(v)) ||
+      !is.object(v) && (is.atomic(v) || is.list(v)) &&
+      utils::object.size(v) < 1e4 && {
+        d <- deparse(v, width.cutoff = 500L)
+        length(d) == 1L && nchar(d) <= 500L
+      }
+    if (!short) {
+      cl[[k]] <- as.name(paste0("<", class(v)[1L], ">"))
+    }
+  }
+  cl
 }

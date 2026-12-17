@@ -157,3 +157,32 @@ test_that("the call in print() and summary() is only broken between arguments", 
   expect_true(grepl(expected, out1, fixed = TRUE))
   expect_true(grepl(expected, out2, fixed = TRUE))
 })
+
+test_that("the call of restriktor() via do.call() and goric() shows placeholders for objects", {
+  set.seed(1)
+  DATA <- data.frame(x1 = rnorm(30), x2 = rnorm(30))
+  DATA$y <- DATA$x1 + rnorm(30)
+  fit <- lm(y ~ x1 + x2, data = DATA)
+  fmt <- restriktor:::.rk_format_call
+  r1 <- do.call(restriktor, list(fit, constraints = "x1 > 0", se = "none"))
+  expect_identical(fmt(r1$call, width = Inf),
+                   'restriktor(object = <lm>, constraints = "x1 > 0", se = "none")')
+  r2 <- do.call("restriktor", list(object = quote(fit), constraints = rbind(c(0, 1, 0)), rhs = 0))
+  expect_identical(fmt(r2$call, width = Inf),
+                   "restriktor(object = fit, constraints = structure(c(0, 1, 0), dim = c(1L, 3L)), rhs = 0)")
+  # one (long) string is always kept
+  long <- paste(rep("x1 > 0", 100), collapse = "; ")
+  r3 <- do.call(restriktor, list(fit, constraints = long))
+  expect_identical(r3$call$constraints, long)
+  # the estimates do not depend on how restriktor() was called
+  expect_equal(coef(r1), coef(restriktor(fit, constraints = "x1 > 0", se = "none")))
+  # the objects within goric()
+  g <- goric(fit, hypotheses = list(H1 = "x1 > 0; x2 > 0"))
+  cl <- g$objectList[[1]]$call
+  expect_identical(cl[[1L]], as.name("restriktor"))
+  expect_identical(cl$object, as.name("<lm>"))
+  expect_identical(cl$constraints, "x1 > 0; x2 > 0")
+  # direct calls: as given by the user
+  r4 <- restriktor(fit, constraints = "x1 > 0", se = "none")
+  expect_identical(r4$call, quote(restriktor(object = fit, constraints = "x1 > 0", se = "none")))
+})

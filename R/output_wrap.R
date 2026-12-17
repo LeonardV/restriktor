@@ -154,8 +154,6 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
   }, logical(1)))
   if (!is.call(cl) || length(cl) < 2L || !plain_head || braces) {
     out <- paste(deparse(cl), collapse = "\n")
-    # placeholders (e.g., <lm>) without backticks, as below
-    out <- gsub("`(<[^`<>]+>)`", "\\1", out)
   } else {
     args <- as.list(cl)[-1L]
     nms  <- names(args)

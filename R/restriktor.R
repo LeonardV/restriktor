@@ -129,8 +129,10 @@ con_call_value <- function(v) {
   if (inherits(v, c("lm", "glm", "rlm", "mlm"))) {
     return(as.name(paste0("<", class(v)[1L], ">")))
   }
+  writable <- !(is.environment(v) || typeof(v) %in% c("externalptr", "weakref") ||
+                  isS4(v))
   # I(x): shown as I(x), if x itself is kept (I(x) gives the same value)
-  if (identical(oldClass(v), "AsIs")) {
+  if (writable && (is.atomic(v) || is.list(v)) && identical(oldClass(v), "AsIs")) {
     u <- v
     class(u) <- NULL
     if (identical(I(u), v)) {
@@ -139,8 +141,6 @@ con_call_value <- function(v) {
     }
   }
   one_string <- is.character(v) && length(v) == 1L && !is.object(v)
-  writable <- !(is.environment(v) || typeof(v) %in% c("externalptr", "weakref") ||
-                  isS4(v))
   if (one_string || (writable && utils::object.size(v) < 1e4)) {
     return(v)
   }

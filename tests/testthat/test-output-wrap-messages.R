@@ -231,6 +231,11 @@ test_that("the call of restriktor() keeps small values, so that update() works",
   expect_identical(out$d, factor("a"))
   expect_identical(out$e, as.name("<AsIs>"))
   expect_true(inherits(out$f, "formula"))
+  # I() of an environment: a placeholder (and the environment is unchanged)
+  e <- new.env()
+  out <- ph(as.call(list(as.name("restriktor"), x = I(e))))
+  expect_identical(out$x, as.name("<AsIs>"))
+  expect_identical(oldClass(e), "AsIs")
 })
 
 test_that("non-syntactic names in the call keep their backticks", {
@@ -251,9 +256,4 @@ test_that("non-syntactic names in the call keep their backticks", {
   }
   expect_true(any(grepl("`my fit`", capture.output(print(r1)), fixed = TRUE)))
   expect_identical(fmt(quote(f(`a b`, x = `c d` + 1)), width = 76), "f(`a b`, x = `c d` + 1)")
-  # the deparse() layout (body in braces): placeholders without backticks
-  brace <- as.call(list(as.name("f"), object = as.name("<lm>"),
-                        g = quote(function(x) { x + 1; y <- 2 })))
-  expect_false(grepl("`<lm>`", fmt(brace, width = 76), fixed = TRUE))
-  expect_true(grepl("object = <lm>", fmt(brace, width = 76), fixed = TRUE))
 })

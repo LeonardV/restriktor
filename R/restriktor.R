@@ -100,8 +100,9 @@ restriktor <- function(object, constraints = NULL, ...) {
 
 # In a call, an argument that is a value instead of an expression (e.g., via 
 # do.call(restriktor, list(fit, constraints = "x1 > 0"))) is kept when it is 
-# one string or a short plain value (e.g., a number or a small matrix), and is
-# otherwise replaced by a placeholder with its class, e.g., <lm>. Expressions
+# one string or a small plain value (e.g., a number or a matrix of less than
+# 1e4 bytes, as before), and is otherwise replaced by a placeholder with its
+# class, e.g., <lm>. Expressions
 # (names, such as 'fit', and calls) are kept as they are. A function itself
 # (do.call(restriktor, ...) instead of do.call("restriktor", ...)) is shown 
 # by its name 'fname'.
@@ -114,11 +115,8 @@ con_call_placeholders <- function(cl, fname = "restriktor") {
     if (is.null(v) || is.language(v)) next
     # (one string, e.g. the constraints, is always kept)
     short <- (is.character(v) && length(v) == 1L && !is.object(v)) ||
-      !is.object(v) && (is.atomic(v) || is.list(v)) &&
-      utils::object.size(v) < 1e4 && {
-        d <- deparse(v, width.cutoff = 500L)
-        length(d) == 1L && nchar(d) <= 500L
-      }
+      (!is.object(v) && (is.atomic(v) || is.list(v)) &&
+         utils::object.size(v) < 1e4)
     if (!short) {
       cl[[k]] <- as.name(paste0("<", class(v)[1L], ">"))
     }

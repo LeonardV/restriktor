@@ -99,13 +99,19 @@ restriktor <- function(object, constraints = NULL, ...) {
 }
 
 # In a call, an argument that is a value instead of an expression (e.g., via 
-# do.call(restriktor, list(fit, constraints = "x1 > 0"))) is kept when it is 
-# one string or a small plain value (e.g., a number or a matrix of less than
-# 1e4 bytes, as before), and is otherwise replaced by a placeholder with its
-# class, e.g., <lm>. Expressions
-# (names, such as 'fit', and calls) are kept as they are. A function itself
-# (do.call(restriktor, ...) instead of do.call("restriktor", ...)) is shown 
-# by its name 'fname'.
+# do.call(restriktor, list(fit, constraints = "x1 > 0"))) is kept as is, so
+# that update() still works, unless it would make the call huge or cannot be
+# written as R code. It is replaced by a placeholder with its class (e.g., 
+# <lm>) when it is
+#  - a fitted model (e.g., the 'object'), whatever its size;
+#  - 1e4 bytes or more (as before), except one string (e.g., the constraints),
+#    which is always kept;
+#  - an environment, external pointer, or S4 object (deparse() cannot write
+#    these as R code).
+# A value with class "AsIs" (e.g., I("x1 > 0")) is shown as I(<value>); I() 
+# gives the same value again. Expressions (names, such as 'fit', and calls)
+# are kept as they are. A function itself (do.call(restriktor, ...) instead
+# of do.call("restriktor", ...)) is shown by its name 'fname'.
 con_call_placeholders <- function(cl, fname = "restriktor") {
   if (!is.call(cl)) return(cl)
   if (is.function(cl[[1L]])) cl[[1L]] <- as.name(fname)
@@ -113,13 +119,30 @@ con_call_placeholders <- function(cl, fname = "restriktor") {
   for (k in seq_along(cl)[-1L]) {
     v <- cl[[k]]
     if (is.null(v) || is.language(v)) next
-    # (one string, e.g. the constraints, is always kept)
-    short <- (is.character(v) && length(v) == 1L && !is.object(v)) ||
-      (!is.object(v) && (is.atomic(v) || is.list(v)) &&
-         utils::object.size(v) < 1e4)
-    if (!short) {
-      cl[[k]] <- as.name(paste0("<", class(v)[1L], ">"))
-    }
+    cl[k] <- list(con_call_value(v))
   }
   cl
+}
+
+# The value 'v' as it is kept in the call (see con_call_placeholders()).
+con_call_value <- function(v) {
+  if (inherits(v, c("lm", "glm", "rlm", "mlm"))) {
+    return(as.name(paste0("<", class(v)[1L], ">")))
+  }
+  writable <- !(is.environment(v) || typeof(v) %in% c("externalptr", "weakref") ||
+                  isS4(v))
+  # I(x): shown as I(x), if x itself is kept (I(x) gives the same value)
+  if (writable && (is.atomic(v) || is.list(v)) && identical(oldClass(v), "AsIs")) {
+    u <- v
+    class(u) <- NULL
+    if (identical(I(u), v)) {
+      u2 <- con_call_value(u)
+      if (!is.name(u2)) return(as.call(list(as.name("I"), u2)))
+    }
+  }
+  one_string <- is.character(v) && length(v) == 1L && !is.object(v)
+  if (one_string || (writable && utils::object.size(v) < 1e4)) {
+    return(v)
+  }
+  as.name(paste0("<", class(v)[1L], ">"))
 }

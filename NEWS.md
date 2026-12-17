@@ -229,6 +229,15 @@ package. Changes that alter numerical results are listed first.
   `goric()`) is now `restriktor(...)` with the values of the arguments, where
   an object is shown by its class (e.g., `object = <lm>`). Before, it was the
   internal call (e.g., `conLM.lm(object = object, constraints = constraints)`).
+  Only a fitted model, a value of 1e4 bytes or more (except one string, such
+  as the constraints), and a value that cannot be written as R code (e.g., an
+  environment) are shown by their class; other values (e.g., `I("x1 > 0")`,
+  shown as such, a constraint matrix, or a list for `control`) are kept, so
+  that `update()` still works. Data are not printed: in `print()` and
+  `summary()`, a value with a class (e.g., a data.frame or a factor) is shown
+  by its class, e.g., `<data.frame>`.
+* In the call in `print()` and `summary()`, a name that is not syntactic
+  (e.g., `` `my fit` ``) keeps its backticks, so that the call is valid R code.
 * `summary()` of a goric object returns the object invisibly; `print()`
   methods of test, evSyn and benchmark objects return their argument invisibly.
 * `summary()` of a restriktor object for a weighted (robust) linear model:

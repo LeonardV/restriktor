@@ -240,6 +240,12 @@ package. Changes that alter numerical results are listed first.
   complement have equal support.
 * `calculate_IC_weights()` validates its input, uses the names of `IC`, and no
   longer gives `NaN` for very large differences.
+* `print()` of a `goric_CI` object (`method = "invert"`): the header states
+  for which pairs the inversion CIs are used (a hypothesis with only equality
+  constraints or a single inequality constraint, versus the unconstrained
+  hypothesis or its complement). Before, it suggested that all hypotheses
+  versus the unconstrained hypothesis or their complement got inversion CIs.
+  The CIs are unchanged.
 
 ## Documentation, vignettes and tests
 

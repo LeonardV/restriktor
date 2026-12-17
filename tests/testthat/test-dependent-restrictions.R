@@ -148,3 +148,28 @@ test_that("con_qp_reduce_eq() and solve_QP_restriktor() with dependent equalitie
   expect_equal(out$Lagrangian, c(ref$Lagrangian[1], 0, ref$Lagrangian[2:3]))
   expect_true(all(c(1, 2, 3) %in% out$iact))
 })
+
+test_that("rounding noise of a zero type A statistic gives p = 1", {
+  # (the order is violated: the restricted and the null estimates coincide)
+  set.seed(1)
+  g4 <- factor(rep(c("a", "b", "c", "d"), each = 15))
+  y4 <- rnorm(60) + as.numeric(g4) / 3
+  fit4 <- lm(y4 ~ -1 + g4)
+  for (h in c("g4a > g4b; g4b > g4c", "g4a > g4b; g4b > g4c; g4a > g4c")) {
+    expect_equal(iht(fit4, constraints = h, type = "A")$pvalue[1], 1, info = h)
+  }
+  expect_equal(restriktor:::pfbar(1e-30, df1 = 0:2, df2 = 50, wt.bar = c(0.3, 0.5, 0.2)), 0)
+  expect_equal(restriktor:::pchibar(1e-30, df = 0:2, wt.bar = c(0.3, 0.5, 0.2)), 0)
+})
+
+test_that("abs() restrictions with tied estimates are still linearized at the estimates", {
+  o <- quiet(restriktor:::con_constraints(c(a = 1, b = 1, c = 1, d = 1),
+                                          constraints = "abs(a) + abs(d) > abs(b) + abs(c)"))
+  expect_equal(c(o$Amat), c(1, -1, -1, 1))
+})
+
+test_that("rows that are only redundant on the scale of the standard errors are kept", {
+  o <- restriktor:::con_constraints(c(a = 1, b = 0.001), VCOV = diag(c(1, 1e-16)),
+                                    constraints = "a = 1000*b; a = 1000.001*b")
+  expect_equal(nrow(o$Amat), 2L)
+})

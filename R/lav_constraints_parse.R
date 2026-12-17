@@ -180,8 +180,9 @@ con_jacobian_linear <- function(func, x) {
   }
   # points to check that the restriction is affine
   alt <- rep_len(c(1, -1), npar)
+  irr <- sin(1.7 * seq_len(npar) + 0.3) # irregular values (no ties)
   Z <- cbind(x, -x, alt * sc, alt * seq_len(npar) * sc / npar, 
-             x + rev(alt) * sc)
+             x + rev(alt) * sc, irr * sc, x * (1 + irr))
   affine <- is.finite(rowSums(J1)) & is.finite(f0)
   for (k in seq_len(ncol(Z))) {
     z <- Z[, k]

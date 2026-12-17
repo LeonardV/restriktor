@@ -89,6 +89,10 @@ package. Changes that alter numerical results are listed first.
   likelihood ratio tests too many degrees of freedom. The output now lists the
   remaining restrictions. Genuinely conflicting restrictions still give an
   error.
+* `iht()`/`conTest()`: a test statistic that is zero up to rounding noise
+  (below about 1.5e-8, e.g., the type A statistic when the restricted and the
+  null estimates coincide) is treated as zero in the F-bar and chi-bar-square
+  p-values. Before, such noise could give p = 1 - w0 instead of p = 1.
 * `goric()` with estimates and their covariance matrix no longer depends on
   the scale of the parameters: very small estimates (e.g., slopes of predictors
   measured in counts) are no longer set to zero, and a covariance matrix with

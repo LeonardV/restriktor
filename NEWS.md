@@ -93,6 +93,16 @@ package. Changes that alter numerical results are listed first.
   (below about 1.5e-8, e.g., the type A statistic when the restricted and the
   null estimates coincide) is treated as zero in the F-bar and chi-bar-square
   p-values. Before, such noise could give p = 1 - w0 instead of p = 1.
+* `iht()`, `summary()` of `iht()` output and `iht_joint()`: the joint
+  p-value of the type A and type B tests (`pfbar_joint()`) no longer fails with
+  "the integral is probably divergent" for strong effects (joint p-values near
+  1e-9), and very small joint p-values are now accurate (before, values below
+  about 1e-9 could be many orders of magnitude too small). The expectation
+  over the error variance is computed per mixture component: exactly with
+  the F distribution when one of the two bounds is zero, and otherwise by
+  integration around the maximum of the integrand on the log scale. Joint
+  p-values above 1e-6 are unchanged up to small inaccuracies of the old
+  computation (relative differences below 1e-4).
 * `goric()` with estimates and their covariance matrix no longer depends on
   the scale of the parameters: very small estimates (e.g., slopes of predictors
   measured in counts) are no longer set to zero, and a covariance matrix with
@@ -253,6 +263,15 @@ package. Changes that alter numerical results are listed first.
   `goric()`) is now `restriktor(...)` with the values of the arguments, where
   an object is shown by its class (e.g., `object = <lm>`). Before, it was the
   internal call (e.g., `conLM.lm(object = object, constraints = constraints)`).
+  Only a fitted model, a value of 1e4 bytes or more (except one string, such
+  as the constraints), and a value that cannot be written as R code (e.g., an
+  environment) are shown by their class; other values (e.g., `I("x1 > 0")`,
+  shown as such, a constraint matrix, or a list for `control`) are kept, so
+  that `update()` still works. Data are not printed: in `print()` and
+  `summary()`, a value with a class (e.g., a data.frame or a factor) is shown
+  by its class, e.g., `<data.frame>`.
+* In the call in `print()` and `summary()`, a name that is not syntactic
+  (e.g., `` `my fit` ``) keeps its backticks, so that the call is valid R code.
 * `summary()` of a goric object returns the object invisibly; `print()`
   methods of test, evSyn and benchmark objects return their argument invisibly.
 * `summary()` of a restriktor object for a weighted (robust) linear model:

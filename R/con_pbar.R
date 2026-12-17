@@ -98,29 +98,77 @@ pfbar_joint <- function(cIU, cEI, df_total, df2, wt.bar) {
     return(con_pchibar_joint(cIU, cEI, df_total, wt.bar))
   }
   L <- length(wt.bar) - 1L
-  k <- 0:L
-  df.IU <- df_total - k
-  df.EI <- k
 
-  # E_V[g(V)] with V ~ chi2_{df2} is computed via the probability integral
-  # transform, integrate g(qchisq(t, df2)) over t in (0, 1): for large df2 the
-  # chi-square density is a sharp peak that adaptive quadrature on (0, Inf)
-  # can miss entirely, whereas the transformed integrand is smooth and O(1)
-  integrand <- function(t) {
-    s <- qchisq(t, df2) / df2
-    vapply(s, function(si) {
-      tail.IU <- ifelse(df.IU == 0, as.numeric(cIU <= 0),
-                        pchisq(cIU * si, df.IU, lower.tail = FALSE))
-      tail.EI <- ifelse(df.EI == 0, as.numeric(cEI <= 0),
-                        pchisq(cEI * si, df.EI, lower.tail = FALSE))
-      sum(wt.bar * tail.IU * tail.EI)
-    }, numeric(1))
+  # E_V[g(V)] with V ~ chi2_{df2} is computed per mixture component k. If one
+  # of the two bounds plays no role (bound <= 0, or a chi2_0 component with a
+  # zero bound), the expectation is an F tail probability, exactly:
+  #   E_V[Pr(chi2_m >= c * V/df2)] = Pr(F_{m,df2} >= c/m).
+  # Otherwise the expectation is integrated over u = log(V/df2). On that scale
+  # the log integrand is concave (unimodal), so the integration interval is
+  # placed around its maximum. This avoids the failures of a fixed integration
+  # range for large test statistics, where all mass lies at very small V
+  # (the integral was reported as divergent for joint p-values near 1e-9).
+  joint_term <- function(k) {
+    df.IU <- df_total - k
+    df.EI <- k
+    # chi2_0 is a point mass at 0: Pr(chi2_0 >= c) = 1 if c <= 0, else 0
+    if ((df.IU == 0 && cIU > 0) || (df.EI == 0 && cEI > 0)) {
+      return(0)
+    }
+    c1 <- if (df.IU == 0) 0 else max(cIU, 0)
+    c2 <- if (df.EI == 0) 0 else max(cEI, 0)
+    if (c1 == 0 && c2 == 0) {
+      return(1)
+    }
+    if (c1 == 0) {
+      return(pf(c2 / df.EI, df.EI, df2, lower.tail = FALSE))
+    }
+    if (c2 == 0) {
+      return(pf(c1 / df.IU, df.IU, df2, lower.tail = FALSE))
+    }
+    if (is.infinite(c1) || is.infinite(c2)) {
+      return(0)
+    }
+    # log density of u = log(V/df2), analytic (dchisq() at V = 0 is Inf for
+    # df2 < 2, which would break the search for the integration bounds)
+    log.dens.u <- function(u) {
+      (df2 / 2) * (log(df2 / 2) + u) - (df2 / 2) * exp(u) - lgamma(df2 / 2)
+    }
+    # log of Pr(chi2_IU >= c1 W) Pr(chi2_EI >= c2 W) f_W(W) W, W = V/df2 = exp(u)
+    log_h <- function(u) {
+      W <- exp(u)
+      pchisq(c1 * W, df.IU, lower.tail = FALSE, log.p = TRUE) +
+        pchisq(c2 * W, df.EI, lower.tail = FALSE, log.p = TRUE) +
+        log.dens.u(u)
+    }
+    # the maximum lies between the mode of the density of log(W) (u = 0) and
+    # the point where the tail probabilities are no longer ~1 (u ~ -log(c));
+    # the lower bound leaves ample room below both
+    lower <- min(-log(c1 + c2), 0) - 50
+    upper <- log(10 + 100 / df2)
+    opt <- optimize(log_h, c(lower, upper), maximum = TRUE, tol = 1e-10)
+    u.max <- opt$maximum
+    log.max <- opt$objective
+    if (!is.finite(log.max)) {
+      return(0)
+    }
+    # integrate where the integrand is at least exp(-60) times its maximum
+    f.cut <- function(u) log_h(u) - log.max + 60
+    u.lo <- uniroot(f.cut, c(u.max - 1, u.max), extendInt = "upX",
+                    tol = 1e-08)$root
+    u.hi <- uniroot(f.cut, c(u.max, u.max + 1), extendInt = "downX",
+                    tol = 1e-08)$root
+    I <- integrate(function(u) exp(log_h(u) - log.max), u.lo, u.hi,
+                   rel.tol = 1e-10, subdivisions = 500L)$value
+    exp(log.max) * I
   }
 
-  out <- integrate(integrand, lower = 0, upper = 1, rel.tol = 1e-09,
-                   subdivisions = 500L)
+  terms <- vapply(0:L, function(k) {
+    if (wt.bar[k + 1L] == 0) 0 else wt.bar[k + 1L] * joint_term(k)
+  }, numeric(1))
+  out <- sum(terms)
   # tail probabilities live in [0, 1]; guard against tiny numerical overshoot
-  min(max(out$value, 0), 1)
+  min(max(out, 0), 1)
 }
 
 

@@ -125,6 +125,13 @@ package. Changes that alter numerical results are listed first.
   longer returns a local maximum inside a hypothesis when the fit on its
   boundary is better; a parameter named `delta` is no longer replaced by the
   value of the argument `delta`.
+* `goric_CI()`, `goric(CI = TRUE)`, `evSyn_CI()` and `evSyn_PI()` no longer
+  depend on how a hypothesis is written. Redundant restrictions (e.g.,
+  `a < b; 2*a < 2*b`, `a = b; 2*a = 2*b`, `a = b; b = c; a = c`, or `2*a > 2*b`
+  next to `a = b`) made `goric_CI()` use bootstrap instead of inversion CIs,
+  or fail with 'constraints are inconsistent' (then `goric(CI = TRUE)` gave no
+  CIs). Such restrictions are now removed before the CIs are computed; the
+  results for hypotheses without redundant restrictions are unchanged.
 
 ## Random numbers
 

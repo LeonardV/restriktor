@@ -551,13 +551,17 @@ goric_CI_check_count <- function(n, name = "B") {
 # list(kind = "hypothesis" / "unconstrained" / "complement", Amat, rhs, neq).
 goric_CI_row_specs <- function(object, models) {
   hyp_names <- names(object$constraints)
+  # standard errors, for the scale of the comparisons in 
+  # goric_CI_reduce_constraints() (as in goric_CI_standardise())
+  sd_par <- tryCatch(suppressWarnings(sqrt(diag(as.matrix(object$VCOV)))),
+                     error = function(e) NULL)
   get_h <- function(h) {
     Amat <- as.matrix(object$constraints[[h]])
     rhs  <- object$rhs[[h]]
     if (is.null(rhs)) rhs <- rep(0, nrow(Amat))
     neq  <- object$neq[[h]]
     if (is.null(neq)) neq <- 0L
-    list(Amat = Amat, rhs = rhs, neq = neq)
+    goric_CI_reduce_constraints(Amat, rhs, neq, s = sd_par)
   }
   lapply(models, function(m) {
     if (m == "unconstrained") {
@@ -574,6 +578,83 @@ goric_CI_row_specs <- function(object, models) {
            sQuote(m), ".", call. = FALSE)
     }
   })
+}
+
+# Mathematically equivalent constraints without redundant rows: rows of 
+# zeros that hold trivially are dropped, the equality constraints are reduced
+# to a basis of full row rank (the rows of a rank-deficient set, e.g., 
+# 'a = b; 2*a = 2*b' or 'a = b; b = c; a = c', made solve.QP() fail with 
+# 'constraints are inconsistent'), inequality constraints that are implied by
+# the equality constraints are dropped (e.g., '2*a > 2*b' next to 'a = b'), 
+# and of inequality constraints on the same (combination of) parameter(s), up
+# to a positive factor (e.g., 'a < b; 2*a < 2*b'), only the most restrictive 
+# one is kept. Without this, the number of rows (used to decide whether the 
+# inversion CI is available) and the projections depended on how the 
+# hypothesis was written. Redundancies between inequality constraints on 
+# different combinations of parameters (e.g., 'a < b; b < c; a < c') are kept:
+# they do not change the projections, and such a hypothesis has two or more
+# inequality constraints anyway. Conflicting rows are never removed (then 
+# the error is the same as without this reduction).
+# The comparisons are done on the scale of the standardised problem (see 
+# goric_CI_standardise(): columns multiplied by the standard errors 's', rows
+# divided by their norm), with a tolerance close to the machine precision, 
+# such that only rows that are (numerically) exact multiples or exact linear
+# combinations are treated as redundant. The returned rows are the original
+# ones.
+goric_CI_reduce_constraints <- function(Amat, rhs, neq, s = NULL, tol = 1e-10) {
+  Amat <- as.matrix(Amat); rhs <- as.numeric(rhs); neq <- as.integer(neq)
+  nr <- nrow(Amat)
+  if (nr == 0L || length(rhs) != nr) return(list(Amat = Amat, rhs = rhs, neq = neq))
+  if (is.null(s) || length(s) != ncol(Amat) || any(!is.finite(s)) || any(s <= 0)) {
+    s <- rep(1, ncol(Amat))
+  }
+  is_eq <- seq_len(nr) <= neq
+  As <- sweep(Amat, 2, s, "*")
+  rn <- sqrt(rowSums(As^2))
+  zero <- rn == 0
+  An <- As / ifelse(zero, 1, rn); bn <- rhs / ifelse(zero, 1, rn)
+  # a row of zeros holds trivially if 0 = 0 (equality) or 0 >= rhs <= 0
+  keep <- !(zero & ((is_eq & rhs == 0) | (!is_eq & rhs <= 0)))
+  eq_idx <- which(is_eq & keep & !zero)
+  basis <- eq_idx
+  if (length(eq_idx) > 1L) {
+    q <- qr(t(An[eq_idx, , drop = FALSE]), tol = tol)
+    if (q$rank < length(eq_idx)) {
+      bas <- sort(eq_idx[q$pivot[seq_len(q$rank)]])
+      E <- An[bas, , drop = FALSE]
+      # the dropped equalities should be implied (same rhs as the combination)
+      ok <- vapply(setdiff(eq_idx, bas), function(i) {
+        lam <- qr.solve(t(E), An[i, ], tol = tol)
+        abs(sum(lam * bn[bas]) - bn[i]) <= 100 * tol * max(1, abs(bn[i]))
+      }, logical(1))
+      # otherwise the equalities conflict: nothing is reduced (same error as
+      # without this reduction)
+      if (!all(ok)) return(list(Amat = Amat, rhs = rhs, neq = neq))
+      basis <- bas; keep[setdiff(eq_idx, bas)] <- FALSE
+    }
+  }
+  E <- An[basis, , drop = FALSE]
+  in_idx <- which(!is_eq & keep & !zero)
+  for (i in in_idx) {
+    a <- An[i, ]
+    if (length(basis)) {
+      lam <- qr.solve(t(E), a, tol = tol)
+      if (max(abs(drop(t(E) %*% lam) - a)) <= tol) {
+        # a' theta is fixed by the equalities: dropped if implied
+        if (sum(lam * bn[basis]) >= bn[i] - 100 * tol * max(1, abs(bn[i]))) keep[i] <- FALSE
+        next
+      }
+    }
+    # same direction as a later inequality: keep the most restrictive one
+    for (j in in_idx[in_idx > i]) {
+      if (!keep[j]) next
+      if (max(abs(An[j, ] - a)) <= tol) {
+        if (bn[j] > bn[i]) { keep[i] <- FALSE; break } else keep[j] <- FALSE
+      }
+    }
+  }
+  idx <- which(keep)
+  list(Amat = Amat[idx, , drop = FALSE], rhs = rhs[idx], neq = sum(is_eq[idx]))
 }
 
 # Standardised version of the problem: the parameters are divided by their

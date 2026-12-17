@@ -186,3 +186,74 @@ test_that("the call of restriktor() via do.call() and goric() shows placeholders
   r4 <- restriktor(fit, constraints = "x1 > 0", se = "none")
   expect_identical(r4$call, quote(restriktor(object = fit, constraints = "x1 > 0", se = "none")))
 })
+
+test_that("the call of restriktor() keeps small values, so that update() works", {
+  set.seed(1)
+  DATA <- data.frame(x1 = rnorm(30), x2 = rnorm(30))
+  DATA$y <- DATA$x1 + rnorm(30)
+  fit <- lm(y ~ x1 + x2, data = DATA)
+  fmt <- restriktor:::.rk_format_call
+  direct <- coef(restriktor(fit, constraints = "x1 > 0; x2 > 0", se = "none"))
+  # mathematically the same constraints, given as different kinds of values
+  # via do.call(): the call can be evaluated again (update()), and the
+  # estimates are the same
+  cases <- list(
+    string  = list(constraints = "x1 > 0; x2 > 0"),
+    asis    = list(constraints = I("x1 > 0; x2 > 0")),
+    charvec = list(constraints = c("x1 > 0", "x2 > 0")),
+    matrix  = list(constraints = rbind(c(0, 1, 0), c(0, 0, 1)), rhs = c(0, 0), neq = 0L),
+    asismat = list(constraints = I(rbind(c(0, 2, 0), c(0, 0, 3))), rhs = c(0, 0)),
+    control = list(constraints = "x1 > 0; x2 > 0", control = list(tol = 1e-10))
+  )
+  for (nm in names(cases)) {
+    r <- do.call("restriktor", c(list(object = quote(fit), se = "none"), cases[[nm]]))
+    expect_equal(coef(r), direct, info = nm)
+    expect_false(grepl("<", fmt(r$call, width = Inf), fixed = TRUE), info = nm)
+    u <- update(r, se = "standard")
+    expect_equal(coef(u), direct, info = nm)
+    expect_identical(u$se, "standard", info = nm)
+  }
+  # I() is shown as I()
+  r <- do.call("restriktor", list(object = quote(fit), constraints = I("x1 > 0"), se = "none"))
+  expect_identical(fmt(r$call, width = Inf),
+                   'restriktor(object = fit, constraints = I("x1 > 0"), se = "none")')
+  # placeholders only for fitted models, large values (except one string) and
+  # values that cannot be written as R code
+  ph <- restriktor:::con_call_placeholders
+  cl <- as.call(list(as.name("restriktor"), object = fit, a = numeric(2000),
+                     b = new.env(), c = data.frame(u = 1:3), d = factor("a"),
+                     e = I(numeric(2000)), f = y ~ x1))
+  out <- ph(cl)
+  expect_identical(out$object, as.name("<lm>"))
+  expect_identical(out$a, as.name("<numeric>"))
+  expect_identical(out$b, as.name("<environment>"))
+  expect_identical(out$c, data.frame(u = 1:3))
+  expect_identical(out$d, factor("a"))
+  expect_identical(out$e, as.name("<AsIs>"))
+  expect_true(inherits(out$f, "formula"))
+})
+
+test_that("non-syntactic names in the call keep their backticks", {
+  set.seed(1)
+  DATA <- data.frame(x1 = rnorm(30), x2 = rnorm(30))
+  DATA$y <- DATA$x1 + rnorm(30)
+  `my fit` <- lm(y ~ x1 + x2, data = DATA)
+  fit <- `my fit`
+  fmt <- restriktor:::.rk_format_call
+  r1 <- restriktor(`my fit`, constraints = "x1 > 0", se = "none")
+  r2 <- restriktor(fit, constraints = "x1 > 0", se = "none")
+  expect_equal(coef(r1), coef(r2))
+  for (w in c(20, 76, Inf)) {
+    out <- fmt(r1$call, width = w)
+    expect_true(grepl("object = `my fit`,", out, fixed = TRUE))
+    # valid R code, which gives the same call again
+    expect_identical(str2lang(out), r1$call)
+  }
+  expect_true(any(grepl("`my fit`", capture.output(print(r1)), fixed = TRUE)))
+  expect_identical(fmt(quote(f(`a b`, x = `c d` + 1)), width = 76), "f(`a b`, x = `c d` + 1)")
+  # the deparse() layout (body in braces): placeholders without backticks
+  brace <- as.call(list(as.name("f"), object = as.name("<lm>"),
+                        g = quote(function(x) { x + 1; y <- 2 })))
+  expect_false(grepl("`<lm>`", fmt(brace, width = 76), fixed = TRUE))
+  expect_true(grepl("object = <lm>", fmt(brace, width = 76), fixed = TRUE))
+})

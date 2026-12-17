@@ -140,7 +140,9 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
   dep1 <- function(e) {
     # a placeholder of con_call_placeholders() (e.g., <lm>): without backticks
     if (is.name(e) && grepl("^<.+>$", as.character(e))) return(as.character(e))
-    paste(trimws(deparse(e, width.cutoff = 500L)), collapse = " ")
+    # backtick = TRUE: a name that is not syntactic (e.g., `my fit`) keeps its
+    # backticks (deparse() leaves them out for a name by default)
+    paste(trimws(deparse(e, width.cutoff = 500L, backtick = TRUE)), collapse = " ")
   }
   # the old (deparse) layout for anything other than f(...), pkg::f(...), or 
   # with an argument that has a body in braces (its lines cannot be joined)
@@ -152,6 +154,8 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
   }, logical(1)))
   if (!is.call(cl) || length(cl) < 2L || !plain_head || braces) {
     out <- paste(deparse(cl), collapse = "\n")
+    # placeholders (e.g., <lm>) without backticks, as below
+    out <- gsub("`(<[^`<>]+>)`", "\\1", out)
   } else {
     args <- as.list(cl)[-1L]
     nms  <- names(args)

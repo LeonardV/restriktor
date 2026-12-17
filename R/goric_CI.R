@@ -985,7 +985,8 @@ print.goric_CI <- function(x, digits = max(3, getOption("digits") - 4),
     # the header of this file and 'eligible' in goric_CI_invert())
     cat(sprintf(paste0("(Inversion CIs ('invert') are used for a hypothesis with only equality constraints ",
                        "or a single inequality constraint, versus the unconstrained hypothesis or its ",
-                       "complement. All other pairs, and the weights if there are more than two hypotheses, ",
+                       "complement. All other pairs, and the weights (unless there are two hypotheses whose pair ",
+                       "gets an inversion CI), ",
                        "get parametric-bootstrap percentile CIs ('boot', B = %s). See the CI_method columns.)\n"),
                 x$B))
   } else if (x$method == "boot") {

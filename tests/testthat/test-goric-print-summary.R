@@ -271,9 +271,9 @@ test_that("print.goric_CI(): the invert header states when inversion is used", {
   txt1 <- paste(out1, collapse = " ")
   expect_match(txt1, paste("(Inversion CIs ('invert') are used for a hypothesis with only equality",
                            "constraints or a single inequality constraint, versus the unconstrained",
-                           "hypothesis or its complement. All other pairs, and the weights if there are",
-                           "more than two hypotheses, get parametric-bootstrap percentile CIs ('boot',",
-                           "B = 50). See the CI_method columns.)"), fixed = TRUE)
+                           "hypothesis or its complement. All other pairs, and the weights (unless there",
+                           "are two hypotheses whose pair gets an inversion CI), get parametric-bootstrap",
+                           "percentile CIs ('boot', B = 50). See the CI_method columns.)"), fixed = TRUE)
   expect_false(grepl("inversion CIs for the hypotheses", txt1, fixed = TRUE))
   expect_true(all(nchar(out1) <= getOption("restriktor.linewidth", 76)))
   # a single inequality constraint versus its complement: inversion

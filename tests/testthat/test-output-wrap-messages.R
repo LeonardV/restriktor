@@ -107,3 +107,53 @@ test_that("print(): conclusion right after the results, then '---' and 'Addition
   f <- function(obj) capture.output(print(obj))
   expect_true(any(grepl("obj$posthoc", f(fit_lay), fixed = TRUE)))
 })
+
+test_that("the call in print() and summary() is only broken between arguments", {
+  fmt <- restriktor:::.rk_format_call
+  cl <- quote(restriktor(object = fit, constraints = "x1 > 0; x2 > 0",
+                         se = "boot.residual", verbose = TRUE))
+  expect_identical(fmt(cl, width = 76),
+                   paste0('restriktor(object = fit, constraints = "x1 > 0; x2 > 0",\n',
+                          '    se = "boot.residual", verbose = TRUE)'))
+  # each line ends with a complete argument; joined again, the one-line call
+  one <- paste(trimws(deparse(cl, width.cutoff = 500L)), collapse = " ")
+  for (w in c(20, 40, 60, 76)) {
+    out <- fmt(cl, width = w)
+    expect_identical(gsub("\n    ", " ", out, fixed = TRUE), one)
+    expect_true(all(grepl("(,|\\))$", strsplit(out, "\n")[[1]])))
+  }
+  # Inf: one line
+  expect_identical(fmt(cl, width = Inf), one)
+  # an argument longer than the width is kept as is
+  long <- quote(restriktor(object = fit, constraints = "x1 > 0; x2 > 0; x3 > 0; x1 - x2 > 0; x2 - x3 > 0"))
+  expect_identical(strsplit(fmt(long, width = 40), "\n")[[1]],
+                   c("restriktor(object = fit,",
+                     '    constraints = "x1 > 0; x2 > 0; x3 > 0; x1 - x2 > 0; x2 - x3 > 0")'))
+  # unnamed and non-syntactic names, and a line break in a string
+  expect_identical(fmt(quote(f(a, `b c` = 1, d = "x\ny")), width = 76),
+                   'f(a, `b c` = 1, d = "x\ny")')
+  expect_identical(fmt(quote(f()), width = 76), "f()")
+  expect_identical(fmt(NULL, width = 76), "NULL")
+  # namespaced function: same layout; operators and bodies in braces: deparse()
+  expect_identical(fmt(quote(restriktor::restriktor(object = fit)), width = 76),
+                   "restriktor::restriktor(object = fit)")
+  expect_identical(fmt(quote(a + b), width = 76), "a + b")
+  brace <- quote(f(a = function(x) { x + 1; y <- 2 }, b = 2))
+  expect_identical(fmt(brace, width = 76), paste(deparse(brace), collapse = "\n"))
+
+  # print() and summary() of a fitted object (not wrapped again by cat())
+  old <- options(restriktor.linewidth = 76)
+  on.exit(options(old))
+  set.seed(1)
+  DATA <- data.frame(x1 = rnorm(30), x2 = rnorm(30))
+  DATA$y <- DATA$x1 + rnorm(30)
+  fit <- lm(y ~ x1 + x2, data = DATA)
+  restr <- restriktor(fit, constraints = "x1 > 0; x2 > 0", se = "standard",
+                      verbose = FALSE)
+  expected <- paste0("Call:\nrestriktor(object = fit, constraints = \"x1 > 0; x2 > 0\", se = \"standard\",\n",
+                     "    verbose = FALSE)\n")
+  out1 <- paste(capture.output(print(restr)), collapse = "\n")
+  out2 <- paste(capture.output(print(summary(restr))), collapse = "\n")
+  expect_true(grepl(expected, out1, fixed = TRUE))
+  expect_true(grepl(expected, out2, fixed = TRUE))
+})

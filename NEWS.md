@@ -213,6 +213,11 @@ package. Changes that alter numerical results are listed first.
 
 ## Methods and output
 
+* `print()` and `summary()` of a `restriktor` object: the call is only broken
+  between two arguments (filled up to `getOption("restriktor.linewidth", 76)`
+  characters, continuation lines indented by 4 spaces), and no longer within an
+  argument (e.g., after `se =`). An argument that is longer than the line width
+  is kept as is.
 * `summary()` of a goric object returns the object invisibly; `print()`
   methods of test, evSyn and benchmark objects return their argument invisibly.
 * `summary()` of a restriktor object for a weighted (robust) linear model:

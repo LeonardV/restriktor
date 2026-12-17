@@ -314,6 +314,7 @@ test_that("A-15: the conclusion handles ties and missing rates", {
 
 # --- A-16 ---------------------------------------------------------------------
 test_that("A-16: the aggregated weights equal the values computed by hand (all approaches)", {
+  skip_on_cran()
   sw <- c(1, 3, 0.5, 2); pr <- c(.5, .3, .2)
   for (te in c("added", "equal", "average")) {
     a <- fit_A(type_ev = te, study_weights = sw, priorICweights = pr)

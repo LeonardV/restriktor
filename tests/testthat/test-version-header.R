@@ -39,7 +39,8 @@ test_that("iht(), iht_joint() and conTestD() show the version", {
                        hdr("joint restricted hypothesis test (Wolak, 1989, Theorem 1):")))
   skip_if_not_installed("lavaan")
   out <- suppressMessages(suppressWarnings(
-    conTestD(model = "y ~ b1*x1 + b2*x2", data = DATA, constraints = "b1 > 0; b2 > 0", R = 10)))
+    conTestD(model = "y ~ b1*x1 + b2*x2", data = DATA, constraints = "b1 > 0; b2 > 0", R = 10,
+             double.bootstrap = "no")))
   expect_true(has_line(capture.output(print(out)), hdr("restricted hypothesis tests:")))
 })
 

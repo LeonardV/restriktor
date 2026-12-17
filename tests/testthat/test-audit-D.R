@@ -173,6 +173,7 @@ test_that("type B bootstrap with a range restriction keeps its level (simulation
 })
 
 test_that("parametric bootstrap with rhs != 0 (all restrictions can be active) is unchanged", {
+  skip_on_cran()
   # the vertex of the cone is relocated; the statistic is location invariant
   r1 <- restriktor(fit_d, "x1 > 0; x2 > 0")
   d2 <- d_d; d2$y <- d2$y + .5 * d2$x1 - .2 * d2$x2

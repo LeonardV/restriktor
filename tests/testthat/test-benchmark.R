@@ -91,6 +91,7 @@ test_that("A16: benchmark() leaves the global progressr handlers alone", {
 
 
 test_that("B9, B10: infinite ratios of weights do not crash benchmark() and plot()", {
+  skip_on_cran()
   g_inf <- goric(c(a = 0, b = 20), VCOV = diag(2) * .01, hypotheses = list(H = "a < b"))
   expect_error(b <- quiet_bm(g_inf, iter = 10, seed = 2), NA)
   expect_error(out <- capture.output(suppressMessages(print(b))), NA)

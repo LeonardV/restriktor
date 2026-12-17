@@ -55,6 +55,7 @@ test_that("con_freeze_call() keeps the results and evaluates the arguments", {
 # -----------------------------------------------------------------------------
 
 test_that("bootstrap p-values (lm): reproducible with a seed; p-value from the bootstrap statistics", {
+  skip_on_cran()
   old_plan <- set_sequential_plan()
   on.exit(restore_plan(old_plan), add = TRUE)
   fit <- restriktor(fit_fu, constraints = con_fu)
@@ -174,6 +175,7 @@ test_that("bootstrapD: misspelled arguments give an error", {
 # -----------------------------------------------------------------------------
 
 test_that("the removed arguments give a warning and are ignored", {
+  skip_on_cran()
   old_plan <- set_sequential_plan()
   on.exit(restore_plan(old_plan), add = TRUE)
   msg <- "no longer exist and are ignored.*future::plan"

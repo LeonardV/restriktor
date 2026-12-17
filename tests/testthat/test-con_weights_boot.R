@@ -93,6 +93,7 @@ test_that("con_weights_boot converges with enough draws", {
 })
 
 test_that("con_weights_boot stops early at convergence (chunk_iter < total_chunks)", {
+  skip_on_cran()
   w <- con_weights_boot(d_2d$VCOV, d_2d$Amat, d_2d$meq,
                         R = 20000L, chunk_size = 5000L,
                         convergence_crit = 0.02, seed = 42)

@@ -11,6 +11,7 @@ fit_R2 <- lm(y ~ x1 + x2, d_R2)
 
 # --- bootstrap p-value of conTest(): (1 + s) / (1 + R) ---------------------------
 test_that("conTest() bootstrap p-values are (1 + s) / (1 + R), as in bootstrapD(), and never zero", {
+  skip_on_cran()
   old_plan <- set_sequential_plan()
   on.exit(restore_plan(old_plan), add = TRUE)
   r <- restriktor(fit_R2, "x1 > 0; x2 > 0")
@@ -119,6 +120,7 @@ test_that("goric(): results depend on the RNG state at entry; repeated calls are
 })
 
 test_that("benchmark(seed = ) results are unchanged by the RNG convention of goric()", {
+  skip_on_cran()
   # Reference values computed with restriktor 0.7 before goric() restored the
   # RNG state (commit 54638bf). benchmark() calls goric() within its seeded 
   # simulation (via the internal goric_keep_rng()), so its results for a given

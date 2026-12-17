@@ -137,12 +137,17 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
 # string (e.g., in the constraints) is shown as a line break. The result is 
 # printed with base::cat(), so that it is not wrapped again by cat() above.
 .rk_format_call <- function(cl, width = .rk_linewidth()) {
+  cl <- .rk_hide_data(cl)
+  markers <- attr(cl, "rk_markers")
+  if (!is.null(markers)) attr(cl, "rk_markers") <- NULL
+  unmark <- function(txt) {
+    for (m in names(markers)) txt <- gsub(m, markers[[m]], txt, fixed = TRUE)
+    txt
+  }
   dep1 <- function(e) {
-    # a placeholder of con_call_placeholders() (e.g., <lm>): without backticks
-    if (is.name(e) && grepl("^<.+>$", as.character(e))) return(as.character(e))
     # backtick = TRUE: a name that is not syntactic (e.g., `my fit`) keeps its
     # backticks (deparse() leaves them out for a name by default)
-    paste(trimws(deparse(e, width.cutoff = 500L, backtick = TRUE)), collapse = " ")
+    unmark(paste(trimws(deparse(e, width.cutoff = 500L, backtick = TRUE)), collapse = " "))
   }
   # the old (deparse) layout for anything other than f(...), pkg::f(...), or 
   # with an argument that has a body in braces (its lines cannot be joined)
@@ -153,7 +158,7 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
     !identical(a, quote(expr = )) && length(deparse(a, width.cutoff = 500L)) > 1L
   }, logical(1)))
   if (!is.call(cl) || length(cl) < 2L || !plain_head || braces) {
-    out <- paste(deparse(cl), collapse = "\n")
+    out <- unmark(paste(deparse(cl), collapse = "\n"))
   } else {
     args <- as.list(cl)[-1L]
     nms  <- names(args)
@@ -179,6 +184,54 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
     out <- paste(lines, collapse = "\n")
   }
   gsub("\\n", "\n", out, fixed = TRUE)
+}
+
+# Data are not shown in the call: a value with a class (e.g., a data.frame,
+# a factor, or a Date) that is kept in the call (see con_call_placeholders(),
+# so that update() works) is shown by its class, e.g., <data.frame>. The
+# call itself (x$call) is not changed. Plain values (e.g., a constraint
+# matrix, or a list for 'control') and formulas are shown as they are.
+# Each placeholder (also those of con_call_placeholders(), e.g., <lm>) is
+# first replaced by a syntactic marker name, so that deparse() does not add
+# backticks; .rk_format_call() puts the placeholders back afterwards. The
+# markers are returned in attribute "rk_markers" (marker -> placeholder).
+.rk_hide_data <- function(cl) {
+  markers <- character(0)
+  mark <- function(txt) {
+    m <- sprintf("..rk%dq..", length(markers) + 1L)
+    markers[m] <<- txt
+    as.name(m)
+  }
+  hide <- function(e) {
+    if (is.null(e)) return(e)
+    if (is.name(e)) {
+      nm <- as.character(e)
+      return(if (grepl("^<.+>$", nm)) mark(nm) else e)
+    }
+    if (is.call(e)) {
+      # (a function definition is kept as is)
+      if (identical(e[[1L]], as.name("function"))) return(e)
+      for (k in seq_along(e)) {
+        if (!identical(e[[k]], quote(expr = )) && !is.null(e[[k]])) {
+          e[k] <- list(hide(e[[k]]))
+        }
+      }
+      return(e)
+    }
+    if (is.object(e) && !inherits(e, "formula")) {
+      return(mark(paste0("<", class(e)[1L], ">")))
+    }
+    if (is.list(e) && !is.pairlist(e)) {
+      for (i in seq_along(e)) {
+        if (!is.null(e[[i]])) e[i] <- list(hide(e[[i]]))
+      }
+    }
+    e
+  }
+  if (!is.call(cl)) return(cl)
+  out <- hide(cl)
+  attr(out, "rk_markers") <- markers
+  out
 }
 
 # The version of restriktor as it is shown in the header of the output, e.g., 

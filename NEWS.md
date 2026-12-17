@@ -233,7 +233,9 @@ package. Changes that alter numerical results are listed first.
   as the constraints), and a value that cannot be written as R code (e.g., an
   environment) are shown by their class; other values (e.g., `I("x1 > 0")`,
   shown as such, a constraint matrix, or a list for `control`) are kept, so
-  that `update()` still works.
+  that `update()` still works. Data are not printed: in `print()` and
+  `summary()`, a value with a class (e.g., a data.frame or a factor) is shown
+  by its class, e.g., `<data.frame>`.
 * In the call in `print()` and `summary()`, a name that is not syntactic
   (e.g., `` `my fit` ``) keeps its backticks, so that the call is valid R code.
 * `summary()` of a goric object returns the object invisibly; `print()`

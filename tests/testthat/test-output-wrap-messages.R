@@ -217,6 +217,20 @@ test_that("the call of restriktor() keeps small values, so that update() works",
   r <- do.call("restriktor", list(object = quote(fit), constraints = I("x1 > 0"), se = "none"))
   expect_identical(fmt(r$call, width = Inf),
                    'restriktor(object = fit, constraints = I("x1 > 0"), se = "none")')
+  # data are not printed: a value with a class (e.g., a data.frame) is shown
+  # by its class, but it is kept in the call, so update() still works
+  d <- data.frame(a = 1:300, b = 300:1)
+  r <- do.call("restriktor", list(object = quote(fit), constraints = "x1 > 0; x2 > 0",
+                                  se = "none", control = list(tol = 1e-10, extra = d)))
+  expect_identical(fmt(r$call, width = Inf),
+                   paste0('restriktor(object = fit, constraints = "x1 > 0; x2 > 0", se = "none", ',
+                          'control = list(tol = 1e-10, extra = <data.frame>))'))
+  expect_identical(r$call$control$extra, d)
+  expect_false(any(grepl("300", capture.output(print(r)), fixed = TRUE)))
+  expect_equal(coef(update(r, se = "standard")), direct)
+  expect_identical(fmt(as.call(list(as.name("f"), a = factor("u"), b = as.Date("2026-01-01"),
+                                    c = c(1, 2), d = "<lm> x", e = y ~ x)), width = Inf),
+                   'f(a = <factor>, b = <Date>, c = c(1, 2), d = "<lm> x", e = y ~ x)')
   # placeholders only for fitted models, large values (except one string) and
   # values that cannot be written as R code
   ph <- restriktor:::con_call_placeholders

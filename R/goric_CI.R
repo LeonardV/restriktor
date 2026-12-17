@@ -1062,8 +1062,14 @@ print.goric_CI <- function(x, digits = max(3, getOption("digits") - 4),
   cat(sprintf("restriktor: %s confidence intervals for %s values, differences, weights, and ratios of weights\n",
               pct, type_label))
   if (x$method == "invert") {
-    cat(sprintf("(inversion CIs for the hypotheses versus the unconstrained hypothesis / their complement; %s)\n",
-                paste0("other pairs (and the weights, if more than two hypotheses): parametric-bootstrap percentile CIs, B = ", x$B, "; see the CI_method columns")))
+    # inversion is only used for the pairs for which it is valid (see (D) in
+    # the header of this file and 'eligible' in goric_CI_invert())
+    cat(sprintf(paste0("(Inversion CIs ('invert') are used for a hypothesis with only equality constraints ",
+                       "or a single inequality constraint, versus the unconstrained hypothesis or its ",
+                       "complement. All other pairs, and the weights (unless there are two hypotheses whose pair ",
+                       "gets an inversion CI), ",
+                       "get parametric-bootstrap percentile CIs ('boot', B = %s). See the CI_method columns.)\n"),
+                x$B))
   } else if (x$method == "boot") {
     cat(sprintf("(parametric-bootstrap percentile CIs, B = %s draws from N(estimates, VCOV)%s)\n", x$B,
                 ifelse(x$type %in% c("goric", "goricc"),

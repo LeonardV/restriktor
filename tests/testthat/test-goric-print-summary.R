@@ -256,3 +256,30 @@ test_that("C10a: equal support against the complement is reported as rounded", {
   expect_match(out_s, "have \\(rounded to 2 decimals\\) equal support")
   expect_false(grepl("1.00 times more support", out_s))
 })
+
+
+test_that("print.goric_CI(): the invert header states when inversion is used", {
+  set.seed(123); n <- 90
+  g <- factor(rep(c("a", "b", "c"), each = n / 3))
+  y <- rnorm(n, mean = c(0, 0.5, 0.2)[g])
+  fit <- lm(y ~ -1 + g)
+  # two inequality constraints: no inversion (also not versus the complement)
+  o1 <- goric(fit, hypotheses = list(H1 = "ga < gb < gc"), comparison = "complement")
+  ci1 <- goric_CI(o1, B = 50, seed = 1)
+  expect_true(all(ci1$difference$CI_method == "boot"))
+  out1 <- capture.output(print(ci1))
+  txt1 <- paste(out1, collapse = " ")
+  expect_match(txt1, paste("(Inversion CIs ('invert') are used for a hypothesis with only equality",
+                           "constraints or a single inequality constraint, versus the unconstrained",
+                           "hypothesis or its complement. All other pairs, and the weights (unless there",
+                           "are two hypotheses whose pair gets an inversion CI), get parametric-bootstrap",
+                           "percentile CIs ('boot', B = 50). See the CI_method columns.)"), fixed = TRUE)
+  expect_false(grepl("inversion CIs for the hypotheses", txt1, fixed = TRUE))
+  expect_true(all(nchar(out1) <= getOption("restriktor.linewidth", 76)))
+  # a single inequality constraint versus its complement: inversion
+  o2 <- goric(fit, hypotheses = list(H1 = "ga < gb"), comparison = "complement")
+  ci2 <- goric_CI(o2, B = 50, seed = 1)
+  expect_true(all(ci2$difference$CI_method == "invert"))
+  expect_match(paste(capture.output(print(ci2)), collapse = " "),
+               "('boot', B = 50). See the CI_method columns.)", fixed = TRUE)
+})

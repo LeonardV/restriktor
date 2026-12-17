@@ -77,7 +77,8 @@ package. Changes that alter numerical results are listed first.
   over the error variance is computed per mixture component: exactly with
   the F distribution when one of the two bounds is zero, and otherwise by
   integration around the maximum of the integrand on the log scale. Joint
-  p-values above 1e-6 are unchanged (relative differences below 1e-5).
+  p-values above 1e-6 are unchanged up to small inaccuracies of the old
+  computation (relative differences below 1e-4).
 * `goric()` with estimates and their covariance matrix no longer depends on
   the scale of the parameters: very small estimates (e.g., slopes of predictors
   measured in counts) are no longer set to zero, and a covariance matrix with

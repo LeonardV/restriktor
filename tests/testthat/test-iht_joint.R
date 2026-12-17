@@ -390,8 +390,8 @@ test_that("Monte Carlo: the marginal and joint type I errors follow Wolak", {
 
 # independent reference: trapezoid rule on a fine grid in u = log(V / df2),
 # all in log scale
-ref_pfbar_joint <- function(cIU, cEI, df_total, df2, w, n = 1e5) {
-  u <- seq(-60, 6, length.out = n)
+ref_pfbar_joint <- function(cIU, cEI, df_total, df2, w, n = 1e5, lower = -60) {
+  u <- seq(lower, 6, length.out = n)
   W <- exp(u)
   ldens <- dchisq(df2 * W, df2, log = TRUE) + log(df2) + u
   tot <- 0
@@ -440,6 +440,12 @@ test_that("pfbar_joint: both bounds positive equals an independent reference", {
   w <- c(0.3, 0.5, 0.2)
   expect_equal(pfbar_joint(3, 40, 3, 30, w),
                ref_pfbar_joint(3, 40, 3, 30, w), tolerance = 1e-08)
+  # very small df2: the density of V is unbounded at 0 (no error); the mass
+  # of log(V) reaches far below -60
+  w <- c(0.2, 0.3, 0.3, 0.2)
+  expect_equal(pfbar_joint(2, 3, 3, 0.3, w),
+               ref_pfbar_joint(2, 3, 3, 0.3, w, n = 2e5, lower = -500),
+               tolerance = 1e-08)
 })
 
 test_that("iht(): no error for a strong effect, joint p-value exact and invariant", {

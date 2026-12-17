@@ -119,12 +119,17 @@ pfbar_joint <- function(cIU, cEI, df_total, df2, wt.bar) {
     if (is.infinite(c1) || is.infinite(c2)) {
       return(0)
     }
+    # log density of u = log(V/df2), analytic (dchisq() at V = 0 is Inf for
+    # df2 < 2, which would break the search for the integration bounds)
+    log.dens.u <- function(u) {
+      (df2 / 2) * (log(df2 / 2) + u) - (df2 / 2) * exp(u) - lgamma(df2 / 2)
+    }
     # log of Pr(chi2_IU >= c1 W) Pr(chi2_EI >= c2 W) f_W(W) W, W = V/df2 = exp(u)
     log_h <- function(u) {
       W <- exp(u)
       pchisq(c1 * W, df.IU, lower.tail = FALSE, log.p = TRUE) +
         pchisq(c2 * W, df.EI, lower.tail = FALSE, log.p = TRUE) +
-        dchisq(df2 * W, df2, log = TRUE) + log(df2) + u
+        log.dens.u(u)
     }
     # the maximum lies between the mode of the density of log(W) (u = 0) and
     # the point where the tail probabilities are no longer ~1 (u ~ -log(c));

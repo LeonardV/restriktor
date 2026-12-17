@@ -124,3 +124,57 @@ cat <- function(..., file = "", sep = " ", fill = FALSE, labels = NULL,
   if (nlsep) txt <- paste0(txt, "\n")
   base::cat(.rk_wrap(txt), sep = "")
 }
+
+# The call of a fitted object (as in print() and summary()) ------------------
+#
+# The arguments are put on a line as long as they fit within 'width'
+# characters; a line break is only placed between two arguments, never 
+# within an argument (an argument that is longer than 'width' is kept as is).
+# For a call that is not of the form f(...), or that has an argument that
+# deparse() puts on more than one line (e.g., a function with a body in 
+# braces), the layout of deparse() is used.
+# Continuation lines are indented by 4 spaces. A line break ('\n') within a 
+# string (e.g., in the constraints) is shown as a line break. The result is 
+# printed with base::cat(), so that it is not wrapped again by cat() above.
+.rk_format_call <- function(cl, width = .rk_linewidth()) {
+  dep1 <- function(e) {
+    # a placeholder of con_call_placeholders() (e.g., <lm>): without backticks
+    if (is.name(e) && grepl("^<.+>$", as.character(e))) return(as.character(e))
+    paste(trimws(deparse(e, width.cutoff = 500L)), collapse = " ")
+  }
+  # the old (deparse) layout for anything other than f(...), pkg::f(...), or 
+  # with an argument that has a body in braces (its lines cannot be joined)
+  head <- if (is.call(cl)) cl[[1L]] else NULL
+  plain_head <- (is.name(head) && make.names(as.character(head)) == as.character(head)) ||
+    (is.call(head) && (identical(head[[1L]], quote(`::`)) || identical(head[[1L]], quote(`:::`))))
+  braces <- is.call(cl) && any(vapply(as.list(cl)[-1L], function(a) {
+    !identical(a, quote(expr = )) && length(deparse(a, width.cutoff = 500L)) > 1L
+  }, logical(1)))
+  if (!is.call(cl) || length(cl) < 2L || !plain_head || braces) {
+    out <- paste(deparse(cl), collapse = "\n")
+  } else {
+    args <- as.list(cl)[-1L]
+    nms  <- names(args)
+    if (is.null(nms)) nms <- rep("", length(args))
+    pieces <- vapply(seq_along(args), function(i) {
+      val <- if (identical(args[[i]], quote(expr = ))) "" else dep1(args[[i]])
+      if (!nzchar(nms[i])) return(val)
+      nm <- if (make.names(nms[i]) == nms[i]) nms[i] else paste0("`", nms[i], "`")
+      paste(nm, "=", val)
+    }, character(1))
+    n <- length(pieces)
+    pieces <- paste0(pieces, c(rep(",", n - 1L), ")"))
+    pieces[1L] <- paste0(dep1(cl[[1L]]), "(", pieces[1L])
+    lines <- pieces[1L]
+    for (p in pieces[-1L]) {
+      last <- lines[length(lines)]
+      if (nchar(last) + 1L + nchar(p) <= width) {
+        lines[length(lines)] <- paste(last, p)
+      } else {
+        lines <- c(lines, paste0("    ", p))
+      }
+    }
+    out <- paste(lines, collapse = "\n")
+  }
+  gsub("\\n", "\n", out, fixed = TRUE)
+}

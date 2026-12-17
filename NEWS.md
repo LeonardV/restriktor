@@ -213,6 +213,15 @@ package. Changes that alter numerical results are listed first.
 
 ## Methods and output
 
+* `print()` and `summary()` of a `restriktor` object: the call is only broken
+  between two arguments (filled up to `getOption("restriktor.linewidth", 76)`
+  characters, continuation lines indented by 4 spaces), and no longer within an
+  argument (e.g., after `se =`). An argument that is longer than the line width
+  is kept as is.
+* The call stored in a `restriktor` object made via `do.call()` (or within
+  `goric()`) is now `restriktor(...)` with the values of the arguments, where
+  an object is shown by its class (e.g., `object = <lm>`). Before, it was the
+  internal call (e.g., `conLM.lm(object = object, constraints = constraints)`).
 * `summary()` of a goric object returns the object invisibly; `print()`
   methods of test, evSyn and benchmark objects return their argument invisibly.
 * `summary()` of a restriktor object for a weighted (robust) linear model:

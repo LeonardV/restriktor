@@ -8,8 +8,7 @@ print.summary.restriktor <- function(x, digits = max(3, getOption("digits") - 2)
   bty <- attr(x$se.type, "bty")
   level <- attr(x$se.type, "level")
   
-  cat("\nCall:\n", gsub("\\n", "\n", paste(deparse(x$call), collapse="\n"), 
-                        fixed = TRUE), "\n\n", sep = "")
+  base::cat("\nCall:\n", .rk_format_call(x$call), "\n\n", sep = "")
   
   if (inherits(x, "summary.conRLM")) {
     cat("Restriktor: restricted robust linear model:\n\n")
